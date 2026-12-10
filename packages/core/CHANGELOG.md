@@ -18,6 +18,21 @@ indicator's pane, now include the levels each indicator is read against:
 
 Code that reads `referenceLines` sees the new values.
 
+### Changed — the Keltner Channel presets use a multiplier of 2
+
+The `keltner` entries in `indicatorPresets` and `livePresets` defaulted to a
+multiplier of 1.5, while `keltnerChannel()` and `createKeltnerChannel()`
+default to 2. Both presets now default to 2, so a preset draws the same
+channel as the function it wraps.
+
+Calling a preset with no `multiplier` already gave 2. The change shows where
+the preset's defaults are read: `livePresets.keltner.defaultParams`, the
+`multiplier` default in `indicatorPresets.keltner.paramSchema`, and the
+chart's `connectIndicators`, which fills its parameters from them. There the
+bands now sit wider; pass `multiplier: 1.5` to keep the old width. A
+streaming snapshot saved with the old default resumes at 2 unless you pass
+`multiplier: 1.5` when you resume it.
+
 ### Fixed — the returns description
 
 The `returns` entry in `indicatorPresets` described its values as
