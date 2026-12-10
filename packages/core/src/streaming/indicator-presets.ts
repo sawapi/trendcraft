@@ -154,6 +154,7 @@ import {
   TYPICAL_PRICE_META,
   WEIGHTED_CLOSE_META,
 } from "../indicators/price/median-price";
+import type { PivotPointsOptions } from "../indicators/price/pivot-points";
 import { CUMULATIVE_RETURNS_META } from "../indicators/price/returns";
 import { ATR_PERCENT_META } from "../indicators/volatility/atr-filter";
 import type { NormalizedCandle, Series } from "../types";
@@ -1562,13 +1563,14 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
         paramSchema: [period(20)],
       },
     ),
-    pivotPoints: withCompute(
+    pivotPoints: withCompute<Pick<PivotPointsOptions, "method" | "period">>(
       "pivotPoints",
-      (c, p) => pivotPoints(c, { method: p.method ?? "standard" }),
+      (c, p) => pivotPoints(c, { method: p.method ?? "standard", period: p.period ?? "auto" }),
       {
         category: "Price",
         name: "Pivot Points",
-        description: "Classic support/resistance levels calculated from prior period's OHLC.",
+        description:
+          "Classic support/resistance levels from the prior period's OHLC, flat for each day, week or month (picked from the bar spacing by default; UTC boundaries).",
       },
     ),
     fractals: withCompute<{ period?: number }>(

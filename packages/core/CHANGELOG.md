@@ -27,6 +27,66 @@ the Tenkan, Kijun and Senkou B periods used, instead of `Ichimoku`, as other
 indicators' labels name their parameters. A displacement other than 26 is
 named too: `Ichimoku(9, 26, 52, 22)`.
 
+### Added — pivot levels per day, week or month
+
+`pivotPoints()` and `createPivotPoints()` take a `period` option:
+`'bar'`, `'day'`, `'week'`, `'month'` or `'auto'`. With `'day'`, `'week'`
+or `'month'`, each bar gets the levels of the previous completed period, so
+they stay the same for the whole period and change at its boundary, the way
+pivot levels are read; the first period has none. A period counts only when
+the data covers it from its start: when the first bar is not at the start
+of its period (data from a Wednesday with `'week'`, from the 15th with
+`'month'`), that period is not taken as a full one, and the next period has
+no levels either.
+
+Boundaries are in UTC, as in `resample()`: a day starts at 00:00 UTC, a
+week on Monday 00:00 UTC, a month on the 1st. Bars stamped at local
+midnight east of UTC (00:00 JST is 15:00 UTC the day before) fall in the
+previous UTC day, so the periods start a bar early or late; such data is
+never at a period's start, so its first two periods have no levels.
+
+`'auto'` picks the period from the median gap between bars: a day for bars
+up to 15 minutes apart, a week for wider intraday bars, a month for daily
+and longer bars. `createPivotPoints()` settles it the same way before any
+bar is fed, from the candles in its new `periodFrom` warm-up option (or in
+`warmUp`), and its snapshot keeps the period picked. Fed bar by bar with
+neither, it falls back to the gap between its first two bars.
+
+`LiveIndicatorFactory` takes an optional second argument, `history`: the
+candles the instance is about to be fed. A `LiveCandle` passes its history
+when it creates and warms up an indicator, so the `pivotPoints` live preset
+settles `'auto'` from it and streams the period the batch function picks.
+
+The default stays `'bar'`, so a call without `period` gives the same values
+as before (except DeMark, below), and `srZones()` keeps its pivot levels.
+Woodie uses the open of the current period when a period is set. The label
+names the period used, e.g. `"Pivot(weekly)"`. `PivotPeriod` is exported.
+
+### Changed — the Pivot Points presets use the periods
+
+The `pivotPoints` entries in `indicatorPresets` and `livePresets` now
+default to `period: 'auto'`, so a chart shows daily levels on 5-minute bars
+and monthly levels on daily bars instead of levels recomputed every bar.
+Pass `period: 'bar'` for the previous behaviour. The preset's
+`snapshotName` adds the period when it is not `'auto'` (`pivot_standard_day`).
+
+### Fixed — DeMark pivots compared the wrong open
+
+DeMark picks its formula by whether the previous period closed above or
+below its own open. `pivotPoints()` and `createPivotPoints()` compared the
+previous bar's close with the current bar's open instead. On data where each
+bar opens at the previous close, that always chose the "unchanged" formula.
+They now compare the previous period's close with its own open. **DeMark
+values change**; the other methods do not.
+
+### Breaking — incremental `pivotPoints` snapshots need a re-warm
+
+The state now keeps the open of the previous period (for DeMark) and the
+period in progress, so `PivotPointsState` has a new shape (`prev`,
+`current`, `period`, `count`) and the snapshot schema moves to 2. Snapshots
+from earlier versions are refused with the usual re-warm error. Resuming
+with a different `period` is refused too.
+
 ### Changed — reference lines in the series metadata
 
 The reference lines in `__meta.referenceLines`, which charts draw across an

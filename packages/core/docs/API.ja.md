@@ -1479,12 +1479,40 @@ const logReturns = returns(candles, { period: 1, type: 'log' });
 ```typescript
 const result = pivotPoints(candles);
 const fib = pivotPoints(candles, { method: 'fibonacci' });
+// 日中足に日次のレベル（UTC の 1 日ごとに水平）
+const daily = pivotPoints(intradayCandles, { period: 'day' });
 ```
 
 **オプション:**
 | オプション | 型 | デフォルト | 説明 |
 |------------|------|---------|------|
 | `method` | `'standard' \| 'fibonacci' \| 'woodie' \| 'camarilla' \| 'demark'` | `'standard'` | 計算方式 |
+| `period` | `'auto' \| 'day' \| 'week' \| 'month' \| 'bar'` | `'bar'` | レベルの元になる高値・安値・終値の期間（下記参照） |
+
+各足には、前の期間のレベルが入る。`'bar'` では前の足。`'day'`・`'week'`・
+`'month'` では、完了した前の期間なので、レベルは期間中ずっと同じで、期間の
+境目で切り替わる。最初の期間にはレベルがない。期間は、データがその始まりから
+そろっているときだけ数える。最初の足が期間の始まりでないとき（`'week'` で
+水曜から始まるデータなど）は、次の期間にもレベルがない。
+
+境目は `resample()` と同じく UTC：日は 00:00 UTC、週は月曜 00:00 UTC、月は
+1 日から。UTC より東のタイムゾーンの 0 時で刻んだ足（JST の 0 時は前日の
+15:00 UTC）は前の UTC 日に入るので、期間の境目が 1 本ずれる。
+
+`'auto'` は足の間隔の中央値で期間を選ぶ：15 分以下は `'day'`、それより長く
+1 日未満は `'week'`、1 日以上は `'month'`。`indicatorPresets` と
+`livePresets` の `pivotPoints` は `'auto'` が既定。`createPivotPoints` も
+同じオプションを取り、`'auto'` は足を流す前に、`periodFrom`（または
+`warmUp`）オプションの足から同じ方法で決める。ライブプリセットは
+`LiveCandle` の履歴からそれを受け取る。どちらもなく 1 本ずつ流すと、最初の
+2 本の足の間隔で決める。
+
+Woodie は今の期間の始値に重みを置く：`(H + L + 2 × 始値) / 4`。
+DeMark は、前の期間が自分の始値より上で終わったか下で終わったかで、
+その期間の高値か安値に重みを置く。R1 と S1 だけを返す。
+
+系列のラベルには、`'standard'` 以外の方式と、使った期間が入る
+（例：`"Pivot(fibonacci, weekly)"`）。
 
 **戻り値:** `Series<PivotPointsValue>`
 
@@ -6766,7 +6794,7 @@ live.addCandle(partialCandle, { partial: true });
 |---|---|---|
 | `intervalMs` | `number?` | ローソク足の間隔（ms）。ティックモードでは必須、ローソク足モードでは省略。 |
 | `indicators` | `{ name: string; create: LiveIndicatorFactory; state?: unknown }[]?` | 初期登録する指標（`addIndicator` で後から追加可能）。 |
-| `history` | `NormalizedCandle[]?` | コンテキストのみに使う過去ローソク足（emit されない）。 |
+| `history` | `NormalizedCandle[]?` | コンテキストのみに使う過去ローソク足（emit されない）。新しい指標はこれと完了済みの足でウォームアップされる。その前にファクトリが `create(undefined, candles)` として呼ばれるので、指標はそこから設定を決められる（Pivot Points の `period: 'auto'`）。 |
 | `maxHistory` | `number?` | メモリに保持する完了ローソク足の上限。 |
 
 **メソッド:**

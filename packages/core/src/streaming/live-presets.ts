@@ -102,6 +102,12 @@ import {
   createZlema,
   restoreState,
 } from "../indicators/incremental";
+import type {
+  PivotMethod,
+  PivotPeriod,
+  PivotPointsState,
+} from "../indicators/incremental/price/pivot-points";
+import type { IndicatorSnapshot } from "../indicators/incremental/state-contract";
 import type { WarmUpOptions } from "../indicators/incremental/types";
 import {
   ADL_META,
@@ -1015,11 +1021,22 @@ function buildLivePresets(): Record<string, LivePreset> {
     },
     pivotPoints: {
       meta: PIVOT_POINTS_META,
-      defaultParams: { method: "standard" },
-      snapshotName: (p) => `pivot_${p.method}`,
-      createFactory: factory<{ method?: "standard" }>()(createPivotPoints, (p) => ({
-        method: p.method ?? "standard",
-      })),
+      // Levels per period, as they are read on a chart: "auto" picks a day,
+      // week or month from the bar spacing.
+      defaultParams: { method: "standard", period: "auto" },
+      snapshotName: (p) =>
+        `pivot_${p.method ?? "standard"}${p.period === undefined || p.period === "auto" ? "" : `_${p.period}`}`,
+      // Not the shared `factory()` helper: "auto" is settled from the
+      // history the instance is about to be fed, as `pivotPoints()` settles
+      // it from the whole series.
+      createFactory: (p) => (state, history) =>
+        createPivotPoints(
+          {
+            method: (p.method as PivotMethod | undefined) ?? "standard",
+            period: (p.period as PivotPeriod | undefined) ?? "auto",
+          },
+          { ...restoreState<IndicatorSnapshot<PivotPointsState>>(state), periodFrom: history },
+        ),
     },
     fractals: {
       meta: FRACTALS_META,

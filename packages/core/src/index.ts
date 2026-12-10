@@ -346,6 +346,7 @@ export type {
   OrderBlockValue,
   ParabolicSarOptions,
   ParabolicSarValue,
+  PivotPeriod,
   PivotPointsOptions,
   PivotPointsValue,
   PpoOptions,

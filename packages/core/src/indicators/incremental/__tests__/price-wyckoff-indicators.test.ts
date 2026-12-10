@@ -141,6 +141,109 @@ describe("Pivot Points incremental", () => {
   });
 });
 
+describe("Pivot Points incremental with a period", () => {
+  const HOUR = 3_600_000;
+  const hourly: NormalizedCandle[] = Array.from({ length: 24 * 21 }, (_, i) => {
+    const close = 100 + 5 * Math.sin(i / 9) + i * 0.01;
+    return {
+      time: Date.UTC(2024, 0, 3) + i * HOUR,
+      open: close - 0.2,
+      high: close + 1,
+      low: close - 1,
+      close,
+      volume: 1,
+    };
+  });
+
+  it.each(["day", "week", "month", "auto"] as const)("matches batch output (%s)", (period) => {
+    const batch = pivotPoints(hourly, { method: "woodie", period });
+    const incremental = processAll(createPivotPoints({ method: "woodie", period }), hourly);
+    expect(incremental.map((r) => r.value)).toEqual(batch.map((r) => r.value));
+  });
+
+  it("with no candles to judge from, decides auto from the gap between its first two bars", () => {
+    const ind = createPivotPoints({ period: "auto" });
+    ind.next(hourly[0]);
+    expect(ind.getState().state.period).toBeNull();
+    ind.next(hourly[1]);
+    expect(ind.getState().state.period).toBe("week");
+  });
+
+  describe("auto settled before streaming", () => {
+    // 15-minute bars of a 14:30–21:00 UTC weekday session, starting at the
+    // last bar of a session: the first gap spans the night, the typical
+    // gap is 15 minutes.
+    const sessionBars: NormalizedCandle[] = [];
+    for (let d = 0; d < 15; d++) {
+      const day = Date.UTC(2024, 0, 1) + d * 24 * HOUR;
+      const dow = new Date(day).getUTCDay();
+      if (dow === 0 || dow === 6) continue;
+      for (let m = 14 * 60 + 30; m < 21 * 60; m += 15) {
+        const i = sessionBars.length;
+        const close = 100 + 3 * Math.sin(i / 7);
+        sessionBars.push({
+          time: day + m * 60_000,
+          open: close - 0.3,
+          high: close + 0.8,
+          low: close - 0.9,
+          close,
+          volume: 1,
+        });
+      }
+    }
+    const fromLastBar = sessionBars.slice(25);
+
+    it("picks the period the batch picks, from candles it is shown", () => {
+      expect(fromLastBar[1].time - fromLastBar[0].time).toBeGreaterThan(HOUR);
+      const batch = pivotPoints(fromLastBar, { period: "auto" });
+      expect(batch).toEqual(pivotPoints(fromLastBar, { period: "day" }));
+
+      const ind = createPivotPoints({ period: "auto" }, { periodFrom: fromLastBar });
+      expect(ind.getState().state.period).toBe("day");
+      expect(fromLastBar.map((c) => ind.next(c).value)).toEqual(batch.map((r) => r.value));
+      // The snapshot keeps the period picked, and a resume keeps it.
+      const resumed = createPivotPoints(
+        { period: "auto" },
+        { fromState: JSON.parse(JSON.stringify(ind.getState())) },
+      );
+      expect(resumed.getState().state.period).toBe("day");
+    });
+
+    it("picks it from the warm-up candles", () => {
+      const ind = createPivotPoints({ period: "auto" }, { warmUp: fromLastBar });
+      expect(ind.getState().state.period).toBe("day");
+    });
+  });
+
+  it("is warmed up once the first period has completed", () => {
+    const ind = createPivotPoints({ period: "day" });
+    // 2024-01-03 00:00 UTC: the first day has 24 bars.
+    for (let i = 0; i < 24; i++) {
+      expect(ind.next(hourly[i]).value.pivot).toBeNull();
+      expect(ind.isWarmedUp).toBe(false);
+    }
+    expect(ind.next(hourly[24]).value.pivot).not.toBeNull();
+    expect(ind.isWarmedUp).toBe(true);
+  });
+
+  it("resumes mid-period", () => {
+    const ind1 = createPivotPoints({ period: "week" });
+    for (let i = 0; i < 200; i++) ind1.next(hourly[i]);
+    const ind2 = createPivotPoints({}, { fromState: JSON.parse(JSON.stringify(ind1.getState())) });
+    for (let i = 200; i < hourly.length; i++) {
+      expect(ind2.next(hourly[i]).value).toEqual(ind1.next(hourly[i]).value);
+    }
+  });
+
+  it("refuses to resume with another period", () => {
+    const ind = createPivotPoints({ period: "day" });
+    for (let i = 0; i < 30; i++) ind.next(hourly[i]);
+    expect(() => createPivotPoints({ period: "week" }, { fromState: ind.getState() })).toThrow(
+      /re-warm required/,
+    );
+  });
+});
+
 // ---- Fractals ----
 describe("Fractals incremental", () => {
   it("produces delayed fractal signals", () => {

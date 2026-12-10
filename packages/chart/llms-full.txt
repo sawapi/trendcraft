@@ -254,6 +254,23 @@ was hard to tell from the Senkou B line. It is now `#d81b60`, with at least
 `Ichimoku(9, 26, 52)` with the periods used, from the series' own label,
 and names a displacement other than 26: `Ichimoku(9, 26, 52, 22)`.
 
+### Changed — Pivot Points are drawn as flat levels per period
+
+Pivot levels hold for a whole period, so each period's level is now drawn
+as one flat segment, with no line joining it to the next period's level.
+A series with `period: "bar"`, whose levels change every bar, is drawn the
+same way: each bar gets a short flat tick across its own slot instead of a
+line through the bars. R3 and S3 are drawn too. The preset colours the resistances in the theme's
+`@loss` colour, the supports in `@profit` and the pivot in `@neutral`: the
+red and green it used before were close to the candle colours, and the
+pivot's orange and the supports' green had less than 3:1 contrast on the
+light theme. With the `trendcraft` presets the levels default to one
+period of a day, week or month picked from the bar spacing, and the legend
+names it, e.g. "Pivot(monthly)". The back-fill a factory-only preset gets
+(`livePresets`) shows the factory the candles before feeding them, so
+`'auto'` picks the same period there as the batch function and the live
+stream.
+
 ### Added — theme palettes and theme colour tokens
 
 `ThemeColors` takes three optional fields: `palette` (the colours handed

@@ -1505,12 +1505,44 @@ Pivot Points for support and resistance levels.
 ```typescript
 const result = pivotPoints(candles);
 const fib = pivotPoints(candles, { method: 'fibonacci' });
+// Daily levels on intraday bars, flat for each UTC day
+const daily = pivotPoints(intradayCandles, { period: 'day' });
 ```
 
 **Options:**
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `method` | `'standard' \| 'fibonacci' \| 'woodie' \| 'camarilla' \| 'demark'` | `'standard'` | Calculation method |
+| `period` | `'auto' \| 'day' \| 'week' \| 'month' \| 'bar'` | `'bar'` | The period whose high, low and close set the levels (see below) |
+
+Each bar gets the levels of the previous period. With `'bar'` that is the
+previous bar. With `'day'`, `'week'` or `'month'` it is the previous
+completed period, so the levels stay the same for the whole period and step
+at its boundary; the first period has none. A period counts only when the
+data covers it from its start, so when the first bar is not at the start of
+its period (data from a Wednesday with `'week'`), the next period has no
+levels either.
+
+Boundaries are in UTC, as in `resample()`: a day starts at 00:00 UTC, a week
+on Monday 00:00 UTC, a month on the 1st. Bars stamped at local midnight east
+of UTC (00:00 JST is 15:00 UTC the day before) fall in the previous UTC day,
+so the periods start a bar early or late.
+
+`'auto'` picks the period from the median gap between bars: `'day'` up to
+15 minutes, `'week'` above that and below a day, `'month'` from a day up.
+The `pivotPoints` entries in `indicatorPresets` and `livePresets` default to
+`'auto'`. `createPivotPoints` takes the same option and settles `'auto'`
+the same way from the candles in its `periodFrom` (or `warmUp`) option
+before any bar is fed; the live preset gets them from the `LiveCandle`
+history. Fed bar by bar with neither, it decides from the gap between its
+first two bars.
+
+Woodie weights the open of the current period: `(H + L + 2 × open) / 4`.
+DeMark weights the previous period's high or low by whether that period
+closed above or below its own open, and gives only R1 and S1.
+
+The series label names a method other than `'standard'` and the period
+used, e.g. `"Pivot(fibonacci, weekly)"`.
 
 **Returns:** `Series<PivotPointsValue>`
 
@@ -6824,7 +6856,7 @@ live.addCandle(partialCandle, { partial: true });
 |---|---|---|
 | `intervalMs` | `number?` | Candle interval in ms. Required for tick mode; omit for candle mode. |
 | `indicators` | `{ name: string; create: LiveIndicatorFactory; state?: unknown }[]?` | Initial indicators to register (can also add dynamically via `addIndicator`). |
-| `history` | `NormalizedCandle[]?` | Historical candles used only for context (not emitted). |
+| `history` | `NormalizedCandle[]?` | Historical candles used only for context (not emitted). A new indicator is warmed up with them and the completed candles; its factory is called as `create(undefined, candles)` first, so an indicator can settle a setting from them (Pivot Points' `period: 'auto'`). |
 | `maxHistory` | `number?` | Cap on the number of completed candles kept in memory. |
 
 **Methods:**

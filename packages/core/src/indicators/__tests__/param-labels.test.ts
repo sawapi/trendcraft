@@ -104,7 +104,7 @@ describe("indicator labels carry their parameters", () => {
     ["vsa", "VSA(20, 14)"],
     ["gapAnalysis", "Gap(0.5%)"],
     ["returns", "Returns(1)"],
-    ["pivotPoints", "Pivot"],
+    ["pivotPoints", "Pivot(monthly)"],
   ] as const)("preset %s keeps the label through compute", (id, expected) => {
     const preset = indicatorPresets[id];
     expect(label(presetCompute(id)(candles, preset?.defaultParams ?? {}))).toBe(expected);
@@ -122,8 +122,9 @@ describe("indicator labels carry their parameters", () => {
       "Returns(5, log)",
     );
     expect(label(presetCompute("pivotPoints")(candles, { method: "fibonacci" }))).toBe(
-      "Pivot(fibonacci)",
+      "Pivot(fibonacci, monthly)",
     );
+    expect(label(presetCompute("pivotPoints")(candles, { period: "bar" }))).toBe("Pivot");
     expect(label(presetCompute("standardDeviation")(candles, { period: 50 }))).toBe("StdDev(50)");
   });
 
