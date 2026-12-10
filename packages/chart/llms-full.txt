@@ -198,6 +198,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — size limits for the next release
+
+The main entry's budget goes from 46 kB to 48 kB, and the React and Vue
+wrappers, which include main, from 38 kB to 40 kB. The indicator display
+fixes in this release (the cloud ahead, period pivots, named lines and the
+fixes still to come) need the room. The other entries keep their limits.
+
 ### Added — `channelLabels` names the lines of a multi-line series
 
 A multi-line series showed one legend swatch, the colour of its first line,
