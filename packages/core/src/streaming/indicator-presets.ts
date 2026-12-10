@@ -55,7 +55,7 @@ import {
   elderForceIndex,
   ema,
   emaRibbon,
-  ewmaVolatility,
+  ewmaVolatilityFromCandles,
   fairValueGap,
   fastStochastics,
   fractals,
@@ -233,6 +233,27 @@ const period = (def = 14, min = 2, max = 200): ParamSchema => ({
   max,
   step: 1,
 });
+
+/** Bars per year used to annualize a volatility. The default suits daily
+ *  bars; intraday bars need the count for their interval, which runs into
+ *  the hundreds of thousands for one-minute bars around the clock. */
+const barsPerYear = (): ParamSchema => ({
+  key: "annualFactor",
+  label: "Bars per Year",
+  type: "number",
+  default: 252,
+  min: 1,
+  max: 525_600,
+  step: 1,
+});
+
+/** Returns that seed the EWMA variance: the default `seedSize` of
+ *  `createEwmaVolatility`, which emits nothing until it has them. */
+const EWMA_SEED_RETURNS = 10;
+
+/** How to set `barsPerYear`, shared by the volatility descriptions. */
+const BARS_PER_YEAR_HINT =
+  "Bars per Year: 252 for daily stock bars, 365 for daily 24/7 markets; for intraday bars, multiply by the bars in one day.";
 
 /** Type-only helper for bare `compute:` properties on manually-assembled entries
  *  (ones that don't go through `withCompute`). Lets the author declare a
@@ -642,7 +663,7 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
     imi: withCompute("imi", (c, p) => imi(c, { period: p.period ?? 14 }), {
       category: "Momentum",
       name: "Intraday Momentum Index",
-      description: "Volume-weighted RSI variant using open-close relationships (0-100).",
+      description: "RSI-style oscillator of open-to-close moves instead of close-to-close (0-100).",
       paramSchema: [period(14)],
     }),
     vortex: withCompute("vortex", (c, p) => vortex(c, { period: p.period ?? 14 }), {
@@ -1135,20 +1156,8 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       {
         category: "Volatility",
         name: "Garman-Klass Volatility",
-        description:
-          "Efficient volatility estimator using OHLC data, more accurate than close-to-close.",
-        paramSchema: [
-          period(20),
-          {
-            key: "annualFactor",
-            label: "Annual Factor",
-            type: "number",
-            default: 252,
-            min: 1,
-            max: 365,
-            step: 1,
-          },
-        ],
+        description: `OHLC volatility estimator, more efficient than close-to-close; annualized, in percent. ${BARS_PER_YEAR_HINT}`,
+        paramSchema: [period(20), barsPerYear()],
       },
     ),
     hv: withCompute(
@@ -1162,19 +1171,8 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       {
         category: "Volatility",
         name: "Historical Volatility",
-        description: "Annualized standard deviation of logarithmic returns.",
-        paramSchema: [
-          period(20),
-          {
-            key: "annualFactor",
-            label: "Annual Factor",
-            type: "number",
-            default: 252,
-            min: 1,
-            max: 365,
-            step: 1,
-          },
-        ],
+        description: `Standard deviation of log returns, annualized, in percent. ${BARS_PER_YEAR_HINT}`,
+        paramSchema: [period(20), barsPerYear()],
       },
     ),
     atrStops: withCompute(
@@ -1715,7 +1713,7 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       name: "Adaptive RSI",
       description: "RSI with period that adjusts based on market volatility.",
       paramSchema: [
-        period(14),
+        { ...period(14), key: "basePeriod", label: "Base Period" },
         { key: "minPeriod", label: "Min", type: "number", default: 6, min: 2, max: 20, step: 1 },
         { key: "maxPeriod", label: "Max", type: "number", default: 28, min: 10, max: 100, step: 1 },
       ],
@@ -1804,22 +1802,33 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
         paramSchema: [period(20)],
       },
     ),
-    ewmaVol: withCompute<{ lambda?: number }>(
+    ewmaVol: withCompute<{ lambda?: number; annualFactor?: number; source?: PriceSource }>(
       "ewmaVol",
       (c, p) => {
-        const returns = c.slice(1).map((bar, i) => Math.log(bar.close / c[i].close));
-        const raw = ewmaVolatility(returns, { lambda: p.lambda ?? 0.94 });
-        // Map index-based time back to candle timestamps (offset by 1 for returns),
-        // keeping the label the new array would otherwise lose
+        // Same returns as the live preset: from the chosen source, a bad
+        // price counting as a zero return.
+        const raw = ewmaVolatilityFromCandles(c, {
+          lambda: p.lambda ?? 0.94,
+          periodsPerYear: p.annualFactor ?? 252,
+          source: p.source,
+        });
+        // The first value comes once the returns that seed the variance are
+        // in, as in the live preset; before that the estimate rests on
+        // returns that have not happened yet. The series starts at the
+        // second candle, the first with a return; mapping it keeps the label
+        // the new array would otherwise lose.
         return tagSeries(
-          raw.map((pt, i) => ({ time: c[i + 1].time, value: pt.value })),
+          raw.map((pt, i) => ({
+            time: pt.time,
+            value: i < EWMA_SEED_RETURNS - 1 ? null : pt.value,
+          })),
           (raw as TaggedSeries<unknown>).__meta ?? EWMA_VOL_META,
         );
       },
       {
         category: "Volatility",
         name: "EWMA Volatility",
-        description: "Exponentially weighted moving average volatility estimator.",
+        description: `Exponentially weighted volatility of log returns, annualized, in percent. ${BARS_PER_YEAR_HINT}`,
         paramSchema: [
           {
             key: "lambda",
@@ -1830,6 +1839,7 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
             max: 0.99,
             step: 0.01,
           },
+          barsPerYear(),
         ],
       },
     ),
@@ -2220,7 +2230,8 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       ),
       category: "Price",
       name: "Cumulative Returns",
-      description: "Growth of $1 invested at the first bar's close.",
+      description:
+        "Simple or log return since the first bar's close, as a fraction starting at 0 (0.01 = 1%).",
     },
     medianPrice: {
       meta: MEDIAN_PRICE_META,

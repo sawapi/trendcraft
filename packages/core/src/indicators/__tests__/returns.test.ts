@@ -140,3 +140,31 @@ describe("returns unit", () => {
     expect(description).toMatch(/fraction/i);
   });
 });
+
+// `cumulativeReturns()` starts at 0 and gives fractions. The indicator list
+// once described it as the growth of $1, which starts at 1, so a reader
+// expected 1 at the first bar where the series held 0.
+describe("cumulativeReturns unit", () => {
+  const candles = [100, 110, 79].map((close, i) => ({
+    time: 1700000000000 + i * 86400000,
+    open: close,
+    high: close,
+    low: close,
+    close,
+    volume: 1,
+  }));
+
+  it("starts at 0 and gives fractions", () => {
+    const result = cumulativeReturns(candles);
+    expect(result[0].value).toBe(0);
+    expect(result[1].value).toBeCloseTo(0.1, 12);
+    expect(result[2].value).toBeCloseTo(-0.21, 12);
+  });
+
+  it("is described as a fraction starting at 0, not the growth of $1", () => {
+    const { description } = indicatorPresets.cumulativeReturns;
+    expect(description).not.toMatch(/\$1|growth/i);
+    expect(description).toMatch(/fraction/i);
+    expect(description).toMatch(/starting at 0/i);
+  });
+});

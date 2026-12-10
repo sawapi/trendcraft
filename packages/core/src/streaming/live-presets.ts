@@ -722,19 +722,26 @@ function buildLivePresets(): Record<string, LivePreset> {
     ewmaVol: {
       meta: EWMA_VOL_META,
       defaultParams: { lambda: 0.94 },
-      snapshotName: (p) => `ewma${p.lambda}`,
-      createFactory: factory<{ source?: PriceSource; lambda?: number }>()(
+      // The bars per year join the name only when they are not the daily
+      // default, so existing names stay and two copies that differ only in
+      // it do not collide.
+      snapshotName: (p) =>
+        `ewma${p.lambda}${p.annualFactor === undefined || p.annualFactor === 252 ? "" : `_${p.annualFactor}`}`,
+      createFactory: factory<{ source?: PriceSource; lambda?: number; annualFactor?: number }>()(
         createEwmaVolatility,
         (p) => ({
           lambda: p.lambda ?? 0.94,
           source: p.source,
+          periodsPerYear: p.annualFactor ?? 252,
         }),
       ),
     },
     garmanKlass: {
       meta: GARMAN_KLASS_META,
       defaultParams: { period: 20 },
-      snapshotName: (p) => `gk${p.period}`,
+      // As for ewmaVol: the bars per year join the name only off the default.
+      snapshotName: (p) =>
+        `gk${p.period}${p.annualFactor === undefined || p.annualFactor === 252 ? "" : `_${p.annualFactor}`}`,
       createFactory: factory<{ period?: number; annualFactor?: number }>()(
         createGarmanKlass,
         (p) => ({

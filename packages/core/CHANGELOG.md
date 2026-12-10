@@ -33,6 +33,70 @@ bands now sit wider; pass `multiplier: 1.5` to keep the old width. A
 streaming snapshot saved with the old default resumes at 2 unless you pass
 `multiplier: 1.5` when you resume it.
 
+### Changed — the volatility presets take bars per year
+
+`ewmaVol`, `hv` and `garmanKlass` in `indicatorPresets` annualize with a
+count of bars per year, `annualFactor`, which defaults to 252 for daily bars.
+Intraday bars need the count for their interval (252 × bars per day), or the
+values come out a fraction of the annual volatility.
+
+- **EWMA Volatility:** the preset now takes `annualFactor`, in both
+  `indicatorPresets` and `livePresets`, and has a field for it in its
+  `paramSchema`. Before, it always used 252.
+- **Historical and Garman-Klass Volatility:** the `annualFactor` field went
+  up to 365, below any intraday count. It now goes up to 525,600, one-minute
+  bars around the clock, and is labelled "Bars per Year".
+- The three descriptions now say the values are annualized percentages and
+  how to set the bars per year.
+- **Names and labels:** the live `ewmaVol` and `garmanKlass` snapshot names,
+  and the `ewmaVolatility()`, `ewmaVolatilityFromCandles()`,
+  `garmanKlass()` and `historicalVolatility()` labels, add the bars per year when they are not 252
+  (`ewma0.94_1764`, `EWMA Vol(0.94, 1764)`, `gk20_1764`, `GK Vol(20, 1764)`, `HV(20, 1764)`),
+  so two copies that differ only in it no longer share a name or a legend.
+  With 252 the names and labels do not change.
+- **Resuming EWMA Volatility:** `periodsPerYear` on `createEwmaVolatility`
+  is now resume-invariant, as `annualFactor` already is on Historical and
+  Garman-Klass Volatility. It only scales the variance into an annual figure,
+  so a snapshot taken at one count resumes at another and reports in the new
+  scale; before, the resume threw.
+
+The default stays 252, so values on daily data do not change.
+
+### Changed — EWMA Volatility preset starts after its seed returns
+
+The `ewmaVol` entry in `indicatorPresets` drew a value from the first return,
+seeded from the variance of the first ten returns, so its early values rested
+on returns that had not happened yet. Its first nine values are now `null`,
+and the series starts where the `livePresets.ewmaVol` series does; from there
+on, the values do not change. `ewmaVolatility()` and
+`ewmaVolatilityFromCandles()` do not change.
+
+The entry also computed its returns differently from the live preset: it
+always used the close, ignoring `source`, and threw on a zero close, where
+the live preset counts a bad price as a zero return. It now reads `source`
+and treats a bad price as the live preset does, so the two series agree.
+
+### Fixed — the Adaptive RSI preset's first parameter
+
+The first field in `indicatorPresets.adaptiveRsi.paramSchema` was `period`,
+but the preset reads `basePeriod`. A chart that filled its parameters from
+the schema changed a value the indicator never read, so the field and the
+legend disagreed. The field is now `basePeriod`, labelled "Base Period", with
+the same default of 14.
+
+### Fixed — the IMI description
+
+The `imi` entry in `indicatorPresets` called the Intraday Momentum Index
+volume-weighted. IMI uses each bar's open and close, not volume; the
+description now says so.
+
+### Fixed — the cumulative returns description
+
+The `cumulativeReturns` entry in `indicatorPresets` described the growth of
+$1, which starts at 1. The values are the return since the first bar's close
+as a fraction starting at 0 (0.01 = 1%), and the description and the JSDoc
+now say so. The values do not change.
+
 ### Fixed — the returns description
 
 The `returns` entry in `indicatorPresets` described its values as
