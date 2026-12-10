@@ -259,7 +259,9 @@ export {
   orderBlock,
 } from "./smc";
 export type {
+  IchimokuFutureValue,
   IchimokuOptions,
+  IchimokuSeries,
   IchimokuValue,
   LinearRegressionOptions,
   LinearRegressionValue,

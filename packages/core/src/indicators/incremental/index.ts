@@ -192,7 +192,11 @@ export {
   deserializeIndicatorSnapshot,
   serializeIndicatorSnapshot,
 } from "./state-contract";
-export type { IchimokuState, IchimokuValue as IncrementalIchimokuValue } from "./trend/ichimoku";
+export type {
+  IchimokuState,
+  IchimokuValue as IncrementalIchimokuValue,
+  IncrementalIchimoku,
+} from "./trend/ichimoku";
 export { createIchimoku } from "./trend/ichimoku";
 export type {
   LinearRegressionState,

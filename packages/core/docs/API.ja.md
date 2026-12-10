@@ -274,7 +274,7 @@ const custom = ichimoku(candles, { tenkanPeriod: 7, kijunPeriod: 22, senkouBPeri
 | `senkouBPeriod` | `number` | `52` | 先行スパンB期間 |
 | `displacement` | `number` | `26` | 雲と遅行スパンのずらし期間 |
 
-**戻り値:** `Series<IchimokuValue>`
+**戻り値:** `IchimokuSeries` — ローソク足 1 本につき 1 行の `Series<IchimokuValue>` と `future`
 
 ```typescript
 interface IchimokuValue {
@@ -285,6 +285,24 @@ interface IchimokuValue {
   chikou: number | null;   // 遅行スパン
 }
 ```
+
+先行スパンは `displacement` 本先に描かれるため、最後の足の時点で次の
+`displacement` 本分の雲は決まっています。その足はまだ存在しないので、行は
+最後の足までで、その先の雲は `result.future` に入ります。
+
+```typescript
+const ichi = ichimoku(candles);
+ichi.future.length;  // 26（displacement）。ローソク足がなければ空
+ichi.future[0];      // 最後の足の 1 本先の { senkouA, senkouB }
+ichi.future[25];     // 26 本先
+```
+
+`future` は `__meta` と同じく列挙されないプロパティです。行の比較やシリアライズは
+従来どおりで、配列のコピー（`slice`、`map`、JSON）には含まれません。系列のラベルは
+使った期間を含む `Ichimoku(9, 26, 52)` で、displacement が 26 以外のときはそれも
+含みます（`Ichimoku(9, 26, 52, 22)`）。インクリメンタル版の `createIchimoku()` は
+同じ値を `future()` メソッドで返します。`future(candle)` は形成中の足の先の雲を、
+`peek()` と同じく状態を変えずに返します。
 
 ---
 

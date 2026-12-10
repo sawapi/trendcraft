@@ -84,7 +84,7 @@ EMA Ribbon — multiple EMAs (default: [8, 13, 21, 34, 55]) plotted together. De
 ### `ichimoku(candles, options?)`
 Ichimoku Cloud. Options: `tenkanPeriod` (9), `kijunPeriod` (26), `senkouBPeriod` (52), `displacement` (26).
 
-Returns `Series<{ tenkan, kijun, senkouA, senkouB, chikou }>` (all `number | null`).
+Returns `Series<{ tenkan, kijun, senkouA, senkouB, chikou }>` (all `number | null`), one row per candle. The cloud ahead of the last candle is in `result.future`: `displacement` entries of `{ senkouA, senkouB }`, entry `k` for the bar `k + 1` bars after the last candle (no time; non-enumerable, so it is not in copies or JSON). The label is `Ichimoku(9, 26, 52)` with the periods used (the displacement too when it is not 26: `Ichimoku(9, 26, 52, 22)`). `incremental.createIchimoku()` gives the same values from `future()`; `future(candle)` gives them for a bar still forming without changing the state.
 
 ### `supertrend(candles, options?)`
 Supertrend. Options: `period` (10), `multiplier` (3).

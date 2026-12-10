@@ -274,7 +274,7 @@ const custom = ichimoku(candles, { tenkanPeriod: 7, kijunPeriod: 22, senkouBPeri
 | `senkouBPeriod` | `number` | `52` | Senkou Span B period |
 | `displacement` | `number` | `26` | Displacement period for Kumo and Chikou |
 
-**Returns:** `Series<IchimokuValue>`
+**Returns:** `IchimokuSeries` — a `Series<IchimokuValue>`, one row per candle, plus `future`
 
 ```typescript
 interface IchimokuValue {
@@ -285,6 +285,26 @@ interface IchimokuValue {
   chikou: number | null;   // Lagging Span (遅行スパン)
 }
 ```
+
+The Senkou spans are plotted `displacement` bars ahead, so the last candles
+already fix the cloud for the next `displacement` bars. Those bars have no
+candle yet, so the rows stop at the last candle and the cloud ahead is in
+`result.future`:
+
+```typescript
+const ichi = ichimoku(candles);
+ichi.future.length;  // 26 (displacement); empty without candles
+ichi.future[0];      // { senkouA, senkouB } one bar after the last candle
+ichi.future[25];     // 26 bars after it
+```
+
+`future` is non-enumerable, like `__meta`: the rows compare and serialize as
+before, and a copy of the array (`slice`, `map`, JSON) leaves it out. The
+series label is `Ichimoku(9, 26, 52)`, with the periods used, and names the
+displacement when it is not 26 (`Ichimoku(9, 26, 52, 22)`). The incremental
+`createIchimoku()` returns the same values from its `future()` method;
+`future(candle)` gives the cloud ahead of a bar still forming without
+changing the state, as `peek()` does.
 
 ---
 

@@ -12,6 +12,7 @@ import type {
   SeriesConfig,
   SeriesHandle,
   SeriesType,
+  SeriesUpdateOptions,
   SignalMarker,
   TimeframeOverlay,
   TradeMarker,
@@ -165,12 +166,23 @@ export class DataLayer {
 
   // ---- Indicator Series ----
 
-  addSeries<T>(data: DataPoint<T>[], config: SeriesConfig, resolvedType: SeriesType): SeriesHandle {
+  /**
+   * @param future - Values for the bar slots after the series' last point
+   *   (see {@link futureOf}); read from `data` when omitted. A caller that
+   *   copies `data` first (candle alignment) passes the original's.
+   */
+  addSeries<T>(
+    data: DataPoint<T>[],
+    config: SeriesConfig,
+    resolvedType: SeriesType,
+    future: readonly unknown[] | undefined = futureOf(data),
+  ): SeriesHandle {
     const id = `s${this._nextSeriesId++}`;
     let seriesData = data as DataPoint<unknown>[];
     if (this._maxCandles && seriesData.length > this._maxCandles) {
       seriesData = seriesData.slice(-this._maxCandles);
     }
+    const rule = defaultRegistry.detect(seriesData);
     const internal: InternalSeries = {
       id,
       paneId: config.pane ?? "main",
@@ -179,7 +191,8 @@ export class DataLayer {
       config: { ...config },
       data: seriesData,
       visible: config.visible !== false,
-      _rule: defaultRegistry.detect(seriesData),
+      _rule: rule,
+      _future: cloudFuture(rule, future),
     };
     this._series.set(id, internal);
     this.markDirty();
@@ -193,7 +206,7 @@ export class DataLayer {
       get config() {
         return internal.config;
       },
-      update: (point: DataPoint) => {
+      update: (point: DataPoint, options?: SeriesUpdateOptions) => {
         const s = this._series.get(id);
         if (!s) return;
         const arr = s.data;
@@ -201,6 +214,11 @@ export class DataLayer {
           arr[arr.length - 1] = point;
         } else {
           arr.push(point);
+          // Without new values ahead, the first one was this bar's, which the
+          // series now holds itself; the rest stay where they were in time.
+          if (s._future && !options?.future) {
+            s._future = s._future.length > 1 ? s._future.slice(1) : undefined;
+          }
           if (this._maxCandles && arr.length > this._maxCandles) {
             arr.splice(0, arr.length - this._maxCandles);
           }
@@ -208,6 +226,9 @@ export class DataLayer {
         // Re-detect rule if initially null (e.g. series created with [])
         if (s._rule === null && point.value != null) {
           s._rule = defaultRegistry.detect(s.data);
+        }
+        if (options?.future) {
+          s._future = cloudFuture(s._rule, options.future.length > 0 ? options.future : undefined);
         }
         s._channels = undefined;
         s._dataVersion = (s._dataVersion ?? 0) + 1;
@@ -222,6 +243,7 @@ export class DataLayer {
         }
         s.data = trimmed;
         s._rule = defaultRegistry.detect(trimmed);
+        s._future = cloudFuture(s._rule, futureOf(newData));
         s._channels = undefined;
         s._dataVersion = (s._dataVersion ?? 0) + 1;
         this.markDirty();
@@ -275,6 +297,23 @@ export class DataLayer {
       if (s.visible && s.paneId === paneId && s.scaleId === scaleId) result.push(s);
     }
     return result;
+  }
+
+  /**
+   * Bar slots after the last candle that the visible series' values ahead
+   * reach (0 when none has any). A hidden series draws nothing there, so it
+   * keeps no room.
+   */
+  futureSlots(): number {
+    // Without candles there is no last bar to count from (a series added
+    // first is not aligned to any yet).
+    if (this._candles.length === 0) return 0;
+    let n = 0;
+    for (const s of this._series.values()) {
+      if (!s._future || !s.visible) continue;
+      n = Math.max(n, lastValueIndex(s.data) + 1 + s._future.length - this._candles.length);
+    }
+    return n;
   }
 
   /** Check if a pane has any series on a given scale */
@@ -412,6 +451,31 @@ export class DataLayer {
   }
 }
 
+/**
+ * The values a series array carries for the bar slots after its last point,
+ * as `future` (an `ichimoku()` result's cloud ahead): entry `k` belongs
+ * `k + 1` bars after the last point, with no time of its own.
+ */
+export function futureOf(data: unknown): readonly unknown[] | undefined {
+  const future = (data as { future?: unknown } | null)?.future;
+  return Array.isArray(future) && future.length > 0 ? future : undefined;
+}
+
+/** Values ahead are kept for cloud series, the one kind that draws them. */
+function cloudFuture(
+  rule: IntrospectionRule | null | undefined,
+  future: readonly unknown[] | undefined,
+): readonly unknown[] | undefined {
+  return rule?.seriesType === "cloud" ? future : undefined;
+}
+
+/** Index of the last point with a value, or -1 */
+export function lastValueIndex(data: readonly DataPoint<unknown>[]): number {
+  let i = data.length - 1;
+  while (i >= 0 && (data[i]?.value === null || data[i]?.value === undefined)) i--;
+  return i;
+}
+
 function isSorted(candles: CandleData[]): boolean {
   for (let i = 1; i < candles.length; i++) {
     if (candles[i].time < candles[i - 1].time) return false;
@@ -443,4 +507,9 @@ export type InternalSeries = {
   _lineColors?: Map<string, string>;
   /** Monotonic counter incremented on every data mutation — used by render caches */
   _dataVersion?: number;
+  /**
+   * Values for the bar slots after the last point (see `futureOf`), kept
+   * for cloud series only. Unset when there are none.
+   */
+  _future?: readonly unknown[];
 };

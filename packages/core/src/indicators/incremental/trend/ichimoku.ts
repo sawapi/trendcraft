@@ -10,6 +10,9 @@
  *
  * Note: senkouA/B at bar i use values from `displacement` bars ago.
  * Chikou requires future data and cannot be computed incrementally.
+ * `future()` returns the spans the bars seen so far fix for the next
+ * `displacement` bars, as the batch `ichimoku(candles).future` does;
+ * `future(candle)` does the same with a bar still forming.
  *
  * State category: **Mixed** — although every field is a buffer, the
  * `delayBuffer` holds period-dependent *derived* values (tenkan / kijun
@@ -22,6 +25,7 @@
 
 import { assertFiniteCandle } from "../../../core/normalize";
 import type { NormalizedCandle } from "../../../types";
+import type { IchimokuFutureValue } from "../../trend/ichimoku";
 import { CircularBuffer } from "../circular-buffer";
 import {
   type IndicatorSnapshot,
@@ -62,6 +66,26 @@ export type IchimokuState = {
   count: number;
 };
 
+/**
+ * Incremental Ichimoku: an {@link IncrementalIndicator} that also gives the
+ * cloud ahead of the last candle.
+ */
+export type IncrementalIchimoku = IncrementalIndicator<
+  IchimokuValue,
+  IndicatorSnapshot<IchimokuState>
+> & {
+  /**
+   * The Senkou spans of the `displacement` bars after the last candle
+   * passed to `next()`: entry `k` is `k + 1` bars ahead. Empty before the
+   * first candle. Matches the batch `ichimoku(candles).future`.
+   *
+   * With `candle`, the spans ahead of that candle as if it came next (a
+   * bar still forming), without changing the state, as `peek()` does:
+   * matches `ichimoku([...candles, candle]).future`.
+   */
+  future(candle?: NormalizedCandle): IchimokuFutureValue[];
+};
+
 /** Per-indicator schema version. Bumped on any breaking state change. */
 export const ICHIMOKU_VERSION = 1;
 
@@ -93,6 +117,7 @@ function bufferMinMax(buf: CircularBuffer<number>): { min: number; max: number }
  *   const { value } = ichi.next(candle);
  *   if (ichi.isWarmedUp) console.log(value.tenkan, value.kijun, value.senkouA);
  * }
+ * const ahead = ichi.future(); // the cloud for the next 26 bars
  * ```
  */
 export function createIchimoku(
@@ -106,7 +131,7 @@ export function createIchimoku(
     fromState?: IndicatorSnapshot<IchimokuState>;
     warmUp?: NormalizedCandle[];
   },
-): IncrementalIndicator<IchimokuValue, IndicatorSnapshot<IchimokuState>> {
+): IncrementalIchimoku {
   const { params, state } = resolveResume<IchimokuParams, IchimokuState>({
     indicator: "ichimoku",
     version: ICHIMOKU_VERSION,
@@ -178,22 +203,47 @@ export function createIchimoku(
     delayBuffer.push({ tenkan, kijun, senkouBBase });
 
     // Senkou values come from `displacement` bars ago
-    let senkouA: number | null = null;
-    let senkouB: number | null = null;
-
-    if (delayBuffer.length > displacement) {
-      const delayed = delayBuffer[delayBuffer.length - 1 - displacement];
-      if (delayed.tenkan !== null && delayed.kijun !== null) {
-        senkouA = (delayed.tenkan + delayed.kijun) / 2;
-      }
-      senkouB = delayed.senkouBBase;
-    }
+    const { senkouA, senkouB } = spansAt(delayBuffer.length - 1 - displacement);
 
     // Chikou requires future data - not available in incremental mode
     return { tenkan, kijun, senkouA, senkouB, chikou: null };
   }
 
-  const indicator: IncrementalIndicator<IchimokuValue, IndicatorSnapshot<IchimokuState>> = {
+  /** Senkou spans computed at delay-buffer entry `src` (null before the first) */
+  function spansAt(src: number): IchimokuFutureValue {
+    const delayed = src >= 0 ? delayBuffer[src] : undefined;
+    if (!delayed) return { senkouA: null, senkouB: null };
+    return {
+      senkouA:
+        delayed.tenkan !== null && delayed.kijun !== null
+          ? (delayed.tenkan + delayed.kijun) / 2
+          : null,
+      senkouB: delayed.senkouBBase,
+    };
+  }
+
+  /** The spans of the `displacement` bars after the last candle processed */
+  function spansAhead(): IchimokuFutureValue[] {
+    const n = delayBuffer.length;
+    if (n === 0) return [];
+    const out: IchimokuFutureValue[] = [];
+    for (let k = 0; k < displacement; k++) out.push(spansAt(n + k - displacement));
+    return out;
+  }
+
+  /** Put back the state taken before a look at a candle (`peek`, `future`) */
+  function restore(saved: IchimokuState): void {
+    tenkanHighBuf = CircularBuffer.fromSnapshot(saved.tenkanHighBuf);
+    tenkanLowBuf = CircularBuffer.fromSnapshot(saved.tenkanLowBuf);
+    kijunHighBuf = CircularBuffer.fromSnapshot(saved.kijunHighBuf);
+    kijunLowBuf = CircularBuffer.fromSnapshot(saved.kijunLowBuf);
+    senkouBHighBuf = CircularBuffer.fromSnapshot(saved.senkouBHighBuf);
+    senkouBLowBuf = CircularBuffer.fromSnapshot(saved.senkouBLowBuf);
+    delayBuffer = [...saved.delayBuffer];
+    count = saved.count;
+  }
+
+  const indicator: IncrementalIchimoku = {
     next(candle: NormalizedCandle) {
       assertFiniteCandle(candle);
       const value = processCandle(candle);
@@ -204,17 +254,7 @@ export function createIchimoku(
       assertFiniteCandle(candle);
       const saved = indicator.getState().state;
       const result = indicator.next(candle);
-
-      // Restore
-      tenkanHighBuf = CircularBuffer.fromSnapshot(saved.tenkanHighBuf);
-      tenkanLowBuf = CircularBuffer.fromSnapshot(saved.tenkanLowBuf);
-      kijunHighBuf = CircularBuffer.fromSnapshot(saved.kijunHighBuf);
-      kijunLowBuf = CircularBuffer.fromSnapshot(saved.kijunLowBuf);
-      senkouBHighBuf = CircularBuffer.fromSnapshot(saved.senkouBHighBuf);
-      senkouBLowBuf = CircularBuffer.fromSnapshot(saved.senkouBLowBuf);
-      delayBuffer = [...saved.delayBuffer];
-      count = saved.count;
-
+      restore(saved);
       return result;
     },
 
@@ -234,6 +274,16 @@ export function createIchimoku(
           count,
         },
       );
+    },
+
+    future(candle?: NormalizedCandle): IchimokuFutureValue[] {
+      if (candle === undefined) return spansAhead();
+      assertFiniteCandle(candle);
+      const saved = indicator.getState().state;
+      processCandle(candle);
+      const out = spansAhead();
+      restore(saved);
+      return out;
     },
 
     get count() {

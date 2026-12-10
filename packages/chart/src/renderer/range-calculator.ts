@@ -17,6 +17,9 @@ import { getCachedChannels } from "./series-dispatcher";
 
 /**
  * Compute the price range for a pane based on candles and assigned series.
+ * `slotEnd` is one past the last bar slot in view, past the last bar when
+ * the window shows empty slots after it (see `TimeScale.slotEndIndex`);
+ * values a series plots there count too.
  */
 export function computePaneRange(
   pane: PaneRect,
@@ -26,6 +29,7 @@ export function computePaneRange(
   paneSeries: InternalSeries[],
   rendererRegistry?: RendererRegistry,
   scaleId?: "left" | "right",
+  slotEnd: number = end,
 ): [number, number] {
   let min = Number.POSITIVE_INFINITY;
   let max = Number.NEGATIVE_INFINITY;
@@ -43,7 +47,7 @@ export function computePaneRange(
   }
 
   for (const s of paneSeries) {
-    const [sMin, sMax] = computeSeriesRange(s, start, end, rendererRegistry);
+    const [sMin, sMax] = computeSeriesRange(s, start, end, rendererRegistry, slotEnd);
     // Merge only finite bounds: a custom renderer's priceRange is caller code,
     // and one series reporting Infinity must not drag the whole pane's range
     // (on the main pane, the candles' scale with it).
@@ -68,13 +72,15 @@ export function computePaneRange(
 }
 
 /**
- * Compute the price range for a single series.
+ * Compute the price range for a single series. `slotEnd` is as for
+ * {@link computePaneRange}.
  */
 export function computeSeriesRange(
   s: InternalSeries,
   start: number,
   end: number,
   rendererRegistry?: RendererRegistry,
+  slotEnd: number = end,
 ): [number, number] {
   // The rule and channels cached on the series, as the renderers use them:
   // decomposing the whole series here ran once per frame.
@@ -110,8 +116,10 @@ export function computeSeriesRange(
   }
 
   if (rule.name === "ichimoku") {
+    // The cloud ahead of the last bar is drawn in the empty slots after it,
+    // so the range keeps the part of it in view.
     const channels = getCachedChannels(s, rule);
-    return cloudPriceRange(channels, start, end);
+    return cloudPriceRange(channels, start, Math.max(end, slotEnd));
   }
 
   // Supertrend: only use upperBand/lowerBand for range (exclude trend direction channel)

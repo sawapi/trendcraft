@@ -206,6 +206,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
   const candles = data.candles;
   const visibleStart = timeScale.startIndex;
   const visibleEnd = timeScale.endIndex;
+  const visibleSlotEnd = timeScale.slotEndIndex;
 
   // Ensure price scales exist (left + right per pane)
   for (const pane of paneRects) {
@@ -244,6 +245,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
         rightSeries,
         undefined,
         "right",
+        visibleSlotEnd,
       );
       scales.right.setDataRange(rMin, rMax);
 
@@ -258,6 +260,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
           leftSeries,
           undefined,
           "left",
+          visibleSlotEnd,
         );
         // Apply maxHeightRatio: expand range so data occupies at most ratio of pane height
         let ratio = 1;

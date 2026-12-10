@@ -126,4 +126,72 @@ describe("ichimoku", () => {
     expect(result[0].time).toBe(candles[0].time);
     expect(result[1].time).toBe(candles[1].time);
   });
+  describe("future (the cloud ahead of the last candle)", () => {
+    // Trending, noisy data long enough for every span to be warmed up
+    const series = Array.from({ length: 140 }, (_, i) => {
+      const mid = 100 + i * 0.4 + Math.sin(i / 5) * 6;
+      return { high: mid + 2 + (i % 3), low: mid - 2 - (i % 4), close: mid };
+    });
+
+    it("holds the spans the later rows will show", () => {
+      const all = ichimoku(makeCandles(series));
+      const n = 100;
+      const head = ichimoku(makeCandles(series.slice(0, n)));
+
+      expect(head.future).toHaveLength(26);
+      head.future.forEach((ahead, k) => {
+        expect(ahead.senkouA).not.toBeNull();
+        expect(ahead.senkouB).not.toBeNull();
+        expect(ahead.senkouA).toBe(all[n + k].value.senkouA);
+        expect(ahead.senkouB).toBe(all[n + k].value.senkouB);
+      });
+    });
+
+    it("follows a custom displacement", () => {
+      const opts = { tenkanPeriod: 7, kijunPeriod: 22, senkouBPeriod: 44, displacement: 22 };
+      const all = ichimoku(makeCandles(series), opts);
+      const head = ichimoku(makeCandles(series.slice(0, 90)), opts);
+
+      expect(head.future).toHaveLength(22);
+      head.future.forEach((ahead, k) => {
+        expect(ahead).toEqual({
+          senkouA: all[90 + k].value.senkouA,
+          senkouB: all[90 + k].value.senkouB,
+        });
+      });
+    });
+
+    it("is null where the spans are not warmed up yet", () => {
+      // 60 candles: Span B needs 52, so its first value is at index 51; the
+      // future bar k comes from index 60 + k - 26.
+      const head = ichimoku(makeCandles(series.slice(0, 60)));
+      expect(head.future).toHaveLength(26);
+      expect(head.future[0].senkouB).toBeNull(); // from index 34
+      expect(head.future[16].senkouB).toBeNull(); // from index 50
+      expect(head.future[17].senkouB).not.toBeNull(); // from index 51
+      expect(head.future[0].senkouA).not.toBeNull(); // Kijun has a value from index 25
+    });
+
+    it("leaves the rows as they were", () => {
+      const result = ichimoku(makeCandles(series));
+      expect(result).toHaveLength(series.length);
+      expect(Object.keys(result)).toEqual(series.map((_, i) => String(i)));
+      expect(JSON.parse(JSON.stringify(result))).toEqual(result.map((p) => ({ ...p })));
+    });
+
+    it("is empty without candles", () => {
+      expect(ichimoku([]).future).toEqual([]);
+    });
+  });
+
+  it("labels the series with its periods", () => {
+    const candles = makeCandles([{ high: 110, low: 90, close: 100 }]);
+    expect(ichimoku(candles).__meta?.label).toBe("Ichimoku(9, 26, 52)");
+    expect(
+      ichimoku(candles, { tenkanPeriod: 7, kijunPeriod: 22, senkouBPeriod: 44 }).__meta?.label,
+    ).toBe("Ichimoku(7, 22, 44)");
+    // The displacement is named only when it is not the usual 26
+    expect(ichimoku(candles, { displacement: 22 }).__meta?.label).toBe("Ichimoku(9, 26, 52, 22)");
+    expect(ichimoku(candles, { displacement: 26 }).__meta?.label).toBe("Ichimoku(9, 26, 52)");
+  });
 });

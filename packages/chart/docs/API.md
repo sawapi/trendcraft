@@ -126,6 +126,11 @@ included), `fitContent()`, and duration presets. Values that would leave
 fewer than 2 bars visible are capped; negative or non-finite values are
 rejected with a warning.
 
+While an Ichimoku series is on the chart, the empty space is the larger of
+`rightOffset` and the number of bars its cloud reaches ahead (26 by default;
+see [Ichimoku cloud ahead](#ichimoku-cloud-ahead)). Hiding or removing the
+series goes back to `rightOffset`.
+
 ### Time zones
 
 The time axis and the crosshair label read each bar's wall clock in
@@ -213,6 +218,27 @@ Defer rendering until `fn` returns. All mutations inside are coalesced into a si
 addIndicator<T>(series: DataPoint<T>[], config?: SeriesConfig): SeriesHandle
 ```
 Add an indicator series. Auto-detects pane, type, and rendering style from `__meta` or value shape. Returns a `SeriesHandle` for later manipulation.
+
+#### Ichimoku cloud ahead
+
+An `ichimoku()` result carries `future`: the Senkou spans of the 26 bars
+after the last candle (`displacement` bars), which the last candles already
+fix. The cloud series draws them in the empty slots after the last bar,
+placed by bar index (the time axis has no labels there), and keeps room for
+them: the space after the last bar is the larger of `timeScale.rightOffset`
+and their count while the series is on the chart and visible. The price
+range includes the part of that cloud in view. The Chikou span stays drawn
+26 bars back, as before.
+
+A series array of your own can carry the same: `future`, a list of
+`{ senkouA, senkouB }`, entry `k` for the bar `k + 1` bars after the
+series' last point. `setData` reads it again. When streaming, pass the
+values ahead with each point, `update(point, { future })` (from a streaming
+`createIchimoku()`: `future()` after a completed bar, `future(candle)` for a
+bar still forming), and the cloud ahead stays whole; `connectIndicators`
+does this in live mode. An `update()` with a new bar and no `future` drops
+the first entry, which that bar now holds. Only the cloud series draws
+values ahead.
 
 ```typescript
 getAllSeries(): SeriesInfo[]
@@ -428,10 +454,14 @@ Returned by `addIndicator`. Keep the reference if you need to manipulate the ser
 type SeriesHandle = {
   readonly id: string;
   readonly config: Readonly<SeriesConfig>;        // resolved config (read back auto-assigned color etc.)
-  update(point: DataPoint<unknown>): void;       // streaming update — append or patch last point
+  update(point: DataPoint<unknown>, options?: SeriesUpdateOptions): void; // streaming update — append or patch last point
   setData<T>(data: DataPoint<T>[]): void;         // replace all data
   setVisible(visible: boolean): void;
   remove(): void;                                  // idempotent
+};
+
+type SeriesUpdateOptions = {
+  future?: readonly unknown[];  // values for the bar slots after this point (the Ichimoku cloud ahead)
 };
 ```
 

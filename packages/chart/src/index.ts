@@ -121,6 +121,7 @@ export type {
   SeriesInfo,
   SeriesRemovedData,
   SeriesType,
+  SeriesUpdateOptions,
   SessionGapsOptions,
   SignalMarker,
   TextLabelDrawing,
