@@ -7084,6 +7084,7 @@ const last = phases[phases.length - 1].value;
 | `swingPeriod` | `5` | スイングポイント検出期間 |
 | `minRangeBars` | `20` | トレーディングレンジの最小バー数 |
 | `atrPeriod` | `14` | ATR期間 |
+| `rangeBreakBars` | `5` | レンジを終わらせる、レンジ外での連続した終値の本数 |
 | `volumeMaPeriod` | `20` | 出来高MA期間 |
 | `rangeTolerance` | `0.5` | レンジ境界許容のATR倍率 |
 
@@ -7367,10 +7368,13 @@ const phases = wyckoffPhases(candles, {
 | `atrPeriod` | `14` | ATR期間 |
 | `volumeMaPeriod` | `20` | 出来高MA期間 |
 | `rangeTolerance` | `0.5` | レンジ境界の許容誤差（ATR倍率） |
+| `rangeBreakBars` | `5` | アキュムレーション/ディストリビューションのレンジを終わらせる、レンジ外での連続した終値の本数 |
 
 **フェーズ:** `accumulation`（蓄積）, `markup`（上昇）, `distribution`（分配）, `markdown`（下落）, `unknown`（不明）
 
 **イベント:** `PS`（予備的サポート/供給）, `SC`（セリングクライマックス）, `AR`（自動的な反発）, `ST`（二次テスト）, `spring`（スプリング）, `test`（テスト）, `SOS`（強さの兆候）, `LPS`（最後のサポートポイント）, `BU`（バックアップ）, `PSY`（予備的供給）, `BC`（バイイングクライマックス）, `SOW`（弱さの兆候）, `LPSY`, `UT`（アップスラスト）, `UTAD`
+
+`spring` のあとに `test` が来ることがあります。spring から価格がいったん上昇した（spring の足の高値を上回って引けた）あと、レンジの下限に向けて戻りながらも spring の安値を割らず、spring より少ない出来高の足です。spring はすぐにレンジ内へ戻ります。そうならずに終値がアキュムレーションのレンジの下（ディストリビューションならレンジの上）に `rangeBreakBars` 本続けて出ると、レンジは崩れたものとみなし、フェーズは `unknown` に戻ります。
 
 `Series<WyckoffValue>` を返します。
 

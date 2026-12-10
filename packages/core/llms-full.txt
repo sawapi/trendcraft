@@ -435,11 +435,13 @@ const vsaResult = vsa(candles, { volumeMaPeriod: 20 });
 ### `wyckoffPhases(candles, options?)`
 Wyckoff Phase Detection — identifies market phases (accumulation, markup, distribution, markdown) and events (PS, SC, AR, ST, spring, SOS, etc.).
 
-Options: `swingPeriod` (5), `minRangeBars` (20), `atrPeriod` (14), `volumeMaPeriod` (20), `rangeTolerance` (0.5).
+Options: `swingPeriod` (5), `minRangeBars` (20), `atrPeriod` (14), `volumeMaPeriod` (20), `rangeTolerance` (0.5), `rangeBreakBars` (5).
 
 Returns `Series<{ phase: WyckoffPhase, subPhase, event: WyckoffEvent | null, confidence, rangeHigh, rangeLow, eventsDetected }>`.
 
 Events: `PS` (Preliminary Supply/Support), `SC` (Selling Climax), `AR` (Automatic Rally), `ST` (Secondary Test), `spring`, `test`, `SOS` (Sign of Strength), `LPS` (Last Point of Support), `BU` (Back-Up), `PSY` (Preliminary Supply), `BC` (Buying Climax), `SOW` (Sign of Weakness), `LPSY`, `UT` (Upthrust), `UTAD`.
+
+A `test` can follow a `spring` once price has rallied off it (a close above the spring bar's high): a later return toward the range low with a higher low than the spring, on less volume. A spring comes back into the range quickly; when price instead closes below an accumulation range (or above a distribution range) for `rangeBreakBars` bars in a row (default 5), the range has broken and the phase returns to `unknown`.
 
 ## Indicators — Other
 

@@ -30,7 +30,7 @@ const OPTS = {
 };
 
 // ======================================================================
-// Proven accumulation sequence (PS→SC→AR→ST→test→spring→SOS→LPS→markup)
+// Proven accumulation sequence (PS→SC→AR→ST→spring→test→SOS→LPS→markup)
 // ======================================================================
 function accumCandles(): NormalizedCandle[] {
   const c: NormalizedCandle[] = [];
@@ -61,21 +61,24 @@ function accumCandles(): NormalizedCandle[] {
   // ST: swing low near scPrice(103), vol < climaxVol(8000)
   c.push(mc(idx++, 112, 113, 111, 112, 700)); // 19
   c.push(mc(idx++, 111, 112, 104, 105, 2000)); // 20: ST
-  c.push(mc(idx++, 106, 108, 105, 107, 800)); // 21: also "test" event
+  c.push(mc(idx++, 106, 108, 105, 107, 1200)); // 21
   // Spring: low < rangeLow(103), close > rangeLow, barType=spring
-  c.push(mc(idx++, 107, 108, 106, 107, 700)); // 22
-  c.push(mc(idx++, 105, 108, 100, 107.5, 400)); // 23: spring
-  c.push(mc(idx++, 108, 110, 107, 109, 1000)); // 24
-  // SOS: bullishBos + close > rangeHigh(116)
-  c.push(mc(idx++, 110, 113, 109, 112, 1500)); // 25
-  c.push(mc(idx++, 113, 118, 112, 117, 3000)); // 26: SOS
+  c.push(mc(idx++, 107, 108, 106, 107, 1100)); // 22
+  c.push(mc(idx++, 105, 108, 100, 107.5, 400)); // 23: spring (H=108)
+  // Rally off the spring: close above the spring bar's high (110.5 > 108)
+  c.push(mc(idx++, 108, 111, 107, 110.5, 900)); // 24 (swing high 111)
+  c.push(mc(idx++, 110, 110.5, 106, 107, 600)); // 25: pullback, more volume than the spring
+  // Test of the spring: higher low (104 > 100) on less volume (300 < 400)
+  c.push(mc(idx++, 107, 108, 104, 106.5, 300)); // 26: test
+  // SOS: bullishBos (close above swing high 111) + close > rangeHigh(116)
+  c.push(mc(idx++, 107, 118, 106, 117, 3000)); // 27: SOS
   // LPS: swing low above midpoint(109.5)
-  c.push(mc(idx++, 116, 117, 115, 116, 800)); // 27
-  c.push(mc(idx++, 115, 116, 111, 112, 700)); // 28: LPS (swing low, L=111 >= 109.5)
-  c.push(mc(idx++, 113, 115, 112, 114, 1000)); // 29
+  c.push(mc(idx++, 116, 117, 115, 116, 800)); // 28
+  c.push(mc(idx++, 115, 116, 111, 112, 700)); // 29: LPS (swing low, L=111 >= 109.5)
+  c.push(mc(idx++, 113, 115, 112, 114, 1000)); // 30
   // Markup continuation
-  c.push(mc(idx++, 115, 118, 114, 117, 1200)); // 30
-  c.push(mc(idx++, 118, 121, 117, 120, 1500)); // 31
+  c.push(mc(idx++, 115, 118, 114, 117, 1200)); // 31
+  c.push(mc(idx++, 118, 121, 117, 120, 1500)); // 32
   return c;
 }
 
@@ -191,7 +194,7 @@ describe("wyckoffPhases – edge cases", () => {
 // Full accumulation path
 // ======================================================================
 describe("wyckoffPhases – accumulation (full path)", () => {
-  it("detects all 8 accumulation events: PS, SC, AR, ST, test, spring, SOS, LPS", () => {
+  it("detects all 8 accumulation events: PS, SC, AR, ST, spring, test, SOS, LPS", () => {
     const result = wyckoffPhases(accumCandles(), OPTS);
     const events = new Set<string>();
     for (const r of result) {
@@ -205,6 +208,15 @@ describe("wyckoffPhases – accumulation (full path)", () => {
     expect(events.has("spring")).toBe(true);
     expect(events.has("SOS")).toBe(true);
     expect(events.has("LPS")).toBe(true);
+  });
+
+  it("detects the test after the spring, in that order", () => {
+    const result = wyckoffPhases(accumCandles(), OPTS);
+    const order = result.map((r) => r.value.event).filter((e): e is WyckoffEvent => e != null);
+    expect(order).toEqual(["PS", "SC", "AR", "ST", "spring", "test", "SOS", "LPS"]);
+    expect(result[23].value.event).toBe("spring");
+    expect(result[26].value.event).toBe("test");
+    expect(result[26].value.subPhase).toBe("phase_C");
   });
 
   it("transitions to markup after SOS + LPS", () => {
@@ -392,9 +404,9 @@ describe("wyckoffPhases – negative branches", () => {
     // Build accumulation up to SOS, then LPS pullback below midpoint
     const c = accumCandles();
     // Modify the LPS bar to have a very low swing low
-    // Bar 28 is the LPS bar (L=111). Midpoint is ~109.5. Let's replace bars 27-29
-    // to make swing low below midpoint
-    c[28] = mc(28, 115, 116, 105, 106, 700); // L=105 < midpoint(109.5) → no LPS
+    // Bar 29 is the LPS bar (L=111). Midpoint is ~109.5. Replace it so the
+    // swing low is below the midpoint
+    c[29] = mc(29, 115, 116, 105, 106, 700); // L=105 < midpoint(109.5) → no LPS
 
     const result = wyckoffPhases(c, OPTS);
     const events = new Set(result.map((r) => r.value.event).filter(Boolean));
@@ -423,6 +435,145 @@ describe("wyckoffPhases – negative branches", () => {
     const result = wyckoffPhases(c, OPTS);
     const events = new Set(result.map((r) => r.value.event).filter(Boolean));
     expect(events.has("UT")).toBe(false);
+  });
+});
+
+// ======================================================================
+// Test after the spring
+// ======================================================================
+describe("wyckoffPhases – test after the spring", () => {
+  it("the test comes several bars after the spring, once price has rallied off it", () => {
+    const c = accumCandles();
+    // Two more bars of rally before the return to support
+    c.splice(
+      25,
+      0,
+      mc(25, 110, 112, 109, 111, 800), // 25: still above the spring high
+      mc(26, 111, 112.5, 108, 109, 700), // 26
+    );
+    c.forEach((bar, k) => {
+      c[k] = { ...bar, time: mc(k, 0, 0, 0, 0, 0).time };
+    });
+    const result = wyckoffPhases(c, OPTS);
+    expect(result[23].value.event).toBe("spring");
+    const testBars = result.flatMap((r, k) => (r.value.event === "test" ? [k] : []));
+    expect(testBars).toEqual([28]); // the return to 104, five bars after the spring
+    expect(result[28].value.subPhase).toBe("phase_C");
+  });
+
+  it("a dip on the bar right after the spring is not the test", () => {
+    const c = accumCandles();
+    // Bar 24 dips toward support on low volume before any rally (no close
+    // above the spring high of 108 yet)
+    c[24] = mc(24, 107, 108, 104, 105, 300);
+    const result = wyckoffPhases(c, OPTS);
+    expect(result[23].value.event).toBe("spring");
+    expect(result[24].value.event).toBeNull();
+    expect(result.some((r) => r.value.event === "test")).toBe(false);
+  });
+
+  it("no test when the retest undercuts the spring low", () => {
+    const c = accumCandles();
+    c[26] = mc(26, 107, 108, 99, 106.5, 300); // L=99 < spring low 100
+    const result = wyckoffPhases(c, OPTS);
+    expect(result[26].value.event).not.toBe("test");
+    expect(result.some((r) => r.value.event === "test")).toBe(false);
+  });
+
+  it("no test when the retest comes on more volume than the spring", () => {
+    const c = accumCandles();
+    c[26] = mc(26, 107, 108, 104, 106.5, 900); // volume 900 > spring 400
+    const result = wyckoffPhases(c, OPTS);
+    expect(result.some((r) => r.value.event === "test")).toBe(false);
+  });
+});
+
+// ======================================================================
+// Price staying outside the range ends the phase
+// ======================================================================
+describe("wyckoffPhases – range abandoned", () => {
+  // Accumulation up to the spring and its test (bars 0-26), then a decline
+  const afterSpring = (tail: [number, number, number, number, number][]) => {
+    const c = accumCandles().slice(0, 27);
+    tail.forEach((t, k) => c.push(mc(27 + k, ...t)));
+    return c;
+  };
+  const OPTS2 = { ...OPTS, rangeBreakBars: 2 };
+
+  it("a decline that keeps closing below the range low ends the accumulation", () => {
+    const c = afterSpring([
+      [105, 106, 101, 102, 900], // 27: close below 103
+      [102, 103, 99, 100, 900], // 28: second close below -> range abandoned
+      [100, 101, 97, 98, 900],
+      [98, 99, 95, 96, 900],
+    ]);
+    const result = wyckoffPhases(c, OPTS2);
+    expect(result[26].value.phase).toBe("accumulation");
+    expect(result[27].value.phase).toBe("accumulation");
+    expect(result[28].value.phase).toBe("unknown");
+    expect(result[28].value.subPhase).toBeNull();
+    expect(result[28].value.rangeLow).toBeNull();
+    expect(result[28].value.eventsDetected).toEqual([]);
+    expect(result[c.length - 1].value.phase).toBe("unknown");
+  });
+
+  it("rangeBreakBars, not swingPeriod, sets how many closes end the range", () => {
+    // swingPeriod is 1 here; with the default rangeBreakBars (5) the range
+    // holds through four closes below it and breaks on the fifth
+    const c = afterSpring([
+      [105, 106, 101, 102, 900], // 27
+      [102, 103, 100, 101, 900], // 28
+      [101, 102, 99, 100, 900], // 29
+      [100, 101, 98, 99, 900], // 30
+      [99, 100, 97, 98, 900], // 31: fifth close below -> range abandoned
+    ]);
+    const byDefault = wyckoffPhases(c, OPTS);
+    for (let i = 27; i <= 30; i++) {
+      expect(byDefault[i].value.phase).toBe("accumulation");
+    }
+    expect(byDefault[31].value.phase).toBe("unknown");
+
+    // With rangeBreakBars 3, the same decline ends the range on its third close
+    const three = wyckoffPhases(c, { ...OPTS, rangeBreakBars: 3 });
+    expect(three[28].value.phase).toBe("accumulation");
+    expect(three[29].value.phase).toBe("unknown");
+  });
+
+  it("rejects a rangeBreakBars that is not a positive integer", () => {
+    expect(() => wyckoffPhases(accumCandles(), { ...OPTS, rangeBreakBars: 0 })).toThrow(
+      /rangeBreakBars/,
+    );
+    expect(() => wyckoffPhases(accumCandles(), { ...OPTS, rangeBreakBars: 1.5 })).toThrow(
+      /rangeBreakBars/,
+    );
+  });
+
+  it("a brief close below the range that comes back keeps the accumulation", () => {
+    const c = afterSpring([
+      [105, 106, 101, 102, 900], // 27: close below 103
+      [102, 106, 101, 105, 900], // 28: back inside
+      [105, 106, 101, 102, 900], // 29: below again, count restarts
+      [102, 107, 101, 106, 900], // 30: back inside
+    ]);
+    const result = wyckoffPhases(c, OPTS2);
+    for (let i = 26; i < c.length; i++) {
+      expect(result[i].value.phase).toBe("accumulation");
+      expect(result[i].value.subPhase).toBe("phase_C");
+    }
+  });
+
+  it("closing above the range high ends the distribution", () => {
+    const c = distribCandles().slice(0, 27); // through the UT (bar 25)
+    c.push(mc(27, 112, 116, 111, 115, 900)); // close above rangeHigh(114)
+    c.push(mc(28, 115, 119, 114, 118, 900)); // second close above -> range abandoned
+    c.push(mc(29, 118, 121, 117, 120, 900));
+    const result = wyckoffPhases(c, { ...OPTS, rangeBreakBars: 2 });
+    expect(result[26].value.phase).toBe("distribution");
+    expect(result[26].value.subPhase).toBe("phase_C");
+    expect(result[27].value.phase).toBe("distribution");
+    expect(result[28].value.phase).toBe("unknown");
+    expect(result[28].value.rangeHigh).toBeNull();
+    expect(result[29].value.phase).toBe("unknown");
   });
 });
 
