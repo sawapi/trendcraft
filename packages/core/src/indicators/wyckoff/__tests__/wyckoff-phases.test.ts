@@ -60,6 +60,8 @@ function buildUptrend(start: { idx: number; base: number }, waves: number) {
 /**
  * Build a full accumulation sequence that triggers all events:
  * PS -> SC -> AR -> ST -> test -> spring -> SOS -> LPS -> markup
+ * (the test here is the low-volume test inside the range right after the ST;
+ * the test that follows a spring is covered in wyckoff-phases-coverage.test.ts)
  *
  * Verified: produces events at indices 28,35,42,49,50,58,77,82
  * with 100% confidence and transition to markup.

@@ -33,6 +33,31 @@ bands now sit wider; pass `multiplier: 1.5` to keep the old width. A
 streaming snapshot saved with the old default resumes at 2 unless you pass
 `multiplier: 1.5` when you resume it.
 
+### Fixed — Wyckoff: the test after a spring, and ranges that break
+
+`wyckoffPhases()` changes in two ways:
+
+- **Test after the spring:** a `test` event was only found before a spring,
+  so the test that follows a spring was never reported. Once price has
+  rallied off the spring (a close above the spring bar's high), a later bar
+  that comes back toward the range low, holds above the spring low and
+  trades less volume than the spring is now reported as `test` (Phase C).
+  The bars straight after the spring, before that rally, are not the test.
+  The low-volume test inside the range without a spring is still reported.
+- **Ranges that break:** a spring comes back into the range quickly; closes
+  outside the range for several bars in a row mean the range has broken.
+  A new option, `rangeBreakBars` (default 5), sets how many: when price
+  closes below an accumulation range for that many bars in a row, the
+  accumulation ends and the phase returns to `"unknown"`, with `subPhase`,
+  the range bounds and `eventsDetected` cleared. The same applies to a
+  distribution range that price closes above for that many bars in a row.
+  Before, the phase stayed `accumulation` / `phase_C` however long price
+  stayed below the range.
+
+Code that reads `phase`, `event` or `eventsDetected` from `wyckoffPhases()`
+can see different values from the bar where a range breaks, and a `test`
+after a spring.
+
 ### Fixed — the returns description
 
 The `returns` entry in `indicatorPresets` described its values as

@@ -7098,6 +7098,7 @@ const last = phases[phases.length - 1].value;
 | `swingPeriod` | `5` | Swing point detection period |
 | `minRangeBars` | `20` | Minimum bars for a trading range |
 | `atrPeriod` | `14` | ATR period |
+| `rangeBreakBars` | `5` | Consecutive closes outside the range that end it |
 | `volumeMaPeriod` | `20` | Volume MA period |
 | `rangeTolerance` | `0.5` | ATR multiplier for range boundary tolerance |
 
@@ -7384,10 +7385,13 @@ const phases = wyckoffPhases(candles, {
 | `atrPeriod` | `14` | ATR period for range tolerance |
 | `volumeMaPeriod` | `20` | Volume MA period |
 | `rangeTolerance` | `0.5` | Range boundary tolerance (ATR multiplier) |
+| `rangeBreakBars` | `5` | Consecutive closes outside an accumulation or distribution range that end it |
 
 **Phases:** `accumulation`, `markup`, `distribution`, `markdown`, `unknown`.
 
 **Events:** `PS` (Preliminary Supply/Support), `SC` (Selling Climax), `AR` (Automatic Rally), `ST` (Secondary Test), `spring`, `test`, `SOS` (Sign of Strength), `LPS` (Last Point of Support), `BU` (Back-Up), `PSY` (Preliminary Supply), `BC` (Buying Climax), `SOW` (Sign of Weakness), `LPSY`, `UT` (Upthrust), `UTAD`.
+
+A `test` can come after a `spring`: once price has rallied off the spring (a close above the spring bar's high), a later bar that returns toward the range low, holds above the spring low and trades less volume than the spring. A spring comes back into the range quickly; when price instead closes below an accumulation range (or above a distribution range) for `rangeBreakBars` bars in a row, the range is treated as broken and the phase returns to `unknown`.
 
 Returns `Series<WyckoffValue>`.
 
