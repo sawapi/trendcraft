@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — `channelLabels` names the lines of a multi-line series
+
+A multi-line series showed one legend swatch, the colour of its first line,
+so the legend could not say which line was which. `SeriesConfig` and
+`IndicatorPreset` take `channelLabels`, keyed like `channelColors`
+(`{ longStop: 'Long stop', ... }`). When it is set, the legend lists each
+named line with a swatch in the colour the line is drawn in, after the
+series label, and the row's accessible name includes the line names. The
+crosshair readout shows each value under its line name in place of the
+data key. Clicking the row still shows or hides the whole series.
+
+### Fixed — ATR Stops lines looked like the candles and read the wrong way
+
+The ATR Stops preset drew the long stop in the down-candle red and the
+short stop in the up-candle teal, so each stop matched a candle colour and
+the buy-side stop looked like the bearish line. Stops now take the theme's
+loss colours and targets its profit colours, on both sides of the trade:
+the long stop `'@loss'`, the short stop `'@lossSoft'`, the long target
+`'@profit'` and the short target `'@profitSoft'`. They follow the theme,
+stay clear of the candle colours and have 3:1 contrast with the background
+in both built-in themes. The legend names all four lines. The levels
+themselves are unchanged.
+
 ### Added — theme palettes and theme colour tokens
 
 `ThemeColors` takes three optional fields: `palette` (the colours handed

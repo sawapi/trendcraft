@@ -8,8 +8,9 @@
 
 import { indicatorPresets } from "trendcraft";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { InternalSeries } from "../core/data-layer";
 import { DARK_THEME, LIGHT_THEME } from "../core/types/theme";
-import { createChart } from "../index";
+import { createChart, resolveThemeColor } from "../index";
 import { connectIndicators } from "../integration/connect-indicators";
 import { registerTrendCraftPresets } from "../presets";
 
@@ -111,5 +112,124 @@ describe("legend swatch colour", () => {
       chart.destroy();
       el.remove();
     }
+  });
+
+  it("lists each named line of a series with its own swatch and name", () => {
+    el = document.createElement("div");
+    document.body.appendChild(el);
+    const chart = createChart(el, { width: 800, height: 400, legend: true });
+    chart.setCandles(candles);
+    chart.addIndicator(
+      candles.map((c) => ({ time: c.time, value: { highest: c.high, lowest: c.low } })),
+      {
+        label: "Range",
+        channelColors: { highest: "#123456", lowest: "#abcdef" },
+        channelLabels: { lowest: "Low", highest: "High" },
+      },
+    );
+    const lines = [...el.querySelectorAll(".tc-legend-ch")];
+    expect(lines.map((l) => l.textContent)).toEqual(["Low", "High"]);
+    expect(lines.map((l) => l.querySelector(".tc-legend-dot")?.getAttribute("style"))).toEqual([
+      "background:#abcdef",
+      "background:#123456",
+    ]);
+    expect(el.querySelector(".tc-legend-btn")?.textContent).toBe("RangeLowHigh");
+    chart.destroy();
+  });
+
+  it("names the lines in the toggle's accessible name", () => {
+    el = document.createElement("div");
+    document.body.appendChild(el);
+    const chart = createChart(el, { width: 800, height: 400, legend: true });
+    chart.setCandles(candles);
+    chart.addIndicator(
+      candles.map((c) => ({ time: c.time, value: { highest: c.high, lowest: c.low } })),
+      { label: "Range", channelLabels: { highest: "High", lowest: "Low" } },
+    );
+    // The aria-label replaces the button text for screen readers.
+    expect(el.querySelector(".tc-legend-btn")?.getAttribute("aria-label")).toBe(
+      "Toggle Range (High, Low) visibility",
+    );
+    chart.destroy();
+  });
+});
+
+describe("ATR Stops legend", () => {
+  function atrStopsLegend(theme: "dark" | "light"): {
+    names: string[];
+    colors: (string | null | undefined)[];
+  } {
+    el = document.createElement("div");
+    document.body.appendChild(el);
+    const chart = createChart(el, { width: 800, height: 400, legend: true, theme });
+    registerTrendCraftPresets(chart);
+    chart.setCandles(candles);
+    const conn = connectIndicators(chart, { presets: indicatorPresets, candles });
+    conn.add("atrStops");
+    const lines = [...el.querySelectorAll(".tc-legend-ch")];
+    const out = {
+      names: lines.map((l) => l.textContent ?? ""),
+      colors: lines.map((l) => l.querySelector(".tc-legend-dot")?.getAttribute("style")),
+    };
+    conn.disconnect();
+    chart.destroy();
+    el.remove();
+    return out;
+  }
+
+  it.each(["dark", "light"] as const)(
+    "names each line, stops in the loss colours and targets in the profit colours (%s)",
+    (mode) => {
+      const theme = mode === "dark" ? DARK_THEME : LIGHT_THEME;
+      const { names, colors } = atrStopsLegend(mode);
+      expect(names).toEqual(["Long stop", "Short stop", "Long target", "Short target"]);
+      expect(colors).toEqual(
+        ["@loss", "@lossSoft", "@profit", "@profitSoft"].map(
+          (t) => `background:${resolveThemeColor(t, theme).toLowerCase()}`,
+        ),
+      );
+    },
+  );
+
+  it("gives each swatch the colour its line is drawn in when only some lines have colours", () => {
+    el = document.createElement("div");
+    document.body.appendChild(el);
+    const chart = createChart(el, { width: 800, height: 400, legend: true });
+    registerTrendCraftPresets(chart);
+    chart.setCandles(candles);
+    const conn = connectIndicators(chart, { presets: indicatorPresets, candles });
+    conn.add("atrStops", { series: { channelColors: { longStop: "#ff0000" } } });
+    const swatches = [...el.querySelectorAll(".tc-legend-ch .tc-legend-dot")].map((d) =>
+      d.getAttribute("style"),
+    );
+    (chart as unknown as { _render: () => void })._render();
+    const internal = chart as unknown as {
+      _data: { getAllSeries: () => InternalSeries[] };
+    };
+    const drawn = internal._data
+      .getAllSeries()
+      .find((s) => s.config.channelLabels?.longStop)?._lineColors;
+    expect(drawn?.size).toBe(4);
+    const order = ["longStop", "shortStop", "longTP", "shortTP"];
+    expect(swatches).toEqual(order.map((k) => `background:${drawn?.get(k)?.toLowerCase()}`));
+    expect(swatches[0]).toBe("background:#ff0000");
+    expect(new Set(swatches).size).toBe(4);
+    conn.disconnect();
+    chart.destroy();
+  });
+
+  it("recolours the line swatches when the theme changes", () => {
+    el = document.createElement("div");
+    document.body.appendChild(el);
+    const chart = createChart(el, { width: 800, height: 400, legend: true, theme: "dark" });
+    registerTrendCraftPresets(chart);
+    chart.setCandles(candles);
+    const conn = connectIndicators(chart, { presets: indicatorPresets, candles });
+    conn.add("atrStops");
+    chart.setTheme("light");
+    const first = el.querySelector(".tc-legend-ch .tc-legend-dot")?.getAttribute("style");
+    expect(first).toBe(`background:${resolveThemeColor("@loss", LIGHT_THEME).toLowerCase()}`);
+    conn.disconnect();
+    chart.destroy();
   });
 });

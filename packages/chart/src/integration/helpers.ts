@@ -128,5 +128,6 @@ export function buildSeriesConfig(
       overrides?.color,
       chartPreset?.channelColors,
     ),
+    channelLabels: overrides?.channelLabels ?? chartPreset?.channelLabels,
   };
 }

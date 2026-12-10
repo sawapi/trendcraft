@@ -247,9 +247,12 @@ export class InfoOverlay {
 
     if (rule) {
       const decomposed = rule.decompose(point.value as Record<string, number | null>);
+      // A line's legend name, when the series gives one, reads better than
+      // its data key.
+      const names = s.config.channelLabels;
       const parts = Object.entries(decomposed)
         .filter(([, v]) => v !== null && v !== undefined)
-        .map(([k, v]) => `${escapeHtml(k)}:${fmtP(v as number)}`)
+        .map(([k, v]) => `${escapeHtml(names?.[k] ?? k)}:${fmtP(v as number)}`)
         .join(" ");
       return `<span style="color:${color}">${label}</span> <span style="color:${cssColor(this._theme.text)}">${parts}</span>`;
     }

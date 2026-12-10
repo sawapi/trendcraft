@@ -30,6 +30,8 @@ export type IndicatorPreset = {
   label?: string;
   /** Multi-channel color map (e.g., { upper: '#color', lower: '#color' }) */
   channelColors?: Record<string, string>;
+  /** Legend names of the lines (see `SeriesConfig.channelLabels`) */
+  channelLabels?: Record<string, string>;
   /** Fixed Y-range for subchart panes */
   yRange?: [number, number];
   /** Reference lines */
