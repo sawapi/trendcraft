@@ -102,6 +102,7 @@ export function introspect<T>(
       userConfig?.color,
       preset?.channelColors,
     ),
+    channelLabels: userConfig?.channelLabels ?? preset?.channelLabels,
   };
 
   return {

@@ -198,6 +198,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — `channelLabels` names the lines of a multi-line series
+
+A multi-line series showed one legend swatch, the colour of its first line,
+so the legend could not say which line was which. `SeriesConfig` and
+`IndicatorPreset` take `channelLabels`, keyed like `channelColors`
+(`{ longStop: 'Long stop', ... }`). When it is set, the legend lists each
+named line with a swatch in the colour the line is drawn in, after the
+series label, and the row's accessible name includes the line names. The
+crosshair readout shows each value under its line name in place of the
+data key. Clicking the row still shows or hides the whole series.
+
+### Fixed — ATR Stops lines looked like the candles and read the wrong way
+
+The ATR Stops preset drew the long stop in the down-candle red and the
+short stop in the up-candle teal, so each stop matched a candle colour and
+the buy-side stop looked like the bearish line. Stops now take the theme's
+loss colours and targets its profit colours, on both sides of the trade:
+the long stop `'@loss'`, the short stop `'@lossSoft'`, the long target
+`'@profit'` and the short target `'@profitSoft'`. They follow the theme,
+stay clear of the candle colours and have 3:1 contrast with the background
+in both built-in themes. The legend names all four lines. The levels
+themselves are unchanged.
+
 ### Added — theme palettes and theme colour tokens
 
 `ThemeColors` takes three optional fields: `palette` (the colours handed
@@ -2426,6 +2449,22 @@ With `type: 'histogram'`, a `color` fills every bar. Leave it out and `histogram
 
 The legend swatch takes the up colour the bars are drawn in. The value range always includes zero, because the bars stand on it.
 
+A multi-line series shows one legend swatch, the colour of its first line. To name each line in the legend, pass `channelLabels`, keyed like `channelColors`:
+
+```typescript
+import { highestLowest } from 'trendcraft';
+
+chart.addIndicator(highestLowest(candles, { period: 20 }), {
+  label: 'Range 20',
+  channelColors: { highest: '@profit', lowest: '@loss' },
+  channelLabels: { highest: 'High', lowest: 'Low' },
+});
+```
+
+The legend then reads `Range 20 ● High ● Low`, each swatch in its line's colour, and the crosshair readout shows `High:` and `Low:` in place of the data keys. The ATR Stops preset names its four lines this way.
+
+The keys must be ones the series is drawn with: here those of the `{ highest, lowest }` shape the chart recognises. For a shape of your own, register a rule first (see [Custom introspection rules](#custom-introspection-rules)).
+
 `'sub'` mints a new auto-generated sub-pane on every call; any other string is a literal pane id — indicators passing the same id share that pane.
 
 ### Custom introspection rules
@@ -3140,6 +3179,7 @@ destroy(): void
 | `yRange` | `[number, number]` | Fixed Y-axis range (e.g. `[0, 100]`). Applied when a new pane is created. |
 | `referenceLines` | `number[]` | Horizontal reference lines. Applied when a new pane is created. The pane's auto-scaled range always includes them, except a line at or below zero on a log scale. |
 | `channelColors` | `Record<string, string>` | Per-channel colors for multi-channel series (`{ upper, middle, lower }`, etc.). |
+| `channelLabels` | `Record<string, string>` | Legend names for the lines of a multi-channel series, keyed like `channelColors` (`{ longStop: 'Long stop' }`). When set, the legend lists each named line with a swatch in the colour the line is drawn in, in this order, after the series label, and the crosshair readout shows these names in place of the keys; without it the series shows one swatch, the colour of its first line. |
 | `histogramColorBy` | `'candle' \| 'sign' \| 'change'` | How a `type: 'histogram'` scalar series colours its bars. `'candle'` (default) follows each candle's direction in the theme's volume colours. `'sign'` is up at or above zero and down below it. `'change'` is up when the value is higher than the previous bar's and down when lower; an equal value keeps the previous colour. `'sign'` and `'change'` use the theme's candle colours. A `color` fills every bar and overrides this. |
 
 ## `SeriesHandle`

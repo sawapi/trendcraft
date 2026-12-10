@@ -54,6 +54,38 @@ export function getCachedChannels(
 }
 
 /**
+ * Rules `dispatchSeries` draws in a way of their own; every other rule with
+ * more than one channel is drawn as plain lines, one per channel.
+ */
+const OWN_DRAWING_RULES = new Set([
+  "number",
+  "band",
+  "ichimoku",
+  "parabolicSar",
+  "supertrend",
+  "hmmRegime",
+  "volumeProfile",
+]);
+
+/**
+ * The colour of each line `dispatchSeries` draws for a series it draws as
+ * plain lines, by channel name, or `undefined` when the series is drawn
+ * another way. The legend uses it so a line's swatch shows the colour the
+ * line is drawn in, before the first frame as well as after.
+ */
+export function plainLineColors(
+  s: InternalSeries,
+  theme: ThemeColors,
+): Map<string, string> | undefined {
+  const rule = s._rule !== undefined ? s._rule : defaultRegistry.detect(s.data);
+  if (!rule || OWN_DRAWING_RULES.has(rule.name)) return undefined;
+  if (rule.seriesType === "histogram" || rule.seriesType === "box") return undefined;
+  const names = [...getCachedChannels(s, rule).keys()];
+  const colors = plainChannelColors(names, s.config, theme);
+  return new Map(names.map((name, i) => [name, colors[i]]));
+}
+
+/**
  * Drop `undefined` entries so a renderer's `{ ...defaults, ...options }`
  * keeps its default for every option the series config leaves unset.
  */

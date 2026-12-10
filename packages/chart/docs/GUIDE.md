@@ -174,6 +174,22 @@ With `type: 'histogram'`, a `color` fills every bar. Leave it out and `histogram
 
 The legend swatch takes the up colour the bars are drawn in. The value range always includes zero, because the bars stand on it.
 
+A multi-line series shows one legend swatch, the colour of its first line. To name each line in the legend, pass `channelLabels`, keyed like `channelColors`:
+
+```typescript
+import { highestLowest } from 'trendcraft';
+
+chart.addIndicator(highestLowest(candles, { period: 20 }), {
+  label: 'Range 20',
+  channelColors: { highest: '@profit', lowest: '@loss' },
+  channelLabels: { highest: 'High', lowest: 'Low' },
+});
+```
+
+The legend then reads `Range 20 ● High ● Low`, each swatch in its line's colour, and the crosshair readout shows `High:` and `Low:` in place of the data keys. The ATR Stops preset names its four lines this way.
+
+The keys must be ones the series is drawn with: here those of the `{ highest, lowest }` shape the chart recognises. For a shape of your own, register a rule first (see [Custom introspection rules](#custom-introspection-rules)).
+
 `'sub'` mints a new auto-generated sub-pane on every call; any other string is a literal pane id — indicators passing the same id share that pane.
 
 ### Custom introspection rules

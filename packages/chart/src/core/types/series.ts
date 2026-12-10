@@ -42,6 +42,16 @@ export type SeriesConfig = {
   /** Per-channel colors for multi-channel series (e.g., { upper: "#2196F3", lower: "#2196F3" } for bands) */
   channelColors?: Record<string, string>;
   /**
+   * Legend names for the lines of a multi-line series, keyed like
+   * `channelColors` (e.g. `{ longStop: "Long stop", longTP: "Long target" }`).
+   * When set, the legend lists each named line with a swatch in the colour
+   * the line is drawn in, in this order, after the series label, so a reader
+   * can tell the lines apart; the crosshair readout shows these names in
+   * place of the keys. Without it the series shows one swatch, the colour of
+   * its first line.
+   */
+  channelLabels?: Record<string, string>;
+  /**
    * Palette hint used by the auto-color rotation when `color` is not set.
    * Populated from an indicator preset's `color` field when it's an array.
    * Each new series using this same palette instance picks the next entry

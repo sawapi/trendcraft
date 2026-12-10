@@ -417,6 +417,7 @@ destroy(): void
 | `yRange` | `[number, number]` | Fixed Y-axis range (e.g. `[0, 100]`). Applied when a new pane is created. |
 | `referenceLines` | `number[]` | Horizontal reference lines. Applied when a new pane is created. The pane's auto-scaled range always includes them, except a line at or below zero on a log scale. |
 | `channelColors` | `Record<string, string>` | Per-channel colors for multi-channel series (`{ upper, middle, lower }`, etc.). |
+| `channelLabels` | `Record<string, string>` | Legend names for the lines of a multi-channel series, keyed like `channelColors` (`{ longStop: 'Long stop' }`). When set, the legend lists each named line with a swatch in the colour the line is drawn in, in this order, after the series label, and the crosshair readout shows these names in place of the keys; without it the series shows one swatch, the colour of its first line. |
 | `histogramColorBy` | `'candle' \| 'sign' \| 'change'` | How a `type: 'histogram'` scalar series colours its bars. `'candle'` (default) follows each candle's direction in the theme's volume colours. `'sign'` is up at or above zero and down below it. `'change'` is up when the value is higher than the previous bar's and down when lower; an equal value keeps the previous colour. `'sign'` and `'change'` use the theme's candle colours. A `color` fills every bar and overrides this. |
 
 ## `SeriesHandle`

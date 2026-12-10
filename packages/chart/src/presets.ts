@@ -339,11 +339,21 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
     {
       pane: "main",
       label: "ATR Stops",
+      // Stops are loss-side levels and targets profit-side ones, on either
+      // side of the trade; the long side takes the full shade and the short
+      // side the soft one. Semantic colours stay apart from the candles and
+      // follow the theme.
       channelColors: {
-        longStop: "#ef5350",
-        shortStop: "#26a69a",
-        longTP: "#66bb6a",
-        shortTP: "#ffa726",
+        longStop: "@loss",
+        shortStop: "@lossSoft",
+        longTP: "@profit",
+        shortTP: "@profitSoft",
+      },
+      channelLabels: {
+        longStop: "Long stop",
+        shortStop: "Short stop",
+        longTP: "Long target",
+        shortTP: "Short target",
       },
       lineWidth: 1,
     },
