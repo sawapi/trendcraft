@@ -1090,7 +1090,7 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
             key: "multiplier",
             label: "Multiplier",
             type: "number",
-            default: 1.5,
+            default: 2,
             min: 0.5,
             max: 5,
             step: 0.5,

@@ -688,7 +688,7 @@ function buildLivePresets(): Record<string, LivePreset> {
     },
     keltner: {
       meta: KELTNER_META,
-      defaultParams: { emaPeriod: 20, atrPeriod: 10, multiplier: 1.5 },
+      defaultParams: { emaPeriod: 20, atrPeriod: 10, multiplier: 2 },
       snapshotName: "keltner",
       createFactory: factory<{ emaPeriod?: number; atrPeriod?: number; multiplier?: number }>()(
         createKeltnerChannel,
