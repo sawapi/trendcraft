@@ -692,13 +692,16 @@ describeContract<number | null, EwmaVolatilityState>({
   name: "ewmaVolatility",
   create: (opts, warmUp) =>
     createEwmaVolatility(
-      opts as { lambda?: number; source?: PriceSource; seedSize?: number },
+      opts as { lambda?: number; source?: PriceSource; seedSize?: number; periodsPerYear?: number },
       warmUp,
     ),
   category: "recursive",
   version: 1,
   defaultParams: { lambda: 0.94, source: "close", seedSize: 10 },
   reconfigParams: [{ lambda: 0.97 }, { seedSize: 20 }, { source: "high" }],
+  // The bars per year only scale the variance on the way out, so a daily
+  // snapshot resumes as hourly (252 × 7) or 24/7 daily bars.
+  resumeInvariantReconfig: [{ periodsPerYear: 1764 }, { periodsPerYear: 365 }],
   makeCandles,
   streamLength: 100,
   // EWMA is the trickiest parity case in the library:
@@ -860,14 +863,18 @@ describe("EWMA Volatility — calendar input round-trip", () => {
     ).not.toThrow();
   });
 
-  it("resume with different calendar (different tradingDaysPerYear) is refused", () => {
+  it("resume with a different calendar rescales the output instead of refusing", () => {
     const ind = createEwmaVolatility({ calendar: JPX_CALENDAR });
-    for (const c of candles) ind.next(c);
+    for (const c of candles.slice(0, 40)) ind.next(c);
     const snapshot = ind.getState();
 
-    expect(() =>
-      createEwmaVolatility({ calendar: CRYPTO_CALENDAR }, { fromState: snapshot }),
-    ).toThrow(/periodsPerYear|incompatible snapshot/);
+    const resumed = createEwmaVolatility({ calendar: CRYPTO_CALENDAR }, { fromState: snapshot });
+    expect(resumed.getState().meta.params.periodsPerYear).toBe(CRYPTO_CALENDAR.tradingDaysPerYear);
+    const ratio = Math.sqrt(CRYPTO_CALENDAR.tradingDaysPerYear / JPX_CALENDAR.tradingDaysPerYear);
+    for (const c of candles.slice(40)) {
+      const jpx = ind.next(c).value as number;
+      expect(resumed.next(c).value).toBeCloseTo(jpx * ratio, 9);
+    }
   });
 
   it("legacy snapshot without periodsPerYear key resumes cleanly across the API change", () => {
@@ -906,11 +913,10 @@ describe("EWMA Volatility — calendar input round-trip", () => {
       createEwmaVolatility({ calendar: usEquityLike }, { fromState: legacySnapshot }),
     ).not.toThrow();
 
-    // Non-equivalent explicit (different factor) must still throw —
-    // legacy assumed 252, options says 365, that's a real change.
-    expect(() =>
-      createEwmaVolatility({ periodsPerYear: 365 }, { fromState: legacySnapshot }),
-    ).toThrow(/periodsPerYear|incompatible snapshot/);
+    // A different factor resumes too: legacy assumed 252, options say
+    // 365, and the bars per year only scale the output.
+    const crypto = createEwmaVolatility({ periodsPerYear: 365 }, { fromState: legacySnapshot });
+    expect(crypto.getState().meta.params.periodsPerYear).toBe(365);
   });
 
   it("implicit-default snapshot resumes cleanly with the equivalent explicit option", () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { indicatorPresets } from "../../streaming/indicator-presets";
 import type { NormalizedCandle } from "../../types";
 import { imi } from "../momentum/imi";
 
@@ -134,5 +135,33 @@ describe("imi", () => {
     const result = imi(candles, { period: 3 });
 
     expect(result[2].value).toBe(75);
+  });
+});
+
+// IMI is computed from each bar's open and close; volume plays no part. The
+// indicator list once called it volume-weighted.
+describe("imi inputs", () => {
+  const candles: NormalizedCandle[] = [
+    { open: 100, close: 103 },
+    { open: 102, close: 100 },
+    { open: 101, close: 104 },
+  ].map((d, i) => ({
+    time: 1700000000000 + i * 86400000,
+    open: d.open,
+    high: Math.max(d.open, d.close) + 1,
+    low: Math.min(d.open, d.close) - 1,
+    close: d.close,
+    volume: 1000 * (i + 1),
+  }));
+
+  it("does not depend on volume", () => {
+    const flatVolume = candles.map((c) => ({ ...c, volume: 1 }));
+    expect(imi(candles, { period: 3 })).toEqual(imi(flatVolume, { period: 3 }));
+  });
+
+  it("is not described as volume-weighted", () => {
+    const { description } = indicatorPresets.imi;
+    expect(description).not.toMatch(/volume/i);
+    expect(description).toMatch(/open-to-close/i);
   });
 });

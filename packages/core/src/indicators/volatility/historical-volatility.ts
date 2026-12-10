@@ -111,5 +111,8 @@ export function historicalVolatility(
     result.push({ time: normalized[i].time, value: hv });
   }
 
-  return tagSeries(result, withLabelParams(HV_META, [period]));
+  return tagSeries(
+    result,
+    withLabelParams(HV_META, [period, annualFactor === 252 ? undefined : annualFactor]),
+  );
 }

@@ -85,5 +85,10 @@ export function garmanKlass(
     result.push({ time: normalized[i].time, value: gk });
   }
 
-  return tagSeries(result, withLabelParams(GARMAN_KLASS_META, [period]));
+  // The bars per year join the label only when they are not the daily
+  // default, so two series that differ only in it can be told apart.
+  return tagSeries(
+    result,
+    withLabelParams(GARMAN_KLASS_META, [period, annualFactor === 252 ? undefined : annualFactor]),
+  );
 }

@@ -11,7 +11,10 @@
  * accumulator once the seed window completes; the seeding buffer is
  * discarded after seedDone). Any change to `lambda`, `source`, or
  * `seedSize` on resume is refused — the running variance is already
- * conditioned on the original parameters.
+ * conditioned on the original parameters. `periodsPerYear` is a
+ * resume-invariant param: it only scales the variance into an annual
+ * figure on the way out, so a snapshot resumes with a new value and
+ * reports in the new scale from the next bar.
  *
  * Migrated to the 0.4.0 State Contract: `getState()` returns
  * `IndicatorSnapshot<EwmaVolatilityState>` and `fromState` accepts
@@ -164,14 +167,12 @@ export function createEwmaVolatility(
   // Canonicalize legacy snapshots that pre-date annualization support.
   // The initial Bundle F migration emitted `meta.params = {lambda, source,
   // seedSize}` (no `periodsPerYear`) and hard-coded sqrt(252) at compute
-  // time. After this audit, snapshots always persist a numeric
-  // `periodsPerYear` — but a caller resuming an *old-shape* snapshot
-  // with an explicit `{periodsPerYear: 252}` (or equivalent calendar)
-  // would otherwise trip the recursive-refuse policy because the
-  // snapshot lacks the key while options has it. Materialize the
-  // implicit-252 default into the legacy snapshot *before* resolveResume
-  // computes its diff, so equivalent inputs round-trip cleanly across
-  // the API change without forcing a re-warm.
+  // time. Snapshots now always persist a numeric `periodsPerYear`.
+  // Materialize the implicit-252 default into the legacy snapshot
+  // *before* resolveResume computes its diff, so the snapshot states
+  // the factor it was taken with. (`periodsPerYear` is resume-invariant,
+  // so a different factor on resume rescales the output rather than
+  // being refused.)
   const incomingSnapshot = warmUpOptions?.fromState ?? null;
   const normalizedFromState =
     incomingSnapshot?.meta?.params &&
@@ -194,6 +195,7 @@ export function createEwmaVolatility(
     options: resolvedOptions,
     fromState: normalizedFromState,
     defaults: { lambda: 0.94, source: "close", seedSize: 10 },
+    resumeInvariantParams: ["periodsPerYear"],
   });
 
   const lambda = params.lambda;
