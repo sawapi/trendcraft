@@ -9,7 +9,12 @@
  * @module
  */
 
-export type { IchimokuOptions, IchimokuValue } from "./ichimoku";
+export type {
+  IchimokuFutureValue,
+  IchimokuOptions,
+  IchimokuSeries,
+  IchimokuValue,
+} from "./ichimoku";
 export { ichimoku } from "./ichimoku";
 export type { LinearRegressionOptions, LinearRegressionValue } from "./linear-regression";
 export { linearRegression } from "./linear-regression";

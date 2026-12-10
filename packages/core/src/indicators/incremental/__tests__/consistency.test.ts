@@ -788,6 +788,51 @@ describe("Ichimoku consistency", () => {
     }
   });
 
+  it("future() matches the batch cloud ahead of the last candle", () => {
+    for (const opts of [
+      {},
+      { tenkanPeriod: 7, kijunPeriod: 22, senkouBPeriod: 44, displacement: 22 },
+    ]) {
+      const inc = createIchimoku(opts);
+      expect(inc.future()).toEqual([]);
+      for (const [i, candle] of candles.entries()) {
+        inc.next(candle);
+        // Spot-check a few lengths, warm-up included
+        if (i === 30 || i === 60 || i === candles.length - 1) {
+          expect(inc.future()).toEqual(ichimoku(candles.slice(0, i + 1), opts).future);
+        }
+      }
+      // peek() leaves the cloud ahead as it was
+      const before = inc.future();
+      inc.peek({
+        ...candles[candles.length - 1],
+        time: candles[candles.length - 1].time + 1,
+        high: 1e6,
+      });
+      expect(inc.future()).toEqual(before);
+    }
+  });
+
+  it("future(candle) matches the batch cloud with a bar still forming", () => {
+    for (const opts of [
+      {},
+      { tenkanPeriod: 7, kijunPeriod: 22, senkouBPeriod: 44, displacement: 22 },
+    ]) {
+      const n = candles.length - 1;
+      const inc = createIchimoku(opts);
+      for (const candle of candles.slice(0, n)) inc.next(candle);
+      const before = inc.future();
+      // The last bar while it forms: a high it may not keep
+      const forming = { ...candles[n], high: candles[n].high + 50 };
+
+      expect(inc.future(forming)).toEqual(ichimoku([...candles.slice(0, n), forming], opts).future);
+      // The state is unchanged
+      expect(inc.future()).toEqual(before);
+      inc.next(candles[n]);
+      expect(inc.future()).toEqual(ichimoku(candles, opts).future);
+    }
+  });
+
   it("custom params match batch for tenkan/kijun/senkou", () => {
     const opts = { tenkanPeriod: 7, kijunPeriod: 22, senkouBPeriod: 44, displacement: 22 };
     const batch = ichimoku(candles, opts);

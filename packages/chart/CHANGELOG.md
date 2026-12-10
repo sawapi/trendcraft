@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — the Ichimoku cloud ahead of the last bar
+
+The cloud and every Ichimoku line stopped at the last bar, while the cloud
+the last candles fix for the next 26 bars (the support and resistance to
+come) is what the indicator is most read for. An `ichimoku()` result from
+`trendcraft` now carries those values in `future`, and the chart draws them
+in the slots after the last bar, placed by bar index. While Ichimoku is on
+the chart, the space after the last bar is the larger of
+`timeScale.rightOffset` and the bars ahead (26 by default), and the price
+range includes the part of the cloud ahead in view. Hiding or removing the
+series goes back to `rightOffset`. A series of your own can carry `future`
+too (see `addIndicator` in the API docs).
+
+`TimeScale.slotEndIndex` is new: one past the last bar slot in view,
+counting the empty slots after the last bar, where `endIndex` stops at the
+last bar.
+
+In live mode the cloud ahead stays whole: `connectIndicators` passes the
+streaming Ichimoku's `future()` with each update, so the 26 bars ahead
+follow the bar still forming and match `ichimoku(candles).future` for the
+same candles. `SeriesHandle.update()` takes the values ahead as
+`update(point, { future })` (new type `SeriesUpdateOptions`); an update of
+a new bar without them drops the first value ahead, which that bar now
+holds.
+
+### Changed — Ichimoku Kijun colour and label
+
+The Kijun line (`#991515`) had 2.1:1 contrast with the dark background and
+was hard to tell from the Senkou B line. It is now `#d81b60`, with at least
+3:1 contrast on both built-in themes. The legend reads
+`Ichimoku(9, 26, 52)` with the periods used, from the series' own label,
+and names a displacement other than 26: `Ichimoku(9, 26, 52, 22)`.
+
 ### Added — theme palettes and theme colour tokens
 
 `ThemeColors` takes three optional fields: `palette` (the colours handed

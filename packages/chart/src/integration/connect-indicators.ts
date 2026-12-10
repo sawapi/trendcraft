@@ -315,6 +315,8 @@ type ActiveEntry = {
   /** The primary colour as the series holds it (CSS colour or theme token) */
   color: string | undefined;
   removed: boolean;
+  /** The streaming instance the live source made for this entry, if any */
+  stream?: { instance?: ReturnType<LiveIndicatorFactoryFn> };
 };
 
 // ============================================
@@ -405,8 +407,25 @@ export function connectIndicators(
     for (const entry of active.values()) {
       if (entry.staticOnly) continue;
       const value = resolveValue(snapshot, entry.snapshotName);
-      entry.series.update({ time: candle.time, value });
+      const future = futureAhead(entry.stream, candle);
+      entry.series.update({ time: candle.time, value }, future ? { future } : undefined);
     }
+  }
+
+  /**
+   * The values ahead of `candle` from a streaming instance that has them
+   * (the Ichimoku cloud ahead), so the series keeps all of them as bars
+   * arrive. A completed candle is in the instance's state already; a bar
+   * still forming is looked at without changing it.
+   */
+  function futureAhead(
+    stream: ActiveEntry["stream"],
+    candle: SourceCandle,
+  ): readonly unknown[] | undefined {
+    const instance = stream?.instance;
+    if (typeof instance?.future !== "function") return undefined;
+    const completed = _runningHistory[_runningHistory.length - 1]?.time === candle.time;
+    return completed ? instance.future() : instance.future(candle);
   }
 
   /**
@@ -583,10 +602,18 @@ export function connectIndicators(
     const canStream = mode === "live" && !!preset.createFactory;
     const staticOnly = mode === "live" && !preset.createFactory;
 
-    // Register on live source
+    // Register on live source. The instance it makes is kept for the
+    // values some indicators give ahead of the last bar (`future()`).
+    const stream: NonNullable<ActiveEntry["stream"]> = {};
     if (canStream && liveSource?.addIndicator) {
       const factory = preset.createFactory?.(params);
-      if (factory) liveSource.addIndicator(snapshotName, factory);
+      if (factory) {
+        liveSource.addIndicator(snapshotName, (state) => {
+          const instance = factory(state);
+          stream.instance = instance;
+          return instance;
+        });
+      }
     }
 
     // Compute initial data (backfill) from the connection-owned canonical
@@ -610,7 +637,8 @@ export function connectIndicators(
     // Push current forming candle value in live mode
     if (canStream && liveSource?.candle) {
       const value = resolveValue(liveSource.snapshot, snapshotName);
-      seriesHandle.update({ time: liveSource.candle.time, value });
+      const future = futureAhead(stream, liveSource.candle);
+      seriesHandle.update({ time: liveSource.candle.time, value }, future ? { future } : undefined);
     }
 
     const entry: ActiveEntry = {
@@ -622,6 +650,7 @@ export function connectIndicators(
       handle: null as unknown as IndicatorHandle,
       color: seriesHandle.config?.color,
       removed: false,
+      stream,
     };
     entry.handle = createHandle(entry);
 

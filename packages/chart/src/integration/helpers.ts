@@ -35,6 +35,11 @@ export type LiveIndicatorFactoryFn = (fromState?: unknown) => {
   getState(): unknown;
   readonly count: number;
   readonly isWarmedUp: boolean;
+  /**
+   * Values for the bar slots after the last candle (`createIchimoku()`'s
+   * cloud ahead); with `candle`, after that candle as a bar still forming.
+   */
+  future?(candle?: SourceCandle): readonly unknown[];
 };
 
 // ============================================

@@ -327,6 +327,8 @@ To keep a permanent margin between the last candle and the price axis, set
 maintained while following the live edge and honored by `scrollToEnd`-style
 navigation (keyboard End included), `fitContent()`, and duration presets. It
 can be changed at runtime via `applyOptions({ timeScale: { rightOffset } })`.
+A visible Ichimoku series widens the margin to the 26 bars its cloud reaches
+ahead of the last candle.
 
 ### Keyboard
 

@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+### Added — the Ichimoku cloud ahead of the last candle
+
+The Senkou spans are plotted `displacement` bars ahead, so the last candles
+already fix the cloud for the next 26 bars, the part of the cloud read as
+support and resistance to come. `ichimoku()` stopped at the last candle and
+left those values out. Its result now has `future`: one `{ senkouA, senkouB }`
+per bar after the last candle, `displacement` entries, with no time since
+those bars do not exist yet. The rows are unchanged (one per candle, with
+the same values), so conditions and backtests read the same data.
+`future` is non-enumerable, like `__meta`, and is not kept by copies of the
+array or by JSON. The new types are `IchimokuSeries` and
+`IchimokuFutureValue`.
+
+The incremental `createIchimoku()` gives the same values from a new
+`future()` method (type `IncrementalIchimoku`). `future(candle)` gives the
+cloud ahead of a bar still forming, without changing the state, as `peek()`
+does, so a live chart can keep the cloud ahead in step with that bar.
+
+### Changed — the Ichimoku label names its periods
+
+The `__meta.label` of an `ichimoku()` result is `Ichimoku(9, 26, 52)`, with
+the Tenkan, Kijun and Senkou B periods used, instead of `Ichimoku`, as other
+indicators' labels name their parameters. A displacement other than 26 is
+named too: `Ichimoku(9, 26, 52, 22)`.
+
 ### Changed — reference lines in the series metadata
 
 The reference lines in `__meta.referenceLines`, which charts draw across an

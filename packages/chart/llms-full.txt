@@ -198,6 +198,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — the Ichimoku cloud ahead of the last bar
+
+The cloud and every Ichimoku line stopped at the last bar, while the cloud
+the last candles fix for the next 26 bars (the support and resistance to
+come) is what the indicator is most read for. An `ichimoku()` result from
+`trendcraft` now carries those values in `future`, and the chart draws them
+in the slots after the last bar, placed by bar index. While Ichimoku is on
+the chart, the space after the last bar is the larger of
+`timeScale.rightOffset` and the bars ahead (26 by default), and the price
+range includes the part of the cloud ahead in view. Hiding or removing the
+series goes back to `rightOffset`. A series of your own can carry `future`
+too (see `addIndicator` in the API docs).
+
+`TimeScale.slotEndIndex` is new: one past the last bar slot in view,
+counting the empty slots after the last bar, where `endIndex` stops at the
+last bar.
+
+In live mode the cloud ahead stays whole: `connectIndicators` passes the
+streaming Ichimoku's `future()` with each update, so the 26 bars ahead
+follow the bar still forming and match `ichimoku(candles).future` for the
+same candles. `SeriesHandle.update()` takes the values ahead as
+`update(point, { future })` (new type `SeriesUpdateOptions`); an update of
+a new bar without them drops the first value ahead, which that bar now
+holds.
+
+### Changed — Ichimoku Kijun colour and label
+
+The Kijun line (`#991515`) had 2.1:1 contrast with the dark background and
+was hard to tell from the Senkou B line. It is now `#d81b60`, with at least
+3:1 contrast on both built-in themes. The legend reads
+`Ichimoku(9, 26, 52)` with the periods used, from the series' own label,
+and names a displacement other than 26: `Ichimoku(9, 26, 52, 22)`.
+
 ### Added — theme palettes and theme colour tokens
 
 `ThemeColors` takes three optional fields: `palette` (the colours handed
@@ -2579,6 +2612,8 @@ To keep a permanent margin between the last candle and the price axis, set
 maintained while following the live edge and honored by `scrollToEnd`-style
 navigation (keyboard End included), `fitContent()`, and duration presets. It
 can be changed at runtime via `applyOptions({ timeScale: { rightOffset } })`.
+A visible Ichimoku series widens the margin to the 26 bars its cloud reaches
+ahead of the last candle.
 
 ### Keyboard
 
@@ -2849,6 +2884,11 @@ included), `fitContent()`, and duration presets. Values that would leave
 fewer than 2 bars visible are capped; negative or non-finite values are
 rejected with a warning.
 
+While an Ichimoku series is on the chart, the empty space is the larger of
+`rightOffset` and the number of bars its cloud reaches ahead (26 by default;
+see [Ichimoku cloud ahead](#ichimoku-cloud-ahead)). Hiding or removing the
+series goes back to `rightOffset`.
+
 ### Time zones
 
 The time axis and the crosshair label read each bar's wall clock in
@@ -2936,6 +2976,27 @@ Defer rendering until `fn` returns. All mutations inside are coalesced into a si
 addIndicator<T>(series: DataPoint<T>[], config?: SeriesConfig): SeriesHandle
 ```
 Add an indicator series. Auto-detects pane, type, and rendering style from `__meta` or value shape. Returns a `SeriesHandle` for later manipulation.
+
+#### Ichimoku cloud ahead
+
+An `ichimoku()` result carries `future`: the Senkou spans of the 26 bars
+after the last candle (`displacement` bars), which the last candles already
+fix. The cloud series draws them in the empty slots after the last bar,
+placed by bar index (the time axis has no labels there), and keeps room for
+them: the space after the last bar is the larger of `timeScale.rightOffset`
+and their count while the series is on the chart and visible. The price
+range includes the part of that cloud in view. The Chikou span stays drawn
+26 bars back, as before.
+
+A series array of your own can carry the same: `future`, a list of
+`{ senkouA, senkouB }`, entry `k` for the bar `k + 1` bars after the
+series' last point. `setData` reads it again. When streaming, pass the
+values ahead with each point, `update(point, { future })` (from a streaming
+`createIchimoku()`: `future()` after a completed bar, `future(candle)` for a
+bar still forming), and the cloud ahead stays whole; `connectIndicators`
+does this in live mode. An `update()` with a new bar and no `future` drops
+the first entry, which that bar now holds. Only the cloud series draws
+values ahead.
 
 ```typescript
 getAllSeries(): SeriesInfo[]
@@ -3150,10 +3211,14 @@ Returned by `addIndicator`. Keep the reference if you need to manipulate the ser
 type SeriesHandle = {
   readonly id: string;
   readonly config: Readonly<SeriesConfig>;        // resolved config (read back auto-assigned color etc.)
-  update(point: DataPoint<unknown>): void;       // streaming update — append or patch last point
+  update(point: DataPoint<unknown>, options?: SeriesUpdateOptions): void; // streaming update — append or patch last point
   setData<T>(data: DataPoint<T>[]): void;         // replace all data
   setVisible(visible: boolean): void;
   remove(): void;                                  // idempotent
+};
+
+type SeriesUpdateOptions = {
+  future?: readonly unknown[];  // values for the bar slots after this point (the Ichimoku cloud ahead)
 };
 ```
 
@@ -3791,6 +3856,11 @@ Each `add` call:
 1. Registers the incremental factory on `live`.
 2. Backfills the series from `candles` (and optionally `live.completedCandles`).
 3. Subscribes to `live.on('tick')` to push incremental updates to the chart.
+
+Ichimoku keeps its whole cloud ahead in live mode: on each tick the
+connection passes the streaming indicator's `future()` with the update, so
+the 26 bars ahead of the last bar stay drawn and follow the bar still
+forming, with the same values as `ichimoku(candles).future`.
 
 ### `IndicatorConnection` API
 

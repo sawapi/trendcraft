@@ -60,7 +60,7 @@ export const INDICATOR_PRESETS = new Map<string, IndicatorPreset>([
       label: "Ichimoku",
       channelColors: {
         tenkan: "#0496ff",
-        kijun: "#991515",
+        kijun: "#d81b60",
         senkouA: "rgba(76,175,80,0.4)",
         senkouB: "rgba(244,67,54,0.4)",
         chikou: "#9c27b0",

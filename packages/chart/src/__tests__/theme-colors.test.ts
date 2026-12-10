@@ -117,7 +117,6 @@ describe.each(THEMES)("built-in %s semantic colours", (mode, theme) => {
  * test fails while it is still listed), and a new colour must pass.
  */
 const KNOWN_LOW_CONTRAST = new Set([
-  "ichimoku.kijun dark",
   "ichimoku.senkouA dark",
   "ichimoku.senkouA light",
   "ichimoku.senkouB dark",
@@ -287,7 +286,7 @@ const KNOWN_NEAR_CANDLES = new Set([
  * Pairs of lines in one preset within ΔE_OK 0.10 of each other when theme
  * colours arrived. Lines given the same colour on purpose are not checked.
  */
-const KNOWN_CLOSE_LINES = new Set(["ichimoku.kijun/senkouB dark"]);
+const KNOWN_CLOSE_LINES = new Set<string>([]);
 
 function allPresets(): Map<string, IndicatorPreset> {
   const presets = new Map<string, IndicatorPreset>(INDICATOR_PRESETS);

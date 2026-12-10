@@ -4,7 +4,7 @@
  */
 
 import { withAlpha } from "../core/color-utils";
-import type { DataLayer, InternalSeries } from "../core/data-layer";
+import { type DataLayer, type InternalSeries, lastValueIndex } from "../core/data-layer";
 import { getDecimationTarget, lttb } from "../core/decimation";
 import { barLeft, DrawHelper, oddPixelWidth } from "../core/draw-helper";
 import type { RendererRegistry } from "../core/renderer-registry";
@@ -48,9 +48,33 @@ export function getCachedChannels(
   // so in-place mutations always trigger recomputation.
   if (s._channels && s._channelsLen === s.data.length) return s._channels;
   const channels = defaultRegistry.decomposeAll(s.data, rule);
+  if (s._future) appendFuture(channels, s._future, lastValueIndex(s.data) + 1, rule);
   s._channels = channels;
   s._channelsLen = s.data.length;
   return channels;
+}
+
+/**
+ * Extend each channel past the series' last point with the values ahead:
+ * entry `k` lands at index `first + k`, the bar slot `k + 1` bars after the
+ * last point. A channel the values ahead do not carry stays as it is.
+ */
+function appendFuture(
+  channels: Map<string, (number | null)[]>,
+  future: readonly unknown[],
+  first: number,
+  rule: IntrospectionRule,
+): void {
+  future.forEach((value, k) => {
+    if (value === null || value === undefined) return;
+    const parts = rule.decompose(value);
+    for (const [key, arr] of channels) {
+      const v = parts[key];
+      if (v === undefined) continue;
+      while (arr.length < first + k) arr.push(null);
+      arr[first + k] = v;
+    }
+  });
 }
 
 /**

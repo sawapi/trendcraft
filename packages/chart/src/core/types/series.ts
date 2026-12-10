@@ -83,6 +83,19 @@ export type SeriesConfig = {
   histogramColorBy?: "candle" | "sign" | "change";
 };
 
+/** Options for {@link SeriesHandle.update} */
+export type SeriesUpdateOptions = {
+  /**
+   * The series' values for the bar slots after this point, replacing the
+   * ones it held: entry `k` belongs `k + 1` bars after the point (the
+   * Ichimoku cloud ahead; a streaming `createIchimoku()` gives them from
+   * `future()`, or `future(candle)` for a bar still forming). Drawn by
+   * cloud series only. An empty list clears them. Without it, a new point
+   * takes the first value ahead and the rest keep their place in time.
+   */
+  future?: readonly unknown[];
+};
+
 export type SeriesHandle = {
   /** Unique series id */
   readonly id: string;
@@ -92,8 +105,11 @@ export type SeriesHandle = {
    * token; `resolveThemeColor()` turns it into the CSS colour for a theme.
    */
   readonly config: Readonly<SeriesConfig>;
-  /** Push a single data point (streaming). Accepts scalar or compound values. */
-  update(point: DataPoint<unknown>): void;
+  /**
+   * Push a single data point (streaming). Accepts scalar or compound
+   * values. A point at the last point's time replaces it.
+   */
+  update(point: DataPoint<unknown>, options?: SeriesUpdateOptions): void;
   /** Replace all data */
   setData<T>(data: DataPoint<T>[]): void;
   /** Toggle visibility */

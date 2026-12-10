@@ -189,6 +189,11 @@ Each `add` call:
 2. Backfills the series from `candles` (and optionally `live.completedCandles`).
 3. Subscribes to `live.on('tick')` to push incremental updates to the chart.
 
+Ichimoku keeps its whole cloud ahead in live mode: on each tick the
+connection passes the streaming indicator's `future()` with the update, so
+the 26 bars ahead of the last bar stay drawn and follow the bar still
+forming, with the same values as `ichimoku(candles).future`.
+
 ### `IndicatorConnection` API
 
 | Member | Description |
