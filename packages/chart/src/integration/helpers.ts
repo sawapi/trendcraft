@@ -29,7 +29,10 @@ export type PresetMeta = {
 };
 
 /** Factory function type (duck-typed, matches LiveIndicatorFactory from core) */
-export type LiveIndicatorFactoryFn = (fromState?: unknown) => {
+export type LiveIndicatorFactoryFn = (
+  fromState?: unknown,
+  history?: readonly SourceCandle[],
+) => {
   next(candle: SourceCandle): { value: unknown };
   peek(candle: SourceCandle): { value: unknown };
   getState(): unknown;
@@ -61,13 +64,18 @@ export function resolveValue(snapshot: Record<string, unknown>, path: string): u
   return typeof v === "number" ? v : null;
 }
 
-/** Compute back-fill data by running a factory over candle history */
+/**
+ * Compute back-fill data by running a factory over candle history. The
+ * factory is shown the candles first, so a setting that depends on the
+ * whole history (Pivot Points' `period: "auto"`) is settled as the batch
+ * function settles it.
+ */
 export function computeBackfill(
   createFactory: (params: Record<string, unknown>) => LiveIndicatorFactoryFn,
   params: Record<string, unknown>,
   candles: readonly SourceCandle[],
 ): DataPoint<unknown>[] {
-  const instance = createFactory(params)();
+  const instance = createFactory(params)(undefined, candles);
   const points: DataPoint<unknown>[] = [];
   for (const candle of candles) {
     points.push({ time: candle.time, value: instance.next(candle).value });

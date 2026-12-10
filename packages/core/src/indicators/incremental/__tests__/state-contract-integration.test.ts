@@ -66,6 +66,7 @@ import { wma } from "../../moving-average/wma";
 import { zlema } from "../../moving-average/zlema";
 import { heikinAshi } from "../../price/heikin-ashi";
 import { highest, lowest } from "../../price/highest-lowest";
+import { pivotPoints } from "../../price/pivot-points";
 import { returns as returnsBatch } from "../../price/returns";
 import { linearRegression } from "../../trend/linear-regression";
 import { parabolicSar } from "../../trend/parabolic-sar";
@@ -2426,26 +2427,40 @@ describeContract<BosValue, ChochState>({
     (typeof v === "object" && (v as { trend: unknown }).trend === "neutral"),
 });
 
-// Pivot Points — Windowed (`prevCandle` is a raw one-bar OHLC
-// window). `method` is resume-invariant: it only selects the level
-// formula applied to the raw `prevCandle`. batchCompute omitted: the
-// batch `pivotPoints` aligns levels to the bar the prior OHLC came
-// from, a different convention than the incremental's same-bar
-// projection.
+// Pivot Points — Windowed (`prev` is the previous period's raw OHLC,
+// `current` the period in progress). `method` is resume-invariant: it
+// only selects the level formula applied to the raw OHLC. A `period`
+// change is refused, so reconfig is not exercised.
+type PivotOptions = {
+  method?: "standard" | "fibonacci" | "woodie" | "camarilla" | "demark";
+  period?: "auto" | "day" | "week" | "month" | "bar";
+};
 describeContract<PivotPointsValue, PivotPointsState>({
   name: "pivotPoints",
-  create: (opts, warmUp) =>
-    createPivotPoints(
-      opts as { method?: "standard" | "fibonacci" | "woodie" | "camarilla" | "demark" },
-      warmUp,
-    ),
+  create: (opts, warmUp) => createPivotPoints(opts as PivotOptions, warmUp),
   category: "windowed",
-  version: 1,
-  defaultParams: { method: "standard" },
+  version: 2,
+  defaultParams: { method: "standard", period: "bar" },
   reconfigParams: [],
   resumeInvariantReconfig: [{ method: "fibonacci" }, { method: "camarilla" }],
   makeCandles,
   streamLength: 100,
+  batchCompute: (opts, candles) => pivotPoints(candles, opts as PivotOptions).map((s) => s.value),
+});
+
+// Pivot Points with weekly periods: the levels change only at a week
+// boundary, so a resume mid-week must carry the week so far.
+describeContract<PivotPointsValue, PivotPointsState>({
+  name: "pivotPoints",
+  create: (opts, warmUp) => createPivotPoints(opts as PivotOptions, warmUp),
+  category: "windowed",
+  version: 2,
+  defaultParams: { method: "woodie", period: "week" },
+  reconfigParams: [],
+  resumeInvariantReconfig: [{ method: "demark" }],
+  makeCandles,
+  streamLength: 100,
+  batchCompute: (opts, candles) => pivotPoints(candles, opts as PivotOptions).map((s) => s.value),
 });
 
 // Heikin-Ashi — Recursive (`prevHaOpen` / `prevHaClose`). No params,

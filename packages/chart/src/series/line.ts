@@ -3,7 +3,7 @@
  * Renders a continuous line from Series<number> or decomposed channels.
  */
 
-import { strokeNullableLine } from "../core/draw-helper";
+import { strokeLevelSegments, strokeNullableLine } from "../core/draw-helper";
 import type { PriceScale, TimeScale } from "../core/scale";
 import type { DataPoint } from "../core/types";
 
@@ -110,6 +110,24 @@ export function renderChannelLine(
   options: LineRenderOptions,
 ): void {
   strokeNullableLine(ctx, values, timeScale, priceScale, {
+    color: options.color,
+    lineWidth: options.lineWidth,
+    dash: options.dash,
+  });
+}
+
+/**
+ * Render a channel of levels that hold for a run of bars (pivot levels per
+ * period) as flat segments, with no line joining one level to the next.
+ */
+export function renderChannelLevels(
+  ctx: CanvasRenderingContext2D,
+  values: readonly (number | null)[],
+  timeScale: TimeScale,
+  priceScale: PriceScale,
+  options: LineRenderOptions,
+): void {
+  strokeLevelSegments(ctx, values, timeScale, priceScale, {
     color: options.color,
     lineWidth: options.lineWidth,
     dash: options.dash,

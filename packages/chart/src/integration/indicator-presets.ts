@@ -172,12 +172,17 @@ export const INDICATOR_PRESETS = new Map<string, IndicatorPreset>([
     {
       pane: "main",
       label: "Pivot Points",
+      // Resistances in the theme's loss colour, supports in its profit
+      // colour and the pivot in its neutral colour: the levels read by side
+      // and order, and none takes a candle colour.
       channelColors: {
-        pivot: "#FF9800",
-        r1: "#ef5350",
-        r2: "#ef5350",
-        s1: "#26a69a",
-        s2: "#26a69a",
+        pivot: "@neutral",
+        r1: "@loss",
+        r2: "@loss",
+        r3: "@loss",
+        s1: "@profit",
+        s2: "@profit",
+        s3: "@profit",
       },
       lineWidth: 1,
     },

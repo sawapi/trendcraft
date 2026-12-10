@@ -101,35 +101,49 @@ describe("pivotPoints", () => {
     expect(result[1].value.s1).toBeCloseTo(100 - 40 * (1.1 / 12), 2); // 96.33
   });
 
-  it("should calculate demark pivot points", () => {
-    // DeMark uses prev candle's high/low/close and current candle's open
-    // Close < Open (of current day): X = High + 2 × Low + Close
-    const candles1 = makeCandles([
-      { open: 100, high: 120, low: 80, close: 100 }, // Previous day
-      { open: 110, high: 125, low: 85, close: 110 }, // Current day, close(100) < open(110)
+  it("should calculate demark pivot points from the previous bar's own close and open", () => {
+    // Previous bar closed below its open: X = High + 2 × Low + Close
+    const down = makeCandles([
+      { open: 110, high: 120, low: 80, close: 100 },
+      { open: 105, high: 125, low: 85, close: 110 },
     ]);
-
-    const result1 = pivotPoints(candles1, { method: "demark" });
-    // prev close (100) < curr open (110), so:
-    // X = High + 2 × Low + Close = 120 + 160 + 100 = 380
-    // Pivot = X / 4 = 95
+    const result1 = pivotPoints(down, { method: "demark" });
+    // X = 120 + 160 + 100 = 380, Pivot = X / 4 = 95
     expect(result1[1].value.pivot).toBe(95);
+    expect(result1[1].value.r1).toBe(380 / 2 - 80);
+    expect(result1[1].value.s1).toBe(380 / 2 - 120);
 
-    // Close > Open (of current day): X = 2 × High + Low + Close
-    const candles2 = makeCandles([
-      { open: 100, high: 120, low: 80, close: 100 }, // Previous day
-      { open: 90, high: 125, low: 85, close: 110 }, // Current day, close(100) > open(90)
+    // Previous bar closed above its open: X = 2 × High + Low + Close
+    const up = makeCandles([
+      { open: 90, high: 120, low: 80, close: 100 },
+      { open: 105, high: 125, low: 85, close: 110 },
     ]);
+    // X = 240 + 80 + 100 = 420, Pivot = 105
+    expect(pivotPoints(up, { method: "demark" })[1].value.pivot).toBe(105);
 
-    const result2 = pivotPoints(candles2, { method: "demark" });
-    // prev close (100) > curr open (90), so:
-    // X = 2 × High + Low + Close = 240 + 80 + 100 = 420
-    // Pivot = X / 4 = 105
-    expect(result2[1].value.pivot).toBe(105);
+    // Previous bar closed at its open: X = High + Low + 2 × Close
+    const flat = makeCandles([
+      { open: 100, high: 120, low: 80, close: 100 },
+      { open: 105, high: 125, low: 85, close: 110 },
+    ]);
+    // X = 120 + 80 + 200 = 400, Pivot = 100
+    expect(pivotPoints(flat, { method: "demark" })[1].value.pivot).toBe(100);
 
     // DeMark only has R1/S1
     expect(result1[1].value.r2).toBeNull();
     expect(result1[1].value.s2).toBeNull();
+  });
+
+  it("should not let the current bar's open pick the DeMark case", () => {
+    // The previous bar fell (close 100 < open 110), but the current bar
+    // opens below that close. The previous bar's own direction decides.
+    const candles = makeCandles([
+      { open: 110, high: 120, low: 80, close: 100 },
+      { open: 90, high: 125, low: 85, close: 110 },
+    ]);
+    const result = pivotPoints(candles, { method: "demark" });
+    // X = High + 2 × Low + Close = 120 + 160 + 100 = 380
+    expect(result[1].value.pivot).toBe(95);
   });
 
   it("should handle empty array", () => {
@@ -164,5 +178,204 @@ describe("pivotPoints", () => {
     expect(result[1].value.s3).toBeLessThan(result[1].value.s2!);
     expect(result[1].value.s2).toBeLessThan(result[1].value.s1!);
     expect(result[1].value.s1).toBeLessThan(result[1].value.pivot!);
+  });
+
+  it("keeps the per-bar levels by default", () => {
+    const candles = makeCandles([
+      { open: 100, high: 120, low: 80, close: 100 },
+      { open: 105, high: 125, low: 85, close: 110 },
+      { open: 108, high: 130, low: 100, close: 120 },
+    ]);
+    const byDefault = pivotPoints(candles);
+    expect(pivotPoints(candles, { period: "bar" })).toEqual(byDefault);
+    expect(byDefault[1].value.pivot).toBe(100);
+    expect(byDefault[2].value.pivot).toBeCloseTo((125 + 85 + 110) / 3, 10);
+  });
+
+  it("rejects an unknown period", () => {
+    expect(() => pivotPoints([], { period: "hour" as never })).toThrow(/pivotPoints period/);
+  });
+});
+
+describe("pivotPoints with a period", () => {
+  const HOUR = 3_600_000;
+  const DAY = 24 * HOUR;
+  /** 2024-01-01 00:00 UTC, a Monday. */
+  const MONDAY = Date.UTC(2024, 0, 1);
+
+  type Bar = { time: number; open: number; high: number; low: number; close: number };
+  const toCandles = (bars: Bar[]): NormalizedCandle[] => bars.map((b) => ({ ...b, volume: 1 }));
+
+  /** Six-hourly bars over three UTC days, each day with its own range. */
+  const sixHourly = toCandles(
+    [
+      // Day 1: open 100, high 110, low 95, close 105
+      [100, 104, 98, 102],
+      [102, 110, 101, 108],
+      [108, 109, 95, 97],
+      [97, 106, 96, 105],
+      // Day 2: open 106, high 120, low 104, close 118
+      [106, 112, 104, 111],
+      [111, 120, 110, 119],
+      [119, 119, 113, 115],
+      [115, 118, 114, 118],
+      // Day 3
+      [117, 121, 116, 120],
+      [120, 122, 118, 119],
+    ].map(([open, high, low, close], i) => ({
+      time: MONDAY + i * 6 * HOUR,
+      open,
+      high,
+      low,
+      close,
+    })),
+  );
+
+  it("holds the previous day's levels for the whole day", () => {
+    const result = pivotPoints(sixHourly, { period: "day" });
+    // Day 1 has no completed day before it.
+    for (let i = 0; i < 4; i++) expect(result[i].value.pivot).toBeNull();
+    // Day 2 uses day 1's H/L/C: (110 + 95 + 105) / 3.
+    const day1 = (110 + 95 + 105) / 3;
+    for (let i = 4; i < 8; i++) {
+      expect(result[i].value.pivot).toBeCloseTo(day1, 10);
+      expect(result[i].value.r1).toBeCloseTo(2 * day1 - 95, 10);
+      expect(result[i].value.s3).toBeCloseTo(95 - 2 * (110 - day1), 10);
+    }
+    // Day 3 steps to day 2's H/L/C: (120 + 104 + 118) / 3.
+    for (let i = 8; i < 10; i++) {
+      expect(result[i].value.pivot).toBeCloseTo((120 + 104 + 118) / 3, 10);
+    }
+  });
+
+  it("weights the open of the current day for Woodie, not the bar's open", () => {
+    const result = pivotPoints(sixHourly, { method: "woodie", period: "day" });
+    // Day 2 opens at 106; its later bars open at 111, 119 and 115.
+    for (let i = 4; i < 8; i++) {
+      expect(result[i].value.pivot).toBeCloseTo((110 + 95 + 2 * 106) / 4, 10);
+    }
+  });
+
+  it("reads the DeMark case from the previous day's open and close", () => {
+    const result = pivotPoints(sixHourly, { method: "demark", period: "day" });
+    // Day 1 opened at 100 and closed at 105: X = 2 × High + Low + Close.
+    const x = 2 * 110 + 95 + 105;
+    expect(result[4].value.pivot).toBeCloseTo(x / 4, 10);
+    expect(result[7].value.r1).toBeCloseTo(x / 2 - 95, 10);
+  });
+
+  it("starts weeks on Monday 00:00 UTC", () => {
+    // Daily bars from Monday 2024-01-01 to Monday 2024-01-15.
+    const bars = toCandles(
+      Array.from({ length: 15 }, (_, i) => ({
+        time: MONDAY + i * DAY,
+        open: 100 + i,
+        high: 105 + i,
+        low: 95 + i,
+        close: 101 + i,
+      })),
+    );
+    const result = pivotPoints(bars, { period: "week" });
+    // The first week has none.
+    for (let i = 0; i < 7; i++) expect(result[i].value.pivot).toBeNull();
+    // Monday 2024-01-08 to Sunday 2024-01-14 use 2024-01-01..07.
+    const week1 = (111 + 95 + 107) / 3;
+    for (let i = 7; i < 14; i++) expect(result[i].value.pivot).toBeCloseTo(week1, 10);
+    // Monday 2024-01-15 uses 2024-01-08..14: high 118, low 102, close 114.
+    expect(result[14].value.pivot).toBeCloseTo((118 + 102 + 114) / 3, 10);
+  });
+
+  it("does not take a week the data begins inside as a full week", () => {
+    // Daily bars from Wednesday 2024-01-03 to Wednesday 2024-01-17.
+    const bars = toCandles(
+      Array.from({ length: 15 }, (_, i) => ({
+        time: MONDAY + (i + 2) * DAY,
+        open: 100 + i,
+        high: 105 + i,
+        low: 95 + i,
+        close: 101 + i,
+      })),
+    );
+    const result = pivotPoints(bars, { period: "week" });
+    // Wed..Sun of the first week, and the whole next week: no levels, as
+    // Monday and Tuesday of the first week are missing.
+    for (let i = 0; i < 12; i++) expect(result[i].value.pivot).toBeNull();
+    // Monday 2024-01-15 uses 2024-01-08..14: high 116, low 100, close 112.
+    for (let i = 12; i < 15; i++) {
+      expect(result[i].value.pivot).toBeCloseTo((116 + 100 + 112) / 3, 10);
+    }
+  });
+
+  it("does not take a day the data begins inside as a full day", () => {
+    // From the second bar of day 1: day 1 lacks its 00:00 bar.
+    const result = pivotPoints(sixHourly.slice(1), { period: "day" });
+    for (let i = 0; i < 7; i++) expect(result[i].value.pivot).toBeNull();
+    expect(result[7].value.pivot).toBeCloseTo((120 + 104 + 118) / 3, 10);
+  });
+
+  it("uses calendar months", () => {
+    const bars = toCandles(
+      Array.from({ length: 70 }, (_, i) => ({
+        time: MONDAY + i * DAY,
+        open: 100,
+        high: 100 + (i % 31),
+        low: 90 - (i % 7),
+        close: 100 + i / 10,
+      })),
+    );
+    const result = pivotPoints(bars, { period: "month" });
+    // January (31 bars) has none; February uses January; March uses February.
+    expect(result[30].value.pivot).toBeNull();
+    const jan = bars.slice(0, 31);
+    const janPivot =
+      (Math.max(...jan.map((b) => b.high)) + Math.min(...jan.map((b) => b.low)) + jan[30].close) /
+      3;
+    expect(result[31].value.pivot).toBeCloseTo(janPivot, 10);
+    expect(result[59].value.pivot).toBeCloseTo(janPivot, 10);
+    expect(result[60].value.pivot).not.toBeCloseTo(janPivot, 10);
+  });
+
+  it.each([
+    [5 * 60_000, "day"],
+    [15 * 60_000, "day"],
+    [30 * 60_000, "week"],
+    [HOUR, "week"],
+    [DAY, "month"],
+    [7 * DAY, "month"],
+  ] as const)("picks the period for bars %i ms apart", (spacing, expected) => {
+    const bars = toCandles(
+      Array.from({ length: 400 }, (_, i) => ({
+        time: MONDAY + i * spacing,
+        open: 100 + Math.sin(i),
+        high: 102 + Math.sin(i),
+        low: 98 + Math.sin(i),
+        close: 100 + Math.cos(i),
+      })),
+    );
+    expect(pivotPoints(bars, { period: "auto" })).toEqual(pivotPoints(bars, { period: expected }));
+  });
+
+  it("judges auto by the typical gap, not a weekend or holiday", () => {
+    // Weekday-only daily bars: most gaps are a day, Mondays follow a
+    // three-day gap.
+    const weekdays: Bar[] = [];
+    for (let d = 0; weekdays.length < 60; d++) {
+      const time = MONDAY + d * DAY;
+      const dow = new Date(time).getUTCDay();
+      if (dow === 0 || dow === 6) continue;
+      weekdays.push({ time, open: 100 + d, high: 103 + d, low: 97 + d, close: 101 + d });
+    }
+    const bars = toCandles(weekdays);
+    expect(pivotPoints(bars, { period: "auto" })).toEqual(pivotPoints(bars, { period: "month" }));
+  });
+
+  it("names the period in the label", () => {
+    const label = (s: unknown) => (s as { __meta?: { label?: string } }).__meta?.label;
+    expect(label(pivotPoints(sixHourly))).toBe("Pivot");
+    expect(label(pivotPoints(sixHourly, { period: "day" }))).toBe("Pivot(daily)");
+    expect(label(pivotPoints(sixHourly, { period: "auto" }))).toBe("Pivot(weekly)");
+    expect(label(pivotPoints(sixHourly, { method: "camarilla", period: "month" }))).toBe(
+      "Pivot(camarilla, monthly)",
+    );
   });
 });

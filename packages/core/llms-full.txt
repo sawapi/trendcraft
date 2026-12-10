@@ -287,8 +287,8 @@ Highest High / Lowest Low. Returns `Series<number | null>`.
 ### `returns(candles, { period?, type? })` / `cumulativeReturns(candles)`
 Price returns, `type: 'simple' | 'log'`. Returns `Series<number | null>` as fractions (0.01 = 1%); `roc()` gives simple returns in percent.
 
-### `pivotPoints(candles, { method? })`
-Pivot Points. Methods: `'standard'` | `'fibonacci'` | `'woodie'` | `'camarilla'` | `'demark'`.
+### `pivotPoints(candles, { method?, period? })`
+Pivot Points. Methods: `'standard'` | `'fibonacci'` | `'woodie'` | `'camarilla'` | `'demark'`. `period`: `'bar'` (default; each bar from the previous bar) | `'day'` | `'week'` | `'month'` (previous completed UTC period, flat for the whole period; Monday-start weeks; first period null, and the second too when the first bar is not at its period's start; UTC buckets as in `resample()`, so bars stamped at local midnight east of UTC shift a bar) | `'auto'` (median bar gap: day up to 15-minute bars, week below daily bars, month from daily up; the preset default; `createPivotPoints` settles it from its `periodFrom`/`warmUp` candles).
 
 Returns `Series<{ pivot, r1, r2, r3, s1, s2, s3 }>`.
 
@@ -1532,7 +1532,7 @@ const state = live.getState();
 const restored = createLiveCandle(liveOptions, state);
 ```
 
-Events: `tick`, `candleComplete`. Types (on the `streaming` namespace, e.g. `streaming.LiveCandleOptions`): `LiveCandle`, `LiveCandleOptions`, `LiveCandleState`, `IndicatorSnapshot`, `LiveIndicatorFactory`, `Trade`.
+Events: `tick`, `candleComplete`. A `LiveIndicatorFactory` is `(fromState?, history?) => instance`; a fresh indicator is created with the warm-up candles as `history` (Pivot Points' `period: 'auto'` reads them) and then fed them. Types (on the `streaming` namespace, e.g. `streaming.LiveCandleOptions`): `LiveCandle`, `LiveCandleOptions`, `LiveCandleState`, `IndicatorSnapshot`, `LiveIndicatorFactory`, `Trade`.
 
 ## Series Metadata & Indicator Registries (SeriesMeta / tagSeries / livePresets / indicatorPresets)
 

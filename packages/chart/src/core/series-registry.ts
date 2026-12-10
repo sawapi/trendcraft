@@ -144,7 +144,15 @@ const BUILTIN_RULES: IntrospectionRule[] = [
     seriesType: "line",
     defaultPane: "main",
     decompose: (v) => {
-      return { pivot: v.pivot, r1: v.r1, r2: v.r2, s1: v.s1, s2: v.s2 };
+      return {
+        pivot: v.pivot,
+        r1: v.r1,
+        r2: v.r2,
+        r3: v.r3 ?? null,
+        s1: v.s1,
+        s2: v.s2,
+        s3: v.s3 ?? null,
+      };
     },
   },
 

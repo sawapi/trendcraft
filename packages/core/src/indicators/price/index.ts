@@ -48,7 +48,7 @@ export { highest, highestLowest, lowest } from "./highest-lowest";
 export { medianPrice, typicalPrice, weightedClose } from "./median-price";
 export type { OpeningRangeOptions, OpeningRangeValue } from "./opening-range";
 export { openingRange } from "./opening-range";
-export type { PivotPointsOptions, PivotPointsValue } from "./pivot-points";
+export type { PivotPeriod, PivotPointsOptions, PivotPointsValue } from "./pivot-points";
 export { pivotPoints } from "./pivot-points";
 export { cumulativeReturns, returns } from "./returns";
 export type { PriceLevelSource, SrZone, SrZonesOptions, SrZonesResult } from "./sr-zones";

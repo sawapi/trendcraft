@@ -282,6 +282,53 @@ export function strokeNullableLine(
 }
 
 /**
+ * Stroke a series of levels that hold for a run of bars, such as the pivot
+ * levels of one day or week: each run of equal values is one flat segment
+ * across the slots of its bars, and a change of value or a null starts a
+ * new segment without a line joining the two levels.
+ */
+export function strokeLevelSegments(
+  ctx: CanvasRenderingContext2D,
+  values: readonly (number | null | undefined)[],
+  timeScale: {
+    startIndex: number;
+    endIndex: number;
+    barSpacing: number;
+    indexToX: (i: number) => number;
+  },
+  priceScale: { priceToY: (p: number) => number },
+  style: StrokeStyle,
+): void {
+  const start = Math.max(0, timeScale.startIndex);
+  const end = Math.min(timeScale.endIndex, values.length);
+  const half = timeScale.barSpacing / 2;
+
+  ctx.strokeStyle = style.color;
+  ctx.lineWidth = style.lineWidth ?? 1.5;
+  ctx.lineCap = "butt";
+  ctx.setLineDash(style.dash ?? []);
+
+  ctx.beginPath();
+  let i = start;
+  while (i < end) {
+    const val = values[i];
+    if (val === null || val === undefined || !Number.isFinite(val)) {
+      i++;
+      continue;
+    }
+    let last = i;
+    while (last + 1 < end && values[last + 1] === val) last++;
+    // Whole pixels plus a half, so a 1px level stays one pixel wide.
+    const y = Math.round(priceScale.priceToY(val)) + 0.5;
+    ctx.moveTo(timeScale.indexToX(i) - half, y);
+    ctx.lineTo(timeScale.indexToX(last) + half, y);
+    i = last + 1;
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+/**
  * Clip the given canvas to a pane rect for the duration of `fn`.
  * Always pairs save/restore, even if `fn` throws.
  */

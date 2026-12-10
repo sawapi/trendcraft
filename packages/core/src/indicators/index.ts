@@ -140,6 +140,7 @@ export type {
   HighestLowestValue,
   OpeningRangeOptions,
   OpeningRangeValue,
+  PivotPeriod,
   PivotPointsOptions,
   PivotPointsValue,
   PriceLevelSource,

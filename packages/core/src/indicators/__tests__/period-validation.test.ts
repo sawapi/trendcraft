@@ -902,6 +902,7 @@ describe("period guard inventory", () => {
     "momentum/adxr.ts": ["adxPeriod", "dmiPeriod"], // dmi() runs first, unconditionally
     "momentum/kst.ts": ["rocPeriods", "smaPeriods"], // checked per entry at entry
     "moving-average/ema-ribbon.ts": ["periods"], // checked per entry at entry
+    "price/pivot-points.ts": ["period"], // a keyword ("day", "week", …), checked by assertOneOf at entry
     "regime/hmm-features.ts": ["returnLookback"], // checked at entry by assertFeatureOptions
     "volatility/chandelier-exit.ts": ["lookback"], // checked at entry as hlLookback
   };

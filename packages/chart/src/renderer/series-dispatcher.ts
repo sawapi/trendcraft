@@ -19,7 +19,7 @@ import { renderBoxes } from "../series/box";
 import { renderCloud } from "../series/cloud";
 import { renderHeatmap } from "../series/heatmap";
 import { BarBatch, renderHistogram } from "../series/histogram";
-import { renderChannelLine, renderLine } from "../series/line";
+import { renderChannelLevels, renderChannelLine, renderLine } from "../series/line";
 import { renderMarkers } from "../series/marker";
 import { plainChannelColors } from "./series-color";
 
@@ -430,13 +430,16 @@ export function dispatchSeries(
     return;
   }
 
-  // Generic multi-channel: render each channel as a line
+  // Generic multi-channel: render each channel as a line. Pivot levels
+  // hold for a whole period, so each period's level is its own flat
+  // segment rather than a line joined to the next period's level.
   const channels = getCachedChannels(s, rule);
   const names = [...channels.keys()];
   const colors = plainChannelColors(names, config, theme ?? DARK_THEME);
   const drawn = new Map<string, string>();
+  const renderChannel = rule.name === "pivotPoints" ? renderChannelLevels : renderChannelLine;
   names.forEach((name, i) => {
-    renderChannelLine(ctx, channels.get(name) ?? [], timeScale, priceScale, {
+    renderChannel(ctx, channels.get(name) ?? [], timeScale, priceScale, {
       color: colors[i],
       lineWidth,
     });

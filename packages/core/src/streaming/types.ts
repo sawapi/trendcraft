@@ -448,8 +448,18 @@ export type TradingSession = {
 /**
  * Factory function that creates an incremental indicator instance.
  * Accepts optional saved state for restoration.
+ *
+ * `history`, when given, is the candles the instance is about to be fed
+ * through `next()` (a warm-up or a back-fill); they are not fed by the
+ * factory. Most indicators ignore it. One whose settings depend on the
+ * whole history reads it to settle them first, so it matches its batch
+ * function: Pivot Points' `period: "auto"` picks its period from their
+ * median gap.
  */
-export type LiveIndicatorFactory = (fromState?: unknown) => {
+export type LiveIndicatorFactory = (
+  fromState?: unknown,
+  history?: readonly NormalizedCandle[],
+) => {
   next(candle: NormalizedCandle): { value: unknown };
   peek(candle: NormalizedCandle): { value: unknown };
   getState(): unknown;
