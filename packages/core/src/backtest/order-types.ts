@@ -441,6 +441,16 @@ export function freezeOrderPrices(
 // ---------------------------------------------------------------------------
 
 /**
+ * Earliest tradable price on the bar that triggers a stop: the stop price
+ * itself, or the open when the bar gapped through the stop (the order is
+ * live from the open in that case). Shared by the `stop` fill and the
+ * `stopLimit` trigger-bar fill so the policy has a single owner.
+ */
+function stopTriggerPrice(direction: PositionDirection, stopPrice: number, open: number): number {
+  return direction === "long" ? Math.max(stopPrice, open) : Math.min(stopPrice, open);
+}
+
+/**
  * Attempt to fill a pending order against the given candle.
  *
  * Returns a {@link FillResult} when the order is filled, or `null` if the
@@ -474,16 +484,6 @@ export function freezeOrderPrices(
  * }
  * ```
  */
-/**
- * Earliest tradable price on the bar that triggers a stop: the stop price
- * itself, or the open when the bar gapped through the stop (the order is
- * live from the open in that case). Shared by the `stop` fill and the
- * `stopLimit` trigger-bar fill so the policy has a single owner.
- */
-function stopTriggerPrice(direction: PositionDirection, stopPrice: number, open: number): number {
-  return direction === "long" ? Math.max(stopPrice, open) : Math.min(stopPrice, open);
-}
-
 export function tryFillOrder(order: PendingOrder, candle: NormalizedCandle): FillResult | null {
   // Handle fill-price overrides from TIF (opg/cls)
   if (order.fillPriceOverride === "open") {

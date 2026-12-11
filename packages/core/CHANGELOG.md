@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Fixed — docs: ten functions showed no documentation in editors
+
+The published type declarations had no JSDoc for `vwap`, `getSwingLows`,
+`tagSeries`, `tryFillOrder` and `updateMarginState`. In the source, other
+code (a helper, a type or an import) sat between each comment and its
+function, so the comment did not attach to the function. The incremental
+`createAutoTrendLine`, `createChannelLine`, `createFibonacciExtension`,
+`createFibonacciRetracement` and `createLiquiditySweep` had no JSDoc at all.
+All ten are now documented in the declarations, and a test checks that every
+exported function in the generated declarations has a JSDoc comment.
+
 ### Fixed — Volume Anomaly, Volume Trend and Volatility Regime descriptions say what they compute
 
 The `description` of three entries in `indicatorPresets` did not match the

@@ -76,6 +76,32 @@ type FibonacciExtensionParams = {
   levels: number[];
 };
 
+/**
+ * Create an incremental Fibonacci Extension indicator.
+ *
+ * Keeps the last three confirmed alternating swings as points A, B and C. A
+ * low-high-low sequence whose second low stays between A and B is a bullish
+ * pattern; a high-low-high sequence whose second high stays between A and B
+ * is a bearish one. Each level is projected from C by `ratio × |B − A|`, up
+ * for bullish and down for bearish, and keyed by the ratio as a string (for
+ * example `"1.618"`).
+ *
+ * All values are `null` until the first valid pattern, and the last valid
+ * pattern holds until a new one forms. A swing is confirmed only `rightBars`
+ * bars after its own bar, so the output lags the batch `fibonacciExtension`
+ * by `rightBars` bars.
+ *
+ * @example
+ * ```ts
+ * const fib = createFibonacciExtension({ levels: [1, 1.618] });
+ * for (const candle of stream) {
+ *   const { value } = fib.next(candle);
+ *   if (value.levels) {
+ *     console.log(`${value.direction} 1.618 target: ${value.levels["1.618"]}`);
+ *   }
+ * }
+ * ```
+ */
 export function createFibonacciExtension(
   options: FibonacciExtensionOptions = {},
   warmUpOptions?: {

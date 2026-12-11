@@ -68,6 +68,27 @@ type AutoTrendLineParams = {
   rightBars: number;
 };
 
+/**
+ * Create an incremental Auto Trend Line indicator.
+ *
+ * Draws resistance through the last two confirmed swing highs and support
+ * through the last two confirmed swing lows, and projects each line to the
+ * current bar. A side stays `null` until two swings of its kind are
+ * confirmed. A swing is confirmed only `rightBars` bars after its own bar, so
+ * a new line appears `rightBars` bars later than in the batch
+ * `autoTrendLine`, which can look ahead.
+ *
+ * @example
+ * ```ts
+ * const trend = createAutoTrendLine({ leftBars: 10, rightBars: 10 });
+ * for (const candle of stream) {
+ *   const { value } = trend.next(candle);
+ *   if (value.resistance !== null && candle.close > value.resistance) {
+ *     console.log(`Close above the trend line at ${candle.time}`);
+ *   }
+ * }
+ * ```
+ */
 export function createAutoTrendLine(
   options: AutoTrendLineOptions = {},
   warmUpOptions?: {

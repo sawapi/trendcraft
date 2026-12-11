@@ -87,28 +87,6 @@ export type VwapValue = {
 };
 
 /**
- * Calculate Volume Weighted Average Price
- *
- * VWAP = Cumulative(Typical Price × Volume) / Cumulative(Volume)
- * Typical Price = (High + Low + Close) / 3
- *
- * @param candles - Array of candles (raw or normalized)
- * @param options - VWAP options
- * @returns Series of VWAP values
- * @throws If `period` is not a positive integer, `resetPeriod` is not
- *   `"session"`, `"rolling"` or a positive integer, or a `resetPeriod` other
- *   than `"session"` is combined with `session`
- *
- * @example
- * ```ts
- * // Session VWAP (resets daily)
- * const sessionVwap = vwap(candles);
- *
- * // Rolling VWAP over 20 periods
- * const rollingVwap = vwap(candles, { resetPeriod: 'rolling', period: 20 });
- * ```
- */
-/**
  * Build a VwapValue from VWAP, standard deviation, and optional band multipliers
  */
 function buildVwapValue(
@@ -170,6 +148,28 @@ function valueFromTotals(
   return buildVwapValue(vwapValue, stdDev, bandMultipliers);
 }
 
+/**
+ * Calculate Volume Weighted Average Price
+ *
+ * VWAP = Cumulative(Typical Price × Volume) / Cumulative(Volume)
+ * Typical Price = (High + Low + Close) / 3
+ *
+ * @param candles - Array of candles (raw or normalized)
+ * @param options - VWAP options
+ * @returns Series of VWAP values
+ * @throws If `period` is not a positive integer, `resetPeriod` is not
+ *   `"session"`, `"rolling"` or a positive integer, or a `resetPeriod` other
+ *   than `"session"` is combined with `session`
+ *
+ * @example
+ * ```ts
+ * // Session VWAP (resets daily)
+ * const sessionVwap = vwap(candles);
+ *
+ * // Rolling VWAP over 20 periods
+ * const rollingVwap = vwap(candles, { resetPeriod: 'rolling', period: 20 });
+ * ```
+ */
 export function vwap(
   candles: Candle[] | NormalizedCandle[],
   options: VwapOptions = {},
