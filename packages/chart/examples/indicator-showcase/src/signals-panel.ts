@@ -21,13 +21,14 @@ import {
 } from "@trendcraft/chart";
 import type { NormalizedCandle, PatternSignal } from "trendcraft";
 import {
-  bollingerSqueeze,
+  bollingerBands,
   deadCross,
   doubleBottom,
   doubleTop,
   goldenCross,
   headAndShoulders,
   inverseHeadAndShoulders,
+  keltnerChannel,
   rsiDivergence,
 } from "trendcraft";
 
@@ -328,6 +329,27 @@ function connectRsiDivergence(candles: NormalizedCandle[], rsiPaneId: string): P
 }
 
 // ---- Signal: Bollinger Squeeze (TTM-style dots via chart plugin) -----------
+//
+// The TTM Squeeze is on while the Bollinger Bands (20, 2σ) sit inside the
+// Keltner Channel (20, 1.5 × ATR) and fires on the first bar they leave it.
+// The plugin needs that state for every bar to place the release dot.
+
+function squeezeState(candles: NormalizedCandle[]): { time: number; value: boolean }[] {
+  const bb = bollingerBands(candles, { period: 20, stdDev: 2 });
+  const kc = keltnerChannel(candles, { emaPeriod: 20, atrPeriod: 20, multiplier: 1.5 });
+  return bb.map((b, i) => {
+    const k = kc[i]?.value;
+    const { upper, lower } = b.value;
+    const on =
+      upper != null &&
+      lower != null &&
+      k?.upper != null &&
+      k.lower != null &&
+      upper < k.upper &&
+      lower > k.lower;
+    return { time: b.time, value: on };
+  });
+}
 
 // ---- Signal: Price Patterns (Double Top/Bottom + H&S) ----------------------
 //
@@ -360,11 +382,12 @@ const SPECS: SignalSpec[] = [
   {
     id: "bbSqueeze",
     label: "Bollinger Squeeze",
-    description: "TTM-style dots along the pane bottom — red = active squeeze, green = release",
+    description:
+      "TTM-style dots along the pane bottom — red = Bollinger Bands inside Keltner (squeeze on), green = first bar after (release)",
     connect: (candles) => {
-      const sigs = bollingerSqueeze(candles, { threshold: 10 });
-      if (sigs.length === 0) return null;
-      return connectSqueezeDots(chartRef, sigs, candles);
+      const state = squeezeState(candles);
+      if (!state.some((s) => s.value)) return null;
+      return connectSqueezeDots(chartRef, state, candles);
     },
   },
   {

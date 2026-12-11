@@ -707,7 +707,7 @@ Tree-shakeable visualization primitives bundled with the library:
 | `createVolumeProfile` / `connectVolumeProfile` | Horizontal volume-by-price histogram along the right edge, with highlighted Value Area and dashed POC line |
 | `createMarketProfile` / `connectMarketProfile` | TPO (Time Price Opportunity) market profile — per-price letter/block distribution with Value Area and POC |
 | `createPricePatterns` / `connectPricePatterns` | Chart pattern outlines (double top/bottom, head & shoulders, triangles, etc.). `filterPricePatterns` narrows a `PricePatternSignal[]` set before connecting |
-| `createSqueezeDots` / `connectSqueezeDots` | Bollinger/Keltner squeeze dots along the pane baseline |
+| `createSqueezeDots` / `connectSqueezeDots` | Squeeze dots along the pane baseline: red on squeeze bars, green on the bar the squeeze releases. Takes a per-bar state (`{ time, value: boolean }`, e.g. Bollinger Bands inside Keltner) or squeeze events such as `bollingerSqueeze()` output, which get no release dots (see `SqueezeDotsInput`) |
 
 Each `create*` returns a `PrimitivePlugin`; each `connect*` registers it and returns an update handle.
 

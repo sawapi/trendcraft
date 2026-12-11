@@ -63,25 +63,71 @@ describe("createSqueezeDots", () => {
     expect(ctx.arc).not.toHaveBeenCalled();
   });
 
-  it("draws a dot for each squeeze bar plus a release dot after the run", () => {
-    const signals = [
-      { time: 1005, type: "squeeze" as const },
-      { time: 1006, type: "squeeze" as const },
-      { time: 1007, type: "squeeze" as const },
-    ];
-    const plugin = createSqueezeDots(signals, candles);
+  /** The colour of every arc drawn, in drawing order, with its x */
+  function dots(ctx: CanvasRenderingContext2D, fills: string[]) {
+    const calls = (ctx.arc as unknown as { mock: { calls: number[][] } }).mock.calls;
+    return calls.map((c, k) => ({ index: (c[0] - 4) / 8, color: fills[k] }));
+  }
+
+  /** A mock context that records the fill colour at each arc */
+  function recordingCtx() {
     const ctx = mockCtx();
+    const fills: string[] = [];
+    (ctx.arc as unknown as { mockImplementation: (f: () => void) => void }).mockImplementation(
+      () => {
+        fills.push(ctx.fillStyle as string);
+      },
+    );
+    return { ctx, fills };
+  }
+
+  const RED = "rgba(239,83,80,1)";
+  const GREEN = "rgba(38,166,154,1)";
+
+  it("draws a red dot per squeeze bar and one green dot where the state turns off", () => {
+    // Per-bar state: on for bars 5-7, off before and after.
+    const state = candles.map((c, i) => ({ time: c.time, value: i >= 5 && i <= 7 }));
+    const plugin = createSqueezeDots(state, candles);
+    const { ctx, fills } = recordingCtx();
     plugin.render(makeCtx(ctx), plugin.defaultState);
-    // 3 squeeze dots + 1 release dot at index 1008 = 4 arc calls.
-    // Carter's TTM convention is small circular dots, not bars — make sure
-    // we never call fillRect for the dots themselves.
-    expect(ctx.arc).toHaveBeenCalledTimes(4);
+    // Carter's TTM convention is small circular dots, not bars.
     expect(ctx.fillRect).not.toHaveBeenCalled();
+    expect(dots(ctx, fills)).toEqual([
+      { index: 5, color: RED },
+      { index: 6, color: RED },
+      { index: 7, color: RED },
+      { index: 8, color: GREEN },
+    ]);
+  });
+
+  it("draws no release inside a squeeze that is reported every few bars", () => {
+    // `bollingerSqueeze()` reports a squeeze once and then again every 5
+    // bars while it lasts; the bars between are still in the squeeze, so
+    // none of them is a release.
+    const signals = [5, 10, 15, 20].map((i) => ({
+      time: candles[i].time,
+      type: "squeeze" as const,
+    }));
+    const plugin = createSqueezeDots(signals, candles);
+    const { ctx, fills } = recordingCtx();
+    plugin.render(makeCtx(ctx), plugin.defaultState);
+    const drawn = dots(ctx, fills);
+    expect(drawn.filter((d) => d.color === GREEN)).toEqual([]);
+    expect(drawn.map((d) => d.index)).toEqual([5, 10, 15, 20]);
+  });
+
+  it("draws no release after a state the input leaves unknown", () => {
+    // On at bars 5-6, nothing said about bar 7 (e.g. a gap in the state).
+    const state = [5, 6].map((i) => ({ time: candles[i].time, value: true }));
+    const plugin = createSqueezeDots(state, candles);
+    const { ctx, fills } = recordingCtx();
+    plugin.render(makeCtx(ctx), plugin.defaultState);
+    expect(dots(ctx, fills).filter((d) => d.color === GREEN)).toEqual([]);
   });
 
   it("does not emit a release dot when the squeeze runs to the last candle", () => {
     const lastIdx = candles.length - 1;
-    const signals = [{ time: candles[lastIdx].time, type: "squeeze" as const }];
+    const signals = [{ time: candles[lastIdx].time, value: true }];
     const plugin = createSqueezeDots(signals, candles);
     const ctx = mockCtx();
     plugin.render(makeCtx(ctx), plugin.defaultState);
