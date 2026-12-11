@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — the Wyckoff sub-phase chip showed the raw value
+
+The chip next to the Wyckoff phase badge printed the sub-phase as the core
+reports it, `phase_C`. It now reads `Phase C`. Sub-phase text in any other
+form is shown as it is.
+
 ### Fixed — a backtest trade's signal exit looked like its entry
 
 `addBacktest()` drew an exit by signal, the default exit reason, in the
