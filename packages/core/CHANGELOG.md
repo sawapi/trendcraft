@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+### Changed — Stochastics variants, CVD with a signal line and Adaptive MA are named for what they are
+
+Series labels (`__meta.label`, which a chart shows in its legend and pane
+titles) did not tell some variants of one formula apart:
+
+- `stochastics()` named only `kPeriod` and `dPeriod`, so its Fast, Slow and
+  any other `slowing` all read `Stoch(14, 3)`. Its label now names all three
+  periods, `Stoch(kPeriod, dPeriod, slowing)`: `Stoch(14, 3, 3)` by default.
+- `fastStochastics()` and `slowStochastics()` returned that same label. They
+  are now `Fast Stoch(14, 3)` and `Slow Stoch(14, 3)`: the name says how %K is
+  smoothed, and the periods are the two they take. The rest of their
+  `__meta` (`kind: 'stochastics'`, range, reference lines) is unchanged.
+- `cvdWithSignal()` read `CVD`, like `cvd()`. It now names its signal line,
+  `CVD + EMA(signalPeriod)`: `CVD + EMA(9)` by default. `CVD_SIGNAL_META.label`
+  is `CVD + EMA` (was `CVD Signal`). Plain `cvd()` stays `CVD`.
+- `adaptiveMa()` read `Adaptive MA(10)`, a name several different adaptive
+  averages go by. With its default constants its line is KAMA's, and it also
+  returns each bar's efficiency ratio and smoothing constant, so it is now
+  `KAMA + ER(10)`; `ADAPTIVE_MA_META.label` is `KAMA + ER`, and the
+  `adaptiveMa` entry of `indicatorPresets` and of the manifest is named
+  `KAMA + ER`. Plain `kama()` stays `KAMA(10)`.
+
+Preset ids, snapshot names, values and `kind`s are unchanged. Code that
+matched the old label strings needs the new ones.
+
 ### Changed — EMA Ribbon periods can be set per line and are named
 
 The `emaRibbon` entry of `indicatorPresets` and `livePresets` had no

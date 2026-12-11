@@ -372,10 +372,10 @@ export const MOVING_AVERAGE_MANIFESTS: IndicatorManifest[] = [
   },
   {
     kind: "adaptiveMa",
-    displayName: "Adaptive Moving Average",
+    displayName: "KAMA + ER",
     category: "moving-average",
     oneLiner:
-      "MA whose smoothing speed adapts to the Efficiency Ratio (Perry Kaufman style); exposes ER and SC for analysis vs KAMA's hidden internals.",
+      "KAMA's line plus each bar's Efficiency Ratio and smoothing constant, which KAMA keeps internal.",
     whenToUse: [
       "Mixed-regime markets where a fixed-period MA over- or under-reacts",
       "Trend following that auto-tightens in clean trends and loosens in chop",
@@ -387,7 +387,7 @@ export const MOVING_AVERAGE_MANIFESTS: IndicatorManifest[] = [
       "Rising efficiencyRatio toward 1 = trend cleaning up — AMA tightens to follow",
     ],
     pitfalls: [
-      "Functionally similar to KAMA — choose AMA when you need ER/SC exposed, KAMA when you don't",
+      "With the default constants, the same line as KAMA(erPeriod, 2, 30) — choose AMA when you need ER/SC exposed, KAMA when you don't",
       "Defaults `fastConstant=0.6667` (≈ EMA(2)) and `slowConstant=0.0645` (≈ EMA(30)) match Kaufman's original setup",
       "Adaptive smoothing can mask genuine trend changes when efficiency ratio collapses",
     ],

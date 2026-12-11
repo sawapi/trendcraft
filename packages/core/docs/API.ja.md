@@ -484,6 +484,8 @@ interface StochasticsValue {
 }
 ```
 
+系列ラベルは 3 つの期間をすべて示します: `Stoch(kPeriod, dPeriod, slowing)`（デフォルトは `"Stoch(14, 3, 3)"`）。`fastStochastics` と `slowStochastics` は自身の名前と、指定できる 2 つの期間で示します: `"Fast Stoch(14, 3)"`、`"Slow Stoch(14, 3)"`。
+
 ---
 
 #### `dmi(candles, options)`
@@ -1318,6 +1320,8 @@ interface CvdWithSignalValue {
   signal: number | null;    // シグナルライン（CVDのEMA）、ウォームアップ中はnull
 }
 ```
+
+系列ラベルはシグナルラインを示します: `CVD + EMA(signalPeriod)`（デフォルトは `"CVD + EMA(9)"`）。ラベルが `"CVD"` の `cvd` と取り違えません。
 
 ---
 
@@ -6564,7 +6568,7 @@ const result = adaptiveBollinger(candles, { period: 20, baseStdDev: 2 });
 
 ### `adaptiveMa(candles, options?)`
 
-効率比（ER）に基づいてスムージング速度を調整する移動平均。トレンド市場では高速スムージング、レンジ市場では低速スムージングを使用します。
+Kaufman の適応型移動平均。効率比（ER）に基づいてスムージング速度を調整します。トレンド市場では高速スムージング、レンジ市場では低速スムージングを使用します。デフォルトの定数では、ラインは `period: erPeriod` の `kama` と同じです。この関数は各バーの ER とスムージング定数も返します。系列ラベルは `KAMA + ER(erPeriod)` です。ラベルが `KAMA(period)` の `kama` と取り違えません。
 
 ```typescript
 const result = adaptiveMa(candles, { erPeriod: 10 });

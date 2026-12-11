@@ -114,8 +114,8 @@ MACD. Defaults: fast=12, slow=26, signal=9.
 
 Returns `Series<{ macd: number | null, signal: number | null, histogram: number | null }>`.
 
-### `stochastics(candles, { kPeriod?, dPeriod?, smoothK? })`
-Stochastic Oscillator. Also: `fastStochastics()`, `slowStochastics()`.
+### `stochastics(candles, { kPeriod?, dPeriod?, slowing? })`
+Stochastic Oscillator. Defaults: kPeriod=14, dPeriod=3, slowing=3. Also: `fastStochastics()` (slowing=1), `slowStochastics()` (slowing=3). Labels: `Stoch(14, 3, 3)`, `Fast Stoch(14, 3)`, `Slow Stoch(14, 3)`.
 
 Returns `Series<{ k: number | null, d: number | null }>`.
 
@@ -256,7 +256,7 @@ Anchored VWAP — cumulative VWAP from a specific anchor timestamp. `bands` (0/1
 Cumulative Volume Delta — running total of buying (up) minus selling (down) volume. With `lowerTimeframeCandles`, each bar's delta is the up minus down volume of the lower-timeframe bars inside it; without them, each bar's whole volume counts by the bar's own direction (close > open up, close < open down). A bar with close == open is up/down against the previous close, else takes the previous bar's side. Both series must be stamped at the open of each bar's period (bars stamped at their close pick up the next period's lower-timeframe bars). A lower-timeframe bar counts only inside its chart bar's interval: until the next bar starts and no longer than the median gap between chart bars (the last bar's interval is that gap long); ones outside every interval (newer than the chart, or in a gap such as after-hours under regular-hours bars) are ignored. Lower-timeframe candles out of time order or sharing a time throw. `anchor` (`"none"` default, `"session"` with `session`, `"day"`, `"week"`, `"month"`, `"year"`, UTC) starts the total again from zero each period. Returns `Series<number>`.
 
 ### `cvdWithSignal(candles, options?)`
-CVD with an EMA signal line. Options: `smoothing` (default: 1), `signalPeriod` (default: 9), plus the `cvd` options. Returns `Series<{ cvd: number, signal: number | null }>`.
+CVD with an EMA signal line. Options: `smoothing` (default: 1), `signalPeriod` (default: 9), plus the `cvd` options. Returns `Series<{ cvd: number, signal: number | null }>`. Label: `CVD + EMA(9)` (plain `cvd` is `CVD`).
 
 ```typescript
 import { cvd, cvdWithSignal, cvdDivergence } from 'trendcraft';
@@ -473,7 +473,7 @@ RSI whose period adapts based on ATR volatility percentile. High volatility uses
 Bollinger Bands with kurtosis-adaptive standard deviation multiplier. Fat tails (high kurtosis) produce wider bands. Options: `period` (20), `baseStdDev` (2), `kurtosisLookback` (100), `minMultiplier` (1.5), `maxMultiplier` (3.0). Returns `Series<{ upper, middle, lower, bandwidth, effectiveMultiplier, kurtosis }>`.
 
 ### `adaptiveMa(candles, options?)`
-MA with Efficiency Ratio-based adaptive smoothing. Trending market: fast smoothing. Choppy market: slow smoothing. Options: `erPeriod` (10), `fastConstant` (0.6667), `slowConstant` (0.0645). Returns `Series<{ value, efficiencyRatio, smoothingConstant }>`.
+Kaufman's adaptive MA with Efficiency Ratio-based smoothing. Trending market: fast smoothing. Choppy market: slow smoothing. With the default constants the line equals `kama` with `period: erPeriod`. Options: `erPeriod` (10), `fastConstant` (0.6667), `slowConstant` (0.0645). Returns `Series<{ value, efficiencyRatio, smoothingConstant }>`. Label: `KAMA + ER(10)` (plain `kama` is `KAMA(10)`).
 
 ### `adaptiveStochastics(candles, options?)`
 Stochastics with ADX-adaptive lookback period. Strong trend: longer period (avoid whipsaws). Weak trend: shorter period. Options: `basePeriod` (14), `minPeriod` (5), `maxPeriod` (21), `adxPeriod` (14), `adxThreshold` (40), `kSmoothing` (3), `dSmoothing` (3). Returns `Series<{ k, d, effectivePeriod, adx }>`.

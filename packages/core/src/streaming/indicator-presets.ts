@@ -1762,8 +1762,9 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
         adaptiveMa(c, { erPeriod: p.erPeriod ?? 10 }),
       ),
       category: "Adaptive",
-      name: "Adaptive Moving Average",
-      description: "EMA with speed adapting to Kaufman efficiency ratio.",
+      name: "KAMA + ER",
+      description:
+        "KAMA's line that also returns each bar's efficiency ratio and smoothing constant.",
       paramSchema: [
         {
           key: "erPeriod",
