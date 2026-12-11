@@ -20,6 +20,13 @@ pnpm dev
 - **Browse all presets** — sidebar is auto-generated from `indicatorPresets`
   metadata, grouped by category (moving-average, momentum, volatility, …).
 - **Tweak parameters** — each entry exposes `paramSchema` controls.
+- **Anchored VWAP anchor** — the anchor is a bar number (`Anchor bar`,
+  counted from the first bar; 100 to start with). Type it in the settings or
+  the pill, or, with the Anchored VWAP settings open, click a bar on the chart
+  to anchor there; the line under the field shows the anchor's date. `+` adds
+  another AVWAP on a bar no other one is anchored on, a tenth of the data
+  further on (wrapping round to the start), so copies stay inside the data
+  (see `src/anchored-vwap.ts`).
 - **Timeframe toggle (Daily / 1H)** — the bundled daily sample data, or a synthetic
   1-hour dataset (14 days × 24 bars, see `src/data-intraday.ts`) so the
   intraday-only Session Zones plugin (ICT kill-zone backgrounds) can be demo'd.

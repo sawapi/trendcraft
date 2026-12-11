@@ -296,6 +296,14 @@ level from moving against the position yourself. They also point to
 `chandelierExit()`, which measures the stop from the highest high instead of
 the close. The values do not change.
 
+### Fixed — the Anchored VWAP preset says where its anchor comes from
+
+The `anchoredVwap` entry in `indicatorPresets` described a "user-specified
+anchor point", but the preset has no field for one: the anchor is the
+`anchorTime` param (Unix ms) passed in by the host, and without it the line
+starts at the first bar. The description now says that, so a settings panel
+built from the presets can tell its users. The values do not change.
+
 ## [0.6.2] - 2026-11-02
 
 A patch release: seven indicators that returned an untagged series now carry

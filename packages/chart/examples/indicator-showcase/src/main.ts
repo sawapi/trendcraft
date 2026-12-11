@@ -17,6 +17,13 @@ import { registerTrendCraftPresets } from "@trendcraft/chart/presets";
 import type { NormalizedCandle } from "trendcraft";
 import { indicatorPresets } from "trendcraft";
 import dailySampleData from "../../simple-chart/data.json";
+import {
+  ANCHOR_BAR_PARAM,
+  ANCHORED_VWAP_ID,
+  anchorHint,
+  extraAnchorParams,
+  resolveAnchoredVwapParams,
+} from "./anchored-vwap";
 import { generateIntradayCandles } from "./data-intraday";
 import { createLivePanel, type LivePanelHandle, type Mode } from "./live-panel";
 import { createLiveSimulator, type SimulatorHandle } from "./live-simulator";
@@ -40,7 +47,7 @@ const catalog: SidebarEntry[] = [];
 const HIDDEN_PRESETS = new Set(["heikinAshi"]);
 for (const [id, preset] of Object.entries(indicatorPresets)) {
   if (!preset.category || HIDDEN_PRESETS.has(id)) continue;
-  catalog.push({
+  const entry: SidebarEntry = {
     id,
     shortName: preset.meta.label,
     name: preset.name ?? preset.meta.label,
@@ -48,7 +55,16 @@ for (const [id, preset] of Object.entries(indicatorPresets)) {
     category: preset.category,
     overlay: preset.meta.overlay,
     params: preset.paramSchema ?? [],
-  });
+  };
+  // The anchor is a bar the user picks: a field, the pill, "+" and a chart
+  // click set it (see anchored-vwap.ts).
+  if (id === ANCHORED_VWAP_ID) {
+    entry.params = [ANCHOR_BAR_PARAM, ...entry.params];
+    entry.hint = (params) => anchorHint(params, currentCandles);
+    entry.extraParams = (params, existing) =>
+      extraAnchorParams(params, existing, currentCandles.length);
+  }
+  catalog.push(entry);
 }
 
 // ============================================
@@ -238,7 +254,8 @@ function mount(timeframe: Timeframe, mode: Mode, selection: Selection = EMPTY_SE
 
   // Re-add the previous selection on the new connection, keeping each
   // instance's snapshotName (= its sidebar identity) and color.
-  // resolveParams re-derives candle-dependent params (anchoredVwap's anchor).
+  // resolveParams re-derives candle-dependent params (anchoredVwap's anchor
+  // time, from its bar number in the new data).
   for (const ind of selection.indicators) {
     const overrides: Record<string, unknown> = {
       ...resolveParams(ind.presetId, ind.params),
@@ -282,6 +299,8 @@ function mount(timeframe: Timeframe, mode: Mode, selection: Selection = EMPTY_SE
     livePanel.bindSimulator(simulator);
   }
   chart.fitContent();
+  // The anchor date shown under the Anchored VWAP settings follows the data.
+  sidebarAPI.refresh();
 }
 
 function unmount(): void {
@@ -301,13 +320,22 @@ function remount(timeframe: Timeframe, mode: Mode): void {
   mount(timeframe, mode, selection);
 }
 
-/** Resolve special-case params for specific indicators */
+/**
+ * Resolve special-case params for specific indicators. Anchored VWAP's
+ * anchor bar becomes the `anchorTime` the preset takes. Live mode replays
+ * `currentCandles` from its first bar, so bar numbers match there too.
+ */
 function resolveParams(id: string, params: Record<string, unknown>): Record<string, unknown> {
-  if (id === "anchoredVwap" && currentCandles.length > 100) {
-    return { ...params, anchorTime: currentCandles[100].time };
-  }
+  if (id === ANCHORED_VWAP_ID) return resolveAnchoredVwapParams(params, currentCandles);
   return params;
 }
+
+// With the Anchored VWAP settings open, a click on a bar moves its anchor
+// there (the "+" copies keep theirs; edit them in their pills).
+chart.on("click", (e) => {
+  if (e.index === null || !sidebarAPI.isParamsOpen(ANCHORED_VWAP_ID)) return;
+  sidebarAPI.setParam(ANCHORED_VWAP_ID, ANCHOR_BAR_PARAM.key, e.index);
+});
 
 mount("daily", "static");
 

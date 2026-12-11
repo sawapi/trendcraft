@@ -25,6 +25,17 @@ export type SidebarEntry = {
   category: IndicatorCategory;
   overlay: boolean;
   params: ParamSchema[];
+  /** Line shown under the parameter fields, from the current params. */
+  hint?: (params: Record<string, unknown>) => string;
+  /**
+   * Params for a new "+" copy, from the form's params and those of the
+   * instances already on. Without it the first number is bumped until the
+   * params differ from every instance's.
+   */
+  extraParams?: (
+    params: Record<string, unknown>,
+    existing: readonly Record<string, unknown>[],
+  ) => Record<string, unknown>;
 };
 
 const CATEGORIES: IndicatorCategory[] = [
@@ -70,6 +81,16 @@ export type SidebarAPI = {
   updateActive: (activeIds: Set<string>) => void;
   /** Toggle a primary instance as if its row were clicked (fires `onToggle`). */
   setPrimaryActive: (id: string, active: boolean) => void;
+  /** Whether the parameter fields of this indicator are open. */
+  isParamsOpen: (id: string) => boolean;
+  /**
+   * Set one parameter of the primary instance as if it were typed in its
+   * field (fires `onParamChange` when the indicator is on). Returns false
+   * when the value is out of range or the indicator rejected it.
+   */
+  setParam: (id: string, key: string, value: number) => boolean;
+  /** Redraw the list, for hints that depend on the loaded data. */
+  refresh: () => void;
   /** Element that auxiliary panels (plugins, signals) should be appended into
    * so they share the sidebar's single scroll viewport. */
   getScrollSlot: () => HTMLElement;
@@ -176,12 +197,35 @@ export function createSidebar(
     entry: SidebarEntry,
     params: Record<string, unknown>,
   ): Record<string, unknown> {
-    const used: string[] = [];
-    if (activeIds.has(entry.id)) used.push(JSON.stringify(getParams(entry.id)));
+    const existing: Record<string, unknown>[] = [];
+    if (activeIds.has(entry.id)) existing.push(getParams(entry.id));
     for (const ex of extraInstances.values()) {
-      if (ex.presetId === entry.id) used.push(JSON.stringify(ex.params));
+      if (ex.presetId === entry.id) existing.push(ex.params);
     }
-    return bumpUntilUnique(entry.params, params, used);
+    if (entry.extraParams) return entry.extraParams(params, existing);
+    return bumpUntilUnique(
+      entry.params,
+      params,
+      existing.map((p) => JSON.stringify(p)),
+    );
+  }
+
+  /**
+   * Set one parameter of a primary instance. An out-of-range value, or one
+   * the indicator rejects, leaves the previous value in place (false).
+   */
+  function applyParam(entry: SidebarEntry, p: ParamSchema, val: number): boolean {
+    const paramMap = currentParams.get(entry.id);
+    if (!paramMap || !isValidParam(p, val)) return false;
+    const previous = paramMap[p.key];
+    paramMap[p.key] = val;
+    if (!activeIds.has(entry.id)) return true;
+    const applied = callbacks.onParamChange(entry.id, getParams(entry.id));
+    // Rejected by the indicator: keep the values it still runs with
+    if (!applied) paramMap[p.key] = previous;
+    // Keep the pill in the active bar in step with the panel
+    renderActiveBar();
+    return applied;
   }
 
   function renderList() {
@@ -348,6 +392,7 @@ export function createSidebar(
           paramBox.style.cssText =
             "padding:8px 12px 8px 36px;background:var(--bg);border-bottom:1px solid var(--border);";
           paramBox.addEventListener("click", (e) => e.stopPropagation());
+          let hintEl: HTMLElement | null = null;
 
           for (const p of entry.params) {
             const paramRow = document.createElement("div");
@@ -365,26 +410,20 @@ export function createSidebar(
             );
             input.addEventListener("change", () => {
               const val = Number.parseFloat(input.value);
-              const paramMap = currentParams.get(entry.id);
-              if (!paramMap || !isValidParam(p, val)) {
-                // Out of range or not a whole step: put the current value back
-                input.value = String(paramMap?.[p.key] ?? p.default);
-                return;
-              }
-              const previous = paramMap[p.key];
-              paramMap[p.key] = val;
-              if (activeIds.has(entry.id)) {
-                if (!callbacks.onParamChange(entry.id, getParams(entry.id))) {
-                  // Rejected by the indicator: keep the values it still runs with
-                  paramMap[p.key] = previous;
-                  input.value = String(previous ?? p.default);
-                }
-                // Keep the pill in the active bar in step with the panel
-                renderActiveBar();
-              }
+              applyParam(entry, p, val);
+              // Show the value now in use (the old one if this one was refused)
+              input.value = String(currentParams.get(entry.id)?.[p.key] ?? p.default);
+              if (hintEl && entry.hint) hintEl.textContent = entry.hint(getParams(entry.id));
             });
             paramRow.appendChild(input);
             paramBox.appendChild(paramRow);
+          }
+
+          if (entry.hint) {
+            hintEl = document.createElement("div");
+            hintEl.style.cssText = "font-size:11px;color:var(--text-muted);margin-top:4px;";
+            hintEl.textContent = entry.hint(getParams(entry.id));
+            paramBox.appendChild(hintEl);
           }
 
           listEl.appendChild(paramBox);
@@ -486,6 +525,20 @@ export function createSidebar(
     },
     getScrollSlot() {
       return scrollSlot;
+    },
+    isParamsOpen(id) {
+      return expandedParams.has(id);
+    },
+    setParam(id, key, value) {
+      const entry = catalog.find((e) => e.id === id);
+      const schema = entry?.params.find((p) => p.key === key);
+      if (!entry || !schema) return false;
+      const applied = applyParam(entry, schema, value);
+      renderList();
+      return applied;
+    },
+    refresh() {
+      renderList();
     },
   };
 }

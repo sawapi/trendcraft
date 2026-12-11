@@ -1495,7 +1495,8 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       {
         category: "Volume",
         name: "Anchored VWAP",
-        description: "VWAP calculated from a user-specified anchor point in time.",
+        description:
+          "VWAP accumulated from the bar at anchorTime (Unix ms) on; from the first bar when no anchorTime is given.",
       },
     ),
     emv: withCompute(
