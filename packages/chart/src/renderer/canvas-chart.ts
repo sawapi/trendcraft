@@ -77,6 +77,7 @@ import { INDICATOR_PRESETS, type IndicatorPreset } from "../integration/indicato
 import { introspect } from "../integration/series-introspector";
 import { ChartAria } from "./chart-aria";
 import type { DrawingTool } from "./drawing-tool";
+import { heikinAshiBars } from "./heikin-ashi";
 import { InfoOverlay } from "./info-overlay";
 import { LegendOverlay } from "./legend-overlay";
 import { renderPaneTitles } from "./overlay-renderer";
@@ -1930,17 +1931,15 @@ export class CanvasChart implements ChartInstance {
     // Cache drawHelper for reuse
     this._drawHelper = result.drawHelper;
 
-    // Update DOM overlays
-    this._infoOverlay?.update(
-      result.crosshairIndex,
-      this._data.candles,
-      result.paneRects,
-      result.seriesByPane,
-    );
+    // Update DOM overlays. With Heikin-Ashi the readout gives the values of
+    // the bars on screen; crosshairMove events keep the real candle.
+    const shown =
+      this._chartType === "heikinAshi" ? heikinAshiBars(this._data.candles) : this._data.candles;
+    this._infoOverlay?.update(result.crosshairIndex, shown, result.paneRects, result.seriesByPane);
     this._legendOverlay?.update(this._data.getAllSeries());
 
     // Debounced aria-live announcement for crosshair data
-    this._aria?.updateLive(result.crosshairIndex, this._data.candles, this._priceFormatter);
+    this._aria?.updateLive(result.crosshairIndex, shown, this._priceFormatter);
 
     // crosshairMove is emitted from the interaction callback rather than
     // here, so mirrored charts pick up the change inside the same rAF tick

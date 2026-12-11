@@ -585,6 +585,8 @@ export function registerTrendCraftPresets(chart: ChartInstance): void {
 import type { SeriesRenderContext, SeriesRendererPlugin } from "./core/plugin-types";
 import { defineSeriesRenderer } from "./core/plugin-types";
 
+let haOverlayWarned = false;
+
 const TRENDCRAFT_RENDERERS: SeriesRendererPlugin[] = [
   // FVG Zone Renderer
   defineSeriesRenderer({
@@ -706,10 +708,18 @@ const TRENDCRAFT_RENDERERS: SeriesRendererPlugin[] = [
     priceRange: () => [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY],
   }),
 
-  // Heikin-Ashi Candle Overlay
+  // Heikin-Ashi Candle Overlay — deprecated, to be removed in 0.9.0. Drawn
+  // over the candles it hid half of them and mixed their colours; the
+  // `"heikinAshi"` chart type draws the bars in place of the candles.
   defineSeriesRenderer({
     type: "heikinAshi",
     render: ({ ctx, series, timeScale, priceScale, theme }: SeriesRenderContext) => {
+      if (!haOverlayWarned && typeof console !== "undefined") {
+        haOverlayWarned = true;
+        console.warn(
+          '[@trendcraft/chart] The Heikin-Ashi overlay is deprecated and will be removed in 0.9.0. Use the chart type instead: chartType: "heikinAshi" or chart.setChartType("heikinAshi").',
+        );
+      }
       const data = series.data as { value: unknown }[];
       const start = timeScale.startIndex;
       const end = timeScale.endIndex;

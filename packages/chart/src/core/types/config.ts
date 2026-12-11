@@ -187,11 +187,18 @@ export type InteractionOptions = {
  */
 export type HotkeyAction = DrawingType | "cancel" | "toggleOverlays";
 
-/** Base chart rendering type */
-export type ChartType = "candlestick" | "line" | "mountain" | "ohlc";
+/**
+ * Base chart rendering type. `"heikinAshi"` draws Heikin-Ashi candles
+ * computed from the candles the chart holds (the first one seeding the
+ * series); the info overlay shows their open, high, low and close, signal
+ * arrows sit at their low or high, the price axis labels both the real close
+ * and the Heikin-Ashi close, and indicators still read the real candles.
+ */
+export type ChartType = "candlestick" | "line" | "mountain" | "ohlc" | "heikinAshi";
 
 /** Data passed to the formatInfoOverlay callback */
 export type InfoOverlayData = {
+  /** The bar under the crosshair as drawn: the Heikin-Ashi bar with `chartType: "heikinAshi"`. */
   candle: CandleData;
   index: number;
   paneId: string;
