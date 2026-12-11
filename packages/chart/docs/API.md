@@ -707,7 +707,7 @@ Tree-shakeable visualization primitives bundled with the library:
 | `createSessionZones` / `connectSessionZones` | Session backgrounds (Asian/London/NY). The shading draws under the candles and the zone labels over them |
 | `createAndrewsPitchfork` / `connectAndrewsPitchfork` | Andrew's Pitchfork — median line + upper/lower handles from three swing anchors, extending forward |
 | `createVolumeProfile` / `connectVolumeProfile` | Horizontal volume-by-price histogram along the right edge, with highlighted Value Area and dashed POC line |
-| `createMarketProfile` / `connectMarketProfile` | TPO (Time Price Opportunity) market profile — per-price letter/block distribution with Value Area and POC |
+| `createMarketProfile` / `connectMarketProfile` | TPO (Time Price Opportunity) market profile — one time-at-price histogram per session, drawn over that session's bars, with Value Area and POC. The rows draw under the candles and the POC / VAH / VAL lines and labels over them |
 | `createPricePatterns` / `connectPricePatterns` | Chart pattern outlines (double top/bottom, head & shoulders, triangles, etc.). A head-and-shoulders neckline runs through its two troughs (peaks, for the inverse) to the breakout bar; a pattern with `confirmed: false` is drawn faded. `filterPricePatterns` narrows a `PricePatternSignal[]` set before connecting |
 | `createSqueezeDots` / `connectSqueezeDots` | Squeeze dots along the pane baseline: red on squeeze bars, green on the bar the squeeze releases. Takes a per-bar state (`{ time, value: boolean }`, e.g. Bollinger Bands inside Keltner) or squeeze events such as `bollingerSqueeze()` output, which get no release dots (see `SqueezeDotsInput`) |
 

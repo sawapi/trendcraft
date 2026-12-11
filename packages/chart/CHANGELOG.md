@@ -7,6 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking — Market Profile `widthFraction` is a share of the session's width
+
+`connectMarketProfile` now draws one profile per session (see the Fixed entry
+below), so `widthFraction` sizes each profile against its own session: a
+fraction (0-1) is the longest row's share of the session's width, default
+`0.7`; a width in px (above 1) is capped at the session's width. It was a
+share of the pane's width, default `0.15`.
+
+What to do:
+
+- **No `widthFraction` set**: nothing.
+- **A fraction set**: it now reads against the session, not the pane, so the
+  same value draws a much narrower profile. Drop it to take the default
+  `0.7`, or set a width in px.
+- **A width in px set**: nothing, unless it is wider than a session; it is
+  then cut to the session's width.
+
+### Fixed — Market Profile drew only the latest session, at the left edge
+
+`connectMarketProfile` drew one profile, the latest session's in view, and
+pinned it to the left edge of the pane, so on an intraday chart the last
+day's profile sat over the first day's bars and every other session had
+none. It now draws one profile for each session in view, starting at that
+session's first bar and spanning its bars, so a profile sits over the price
+action it was built from. The sessions are the ones in the
+`marketProfile()` output: each UTC day by default, or every N bars with a
+numeric `sessionResetPeriod`. A session whose bars share no price row, such
+as one whose second bar gaps away from the first or a run of dojis, stays
+one session.
+
+- To keep the developing session updating, refresh the profile with
+  `handle.update(marketProfile(candles))`, as `connectLivePrimitives` does on
+  each completed candle. With the automatic tick size, a recomputed series
+  can use a different tick size, so pass the whole new series rather than
+  pushing its bars onto the old one. With a fixed `tickSize`, bars pushed
+  onto the array passed to `connectMarketProfile`, or its last bar replaced
+  in place, are also drawn on the next frame.
+- A profile whose rows all have the same count, such as a one-bar session on
+  a daily chart, is drawn in one colour with no POC, VAH or VAL line, since
+  no row stands out.
+- The rows draw under the candles, so the POC row no longer hides the
+  candle bodies. The POC, VAH and VAL lines span their session and draw
+  over the candles, with their labels at the session's right end where the
+  session is at least 80 px wide.
+- The default fills and VAH/VAL colour are stronger, so the outer rows and
+  the VAH/VAL lines and labels read on the dark theme: `barColor`
+  `rgba(33,150,243,0.16)` (was `0.07`), `valueAreaColor`
+  `rgba(33,150,243,0.32)` (was `0.22`), `vaEdgeColor`
+  `rgba(255,152,0,0.7)` (was `0.4`).
+
 ### Fixed — Weis Wave and Gap Analysis had a faint legend and faint bars
 
 Weis Wave and Gap Analysis are read by the colour of their bars: a wave's

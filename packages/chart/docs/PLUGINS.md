@@ -148,7 +148,7 @@ const srZones = definePrimitive<SrState>({
 chart.registerPrimitive(srZones);
 ```
 
-A `'below'` primitive draws under the candles, so a bar covers whatever it draws at the bar's prices. Put the parts that must stay readable — lines, labels, markers — in `renderAbove`, which runs with the `'above'` primitives. The fill stays a background and the annotations stay visible. The built-in S/R Confluence, SMC, Regime Heatmap and Session Zones layers are split the same way.
+A `'below'` primitive draws under the candles, so a bar covers whatever it draws at the bar's prices. Put the parts that must stay readable — lines, labels, markers — in `renderAbove`, which runs with the `'above'` primitives. The fill stays a background and the annotations stay visible. The built-in S/R Confluence, SMC, Regime Heatmap, Session Zones and Market Profile layers are split the same way.
 
 To update the primitive's state after registration, call `registerPrimitive` again with the same `name` — the chart replaces the state. Or use the update function:
 
