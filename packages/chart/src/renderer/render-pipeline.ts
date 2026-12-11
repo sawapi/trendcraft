@@ -29,11 +29,12 @@ import { renderGrid, renderPriceAxis, renderReferenceLines, renderTimeAxis } fro
 import { renderCrosshair } from "./crosshair-renderer";
 import type { EquityViewProblem } from "./equity-view";
 import type { ChartEventEmitter } from "./event-emitter";
+import { heikinAshiBars } from "./heikin-ashi";
 import {
   type ComputedBadge,
   computeSeriesBadges,
   currentPriceLabelHeight,
-  currentPriceLabelY,
+  currentPriceLabelYs,
   drawSeriesBadges,
   renderPriceLine,
   renderTimeframeOverlays,
@@ -204,6 +205,12 @@ export function renderFrame(rc: RenderContext): RenderResult {
 
   const paneRects = layout.paneRects;
   const candles = data.candles;
+  // The bars drawn in the price pane: Heikin-Ashi bars for that chart type.
+  // They also set the price range, the crosshair magnet and the info
+  // overlay and where signal arrows sit; everything else (volume,
+  // indicators, trade markers at their fill prices) reads `candles`.
+  const ha = rc.chartType === "heikinAshi" ? heikinAshiBars(candles) : undefined;
+  const priceCandles = ha ?? candles;
   const visibleStart = timeScale.startIndex;
   const visibleEnd = timeScale.endIndex;
   const visibleSlotEnd = timeScale.slotEndIndex;
@@ -241,7 +248,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
         pane,
         visibleStart,
         visibleEnd,
-        candles,
+        priceCandles,
         rightSeries,
         undefined,
         "right",
@@ -256,7 +263,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
           pane,
           visibleStart,
           visibleEnd,
-          candles,
+          priceCandles,
           leftSeries,
           undefined,
           "left",
@@ -294,20 +301,23 @@ export function renderFrame(rc: RenderContext): RenderResult {
       ? Math.max(0, Math.min(candles.length, timeScale.endIndex) - 1)
       : candles.length - 1;
 
-  // Current-price label Y (main pane) — tick labels that would overlap it
-  // are suppressed by the main-pane axis renderer below.
-  let mainPriceExcludeY: number | undefined;
-  let mainPriceExcludeHalf: number | undefined;
+  // Current-price label Ys (main pane; two with Heikin-Ashi) — tick labels
+  // that would overlap them are suppressed by the main-pane axis renderer.
+  const mainPriceExclude: { y: number; half: number }[] = [];
   if (candles.length > 0 && currentPriceIndex >= 0) {
     const mainPane = paneRects.find((p) => p.id === "main");
     const mainScales = mainPane ? rc.priceScales.get("main") : undefined;
     if (mainPane && mainScales) {
-      mainPriceExcludeY = currentPriceLabelY(
-        mainScales.right.priceToY(candles[currentPriceIndex].close) + mainPane.y,
+      const half = currentPriceLabelHeight(rc.fontSize) / 2;
+      for (const y of currentPriceLabelYs(
+        mainScales.right,
         mainPane,
         rc.fontSize,
-      );
-      mainPriceExcludeHalf = currentPriceLabelHeight(rc.fontSize) / 2;
+        candles[currentPriceIndex],
+        ha?.[currentPriceIndex],
+      )) {
+        if (y !== undefined) mainPriceExclude.push({ y, half });
+      }
     }
   }
 
@@ -409,7 +419,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
           // cache is keyed on this chart's own candle array, so a sibling
           // chart with the same start/end/target/version can't read it.
           const dataVer = data.version;
-          const cached = _decimCache.get(candles);
+          const cached = _decimCache.get(priceCandles);
           if (
             cached &&
             cached.start === timeScale.startIndex &&
@@ -421,14 +431,14 @@ export function renderFrame(rc: RenderContext): RenderResult {
             origIndices = cached.originalIndices;
           } else {
             const decimated = decimateCandles(
-              candles,
+              priceCandles,
               timeScale.startIndex,
               timeScale.endIndex,
               decimTarget,
             );
             visibleCandles = decimated.candles;
             origIndices = decimated.originalIndices;
-            _decimCache.set(candles, {
+            _decimCache.set(priceCandles, {
               start: timeScale.startIndex,
               end: timeScale.endIndex,
               target: decimTarget,
@@ -438,7 +448,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
             });
           }
         } else {
-          visibleCandles = candles;
+          visibleCandles = priceCandles;
         }
         switch (rc.chartType) {
           case "line":
@@ -516,8 +526,8 @@ export function renderFrame(rc: RenderContext): RenderResult {
     // the axis which Y ranges are occupied. The candle current-price badge
     // is seeded as a preoccupied slot so series badges shift around it.
     const excludeYRanges: { y: number; half: number }[] = [];
-    if (pane.id === "main" && mainPriceExcludeY !== undefined) {
-      excludeYRanges.push({ y: mainPriceExcludeY, half: mainPriceExcludeHalf ?? 0 });
+    if (pane.id === "main") {
+      excludeYRanges.push(...mainPriceExclude);
     }
     let computedBadges: ComputedBadge[] = [];
     if (rc.showSeriesBadges) {
@@ -699,6 +709,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
     rc.fontSize,
     currentPriceIndex,
     rc.fontFamily,
+    ha,
   );
   // Last-value series badges (opt-in). Drawn after renderPriceLine so the
   // candle current-price badge stays on top visually, and above the axis so
@@ -706,7 +717,15 @@ export function renderFrame(rc: RenderContext): RenderResult {
   for (const { badges } of pendingBadges) {
     drawSeriesBadges(ctx, badges, rc.fontSize, rc.fontFamily);
   }
-  markers?.renderSignals(ctx, data.signals, candles, data, paneRects, _rightScaleMap, timeScale);
+  markers?.renderSignals(
+    ctx,
+    data.signals,
+    priceCandles,
+    data,
+    paneRects,
+    _rightScaleMap,
+    timeScale,
+  );
   markers?.renderTrades(ctx, data.trades, data, paneRects, _rightScaleMap, timeScale);
 
   // Crosshair
@@ -720,7 +739,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
     layout.timeAxisY,
     theme,
     rc.fontSize,
-    candles,
+    priceCandles,
     undefined,
     rc.crosshair,
     rc.fontFamily,

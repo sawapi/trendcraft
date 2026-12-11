@@ -106,7 +106,7 @@ chart.addIndicator(macd(candles));                // sub-pane, histogram + 2 lin
 ## Highlights
 
 - **Works standalone** — renders candlestick / OHLC and plain `{ time, value }[]` series without any other library.
-- **Core series types** — candlestick, OHLC, line, mountain price rendering, plus band/fill and Ichimoku cloud overlays.
+- **Core series types** — candlestick, OHLC, line, mountain and Heikin-Ashi price rendering, plus band/fill and Ichimoku cloud overlays.
 - **Responsive / auto-resize** — a built-in `ResizeObserver` keeps the chart sharp as its container resizes; no manual `resize()` wiring.
 - **Touch & pinch-zoom** — pan and pinch-to-zoom on touch devices.
 - **Dark / Light + custom theming** — ships dark and light themes, plus fully customizable colors, fonts, and grid styling.
@@ -277,6 +277,39 @@ names it, e.g. "Pivot(monthly)". The back-fill a factory-only preset gets
 (`livePresets`) shows the factory the candles before feeding them, so
 `'auto'` picks the same period there as the batch function and the live
 stream.
+
+### Added — the `heikinAshi` chart type
+
+`chartType: "heikinAshi"` (or `setChartType("heikinAshi")`) draws
+Heikin-Ashi bars in place of the candles, computed from them with the same
+formula as TrendCraft's `heikinAshi()`. `updateCandle` keeps them in step: a
+forming bar is recomputed from the finished bar before it, and a new bar
+continues from the last one. The bars are always those of the candles the
+chart holds, the first one seeding the series, so they do not depend on when
+the chart type was switched on; when `maxCandles` drops the oldest candles,
+the bars are recomputed from the ones kept.
+
+- The info overlay shows the Heikin-Ashi open, high, low and close, and
+  `formatInfoOverlay` receives the Heikin-Ashi bar. The crosshair magnet and
+  the price range follow the bars on screen.
+- The price scale shows the real close, filled and with the dashed line as
+  before, and the Heikin-Ashi close in an outlined label at its own price,
+  moved above or below the real one where they would overlap. Both stay on
+  the price axis.
+- Signal arrows sit at the Heikin-Ashi bar's low or high.
+- Indicators, trade markers (at their fill prices), the volume pane and the
+  `crosshairMove` / `click` events keep the real candles.
+
+The indicator showcase's chart-type button includes Heikin-Ashi, and its
+indicator list no longer offers the overlay.
+
+### Deprecated — the Heikin-Ashi overlay, to be removed in 0.9.0
+
+`registerTrendCraftPresets` draws `heikinAshi()` output as half-transparent
+candles over the real ones. Where the two overlap their colours mix, the
+hover readout shows only the real prices, and the legend has one colour for
+both directions. Use the chart type instead. The overlay still works in
+this release and logs a console warning the first time it is drawn.
 
 ### Added — theme palettes and theme colour tokens
 
@@ -2903,8 +2936,8 @@ All fields optional.
 | `legend` | `boolean` | `true` | Show series legend |
 | `volume` | `boolean` | `true` | Show volume pane |
 | `scrollSensitivity` | `number` | `0.3` | Scroll/pan sensitivity multiplier (clamped to a minimum of 0.1). Runtime-updatable via `applyOptions`; applies from the next gesture |
-| `chartType` | `'candlestick' \| 'line' \| 'mountain' \| 'ohlc'` | `'candlestick'` | Base chart type |
-| `formatInfoOverlay` | `(data: InfoOverlayData) => string \| null` | — | Custom main-pane info text (one-time). The string is shown as plain text: markup is displayed literally, not interpreted. Return `null` to use default. |
+| `chartType` | `'candlestick' \| 'line' \| 'mountain' \| 'ohlc' \| 'heikinAshi'` | `'candlestick'` | Base chart type. Runtime-updatable (`setChartType`). See [Heikin-Ashi](#heikin-ashi) |
+| `formatInfoOverlay` | `(data: InfoOverlayData) => string \| null` | — | Custom main-pane info text (one-time). The string is shown as plain text: markup is displayed literally, not interpreted. Return `null` to use default. `data.candle` is the bar as drawn: the Heikin-Ashi bar with `chartType: 'heikinAshi'`. |
 | `animationDuration` | `number` | `300` | Range transition duration (ms). `0` disables |
 | `locale` | `Partial<ChartLocale>` | — | i18n string overrides (one-time) |
 | `maxCandles` | `number` | — | Cap on retained candles in live mode |
@@ -3205,6 +3238,16 @@ applyOptions(options: Partial<ChartOptions>): void
 ```
 
 `applyOptions()` is the runtime equivalent of re-passing options to `createChart`. Fields that can't be changed after construction (see the option table above) are ignored, and a warning fires via the `error` event when the value you pass differs from the one in effect.
+
+#### Heikin-Ashi
+
+`chartType: 'heikinAshi'` (or `setChartType('heikinAshi')`) draws Heikin-Ashi bars in place of the candles. Each bar is computed from the candles: close = (O + H + L + C) / 4, open = the average of the previous bar's open and close ((O + C) / 2 for the first bar), high and low = the extremes of the candle's high or low and the bar's open and close. The chart keeps them in step with `updateCandle`, so a forming bar is recomputed from the finished bar before it, and the values match TrendCraft's `heikinAshi()` on the candles the chart holds. The first held candle seeds the series, so the bars do not depend on when the chart type was switched on; when `maxCandles` drops the oldest candles, every bar is recomputed from the candles kept, and the oldest bars shift slightly as the seed moves.
+
+- The info overlay, the crosshair magnet and the price range use the Heikin-Ashi bars, and signal arrows sit at a bar's Heikin-Ashi low (buy) or high (sell).
+- The price scale shows two labels, both on the axis: the real close (filled, with the dashed line) and the Heikin-Ashi close (outlined, coloured by the bar's direction), moved above or below the real label where the two would overlap. A Heikin-Ashi close is an average, not a price that traded.
+- Indicators, trade markers (at their fill prices), the volume pane and the `crosshairMove` / `click` events keep the real candles.
+
+The Heikin-Ashi overlay that `registerTrendCraftPresets` draws for `heikinAshi()` output is deprecated and will be removed in 0.9.0; it warns once in the console when drawn. Use the chart type instead.
 
 #### Theme colours
 
@@ -3722,7 +3765,7 @@ import { registerTrendCraftPresets } from '@trendcraft/chart/presets';
 registerTrendCraftPresets(chart);
 ```
 
-`registerTrendCraftPresets(chart)` is an opt-in helper that registers introspection rules **and** visual presets for TrendCraft-specific indicator output shapes — e.g. `klinger` `{ kvo, signal, histogram }`, `connorsRsi` `{ crsi, ... }`, `adaptiveRsi` `{ rsi, effectivePeriod, volatilityPercentile }`, `vsa`, `emaRibbon`, `fairValueGap` / `orderBlock` box zones, `fractals`, `heikinAshi`, and more. It also registers the custom renderers those shapes need (FVG / order-block zones, fractal markers, Heikin-Ashi overlay).
+`registerTrendCraftPresets(chart)` is an opt-in helper that registers introspection rules **and** visual presets for TrendCraft-specific indicator output shapes — e.g. `klinger` `{ kvo, signal, histogram }`, `connorsRsi` `{ crsi, ... }`, `adaptiveRsi` `{ rsi, effectivePeriod, volatilityPercentile }`, `vsa`, `emaRibbon`, `fairValueGap` / `orderBlock` box zones, `fractals`, `heikinAshi`, and more. It also registers the custom renderers those shapes need (FVG / order-block zones, fractal markers, and the Heikin-Ashi overlay, which is deprecated in favour of [`chartType: 'heikinAshi'`](#heikin-ashi)).
 
 Generic shapes (band, MACD-like oscillators, plain numbers, etc.) are handled by the chart core, so this call is only needed when you feed it TrendCraft-specific indicator output. Without it those shapes fall through to generic rendering and may show no visible series. Call it once, right after `createChart`, before adding the affected indicators.
 

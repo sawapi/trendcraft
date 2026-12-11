@@ -87,6 +87,39 @@ names it, e.g. "Pivot(monthly)". The back-fill a factory-only preset gets
 `'auto'` picks the same period there as the batch function and the live
 stream.
 
+### Added — the `heikinAshi` chart type
+
+`chartType: "heikinAshi"` (or `setChartType("heikinAshi")`) draws
+Heikin-Ashi bars in place of the candles, computed from them with the same
+formula as TrendCraft's `heikinAshi()`. `updateCandle` keeps them in step: a
+forming bar is recomputed from the finished bar before it, and a new bar
+continues from the last one. The bars are always those of the candles the
+chart holds, the first one seeding the series, so they do not depend on when
+the chart type was switched on; when `maxCandles` drops the oldest candles,
+the bars are recomputed from the ones kept.
+
+- The info overlay shows the Heikin-Ashi open, high, low and close, and
+  `formatInfoOverlay` receives the Heikin-Ashi bar. The crosshair magnet and
+  the price range follow the bars on screen.
+- The price scale shows the real close, filled and with the dashed line as
+  before, and the Heikin-Ashi close in an outlined label at its own price,
+  moved above or below the real one where they would overlap. Both stay on
+  the price axis.
+- Signal arrows sit at the Heikin-Ashi bar's low or high.
+- Indicators, trade markers (at their fill prices), the volume pane and the
+  `crosshairMove` / `click` events keep the real candles.
+
+The indicator showcase's chart-type button includes Heikin-Ashi, and its
+indicator list no longer offers the overlay.
+
+### Deprecated — the Heikin-Ashi overlay, to be removed in 0.9.0
+
+`registerTrendCraftPresets` draws `heikinAshi()` output as half-transparent
+candles over the real ones. Where the two overlap their colours mix, the
+hover readout shows only the real prices, and the legend has one colour for
+both directions. Use the chart type instead. The overlay still works in
+this release and logs a console warning the first time it is drawn.
+
 ### Added — theme palettes and theme colour tokens
 
 `ThemeColors` takes three optional fields: `palette` (the colours handed

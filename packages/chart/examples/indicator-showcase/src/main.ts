@@ -35,8 +35,11 @@ const intradayCandles = generateIntradayCandles();
 // ============================================
 
 const catalog: SidebarEntry[] = [];
+// The Heikin-Ashi overlay is deprecated in favour of the chart type, which the
+// "Chart:" button cycles to; the preset stays for one release, off the list.
+const HIDDEN_PRESETS = new Set(["heikinAshi"]);
 for (const [id, preset] of Object.entries(indicatorPresets)) {
-  if (!preset.category) continue;
+  if (!preset.category || HIDDEN_PRESETS.has(id)) continue;
   catalog.push({
     id,
     shortName: preset.meta.label,
@@ -335,7 +338,7 @@ themeBtn.addEventListener("click", () => {
 });
 
 // Chart type cycle
-const chartTypes = ["candlestick", "line", "mountain", "ohlc"] as const;
+const chartTypes = ["candlestick", "line", "mountain", "ohlc", "heikinAshi"] as const;
 let chartTypeIdx = 0;
 const typeBtn = document.getElementById("btn-type") as HTMLElement;
 typeBtn.addEventListener("click", () => {
@@ -343,7 +346,13 @@ typeBtn.addEventListener("click", () => {
   const t = chartTypes[chartTypeIdx];
   chart.setChartType(t);
   const label =
-    t === "candlestick" ? "Candle" : t === "ohlc" ? "OHLC" : t.charAt(0).toUpperCase() + t.slice(1);
+    t === "candlestick"
+      ? "Candle"
+      : t === "ohlc"
+        ? "OHLC"
+        : t === "heikinAshi"
+          ? "Heikin-Ashi"
+          : t.charAt(0).toUpperCase() + t.slice(1);
   typeBtn.textContent = `Chart: ${label}`;
 });
 
