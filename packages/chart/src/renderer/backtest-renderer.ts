@@ -73,12 +73,17 @@ export function renderBacktestTrades(
       ctx.fill();
     }
 
-    // Exit marker: a square colored by exit reason, so it differs from the
-    // entry in shape as well as in colour
+    // Exit marker: a diamond colored by exit reason, so it differs from the
+    // entry in shape as well as in colour, and from the candle bodies
     const exitY = ps.priceToY(trade.exitPrice) + mainPane.y;
     if (span.exitInRange) {
       ctx.fillStyle = exitColor;
-      ctx.fillRect(x2 - 4, exitY - 4, 8, 8);
+      ctx.beginPath();
+      ctx.moveTo(x2, exitY - 5);
+      ctx.lineTo(x2 + 5, exitY);
+      ctx.lineTo(x2, exitY + 5);
+      ctx.lineTo(x2 - 5, exitY);
+      ctx.fill();
     }
     if (!span.entryInRange || !span.exitInRange) continue;
 

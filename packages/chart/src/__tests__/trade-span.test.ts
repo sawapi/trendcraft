@@ -75,11 +75,9 @@ describe("tradeSpan", () => {
   });
 });
 
-// Entry and exit markers: circles, and the 8 px squares addBacktest draws
-// for exits
-const markerCount = (ctx: CanvasRenderingContext2D) =>
-  vi.mocked(ctx.arc).mock.calls.length +
-  vi.mocked(ctx.fillRect).mock.calls.filter((c) => c[2] === 8 && c[3] === 8).length;
+// Entry and exit markers are filled paths (circles, and the diamonds
+// addBacktest draws for exits); the shading is a fillRect
+const markerCount = (ctx: CanvasRenderingContext2D) => vi.mocked(ctx.fill).mock.calls.length;
 
 describe.each([
   [

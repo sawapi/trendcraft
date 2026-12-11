@@ -94,8 +94,8 @@ describe("renderBacktestTrades", () => {
       dl(),
     );
     expect(fills.some((c) => c.startsWith("rgba(38,166,154"))).toBe(true);
-    expect(ctx.arc).toHaveBeenCalledTimes(1); // entry (the exit is a square)
-    expect(ctx.fillRect).toHaveBeenLastCalledWith(expect.any(Number), expect.any(Number), 8, 8);
+    expect(ctx.arc).toHaveBeenCalledTimes(1); // entry (the exit is a diamond)
+    expect(ctx.fill).toHaveBeenCalledTimes(2);
   });
 
   it("renders losing trade with red shading", () => {
@@ -251,9 +251,10 @@ describe("renderBacktestTrades", () => {
     const [, entry, exit] = fills;
     expect(entry).toBe("#2196F3");
     expect(exit).not.toBe(entry);
-    // A circle for the entry, a square for the exit
+    // A circle for the entry, a diamond for the exit
     expect(ctx.arc).toHaveBeenCalledTimes(1);
-    expect(ctx.fillRect).toHaveBeenLastCalledWith(expect.any(Number), expect.any(Number), 8, 8);
+    expect(ctx.fill).toHaveBeenCalledTimes(2);
+    expect(ctx.lineTo).toHaveBeenCalledTimes(4); // three diamond edges + the link line
   });
 });
 
