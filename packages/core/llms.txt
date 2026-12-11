@@ -108,8 +108,8 @@ const bt = TrendCraft.from(candles)
 - `volumeTrend(candles)` — Volume trend confirmation
 - `adl(candles)` — Accumulation/Distribution Line
 - `anchoredVwap(candles, { anchorTime, bands? })` — Anchored VWAP from specific timestamp
-- `cvd(candles)` — Cumulative Volume Delta (order flow approximation from OHLCV)
-- `cvdWithSignal(candles, opts?)` — CVD with signal line and histogram
+- `cvd(candles, opts?)` — Cumulative Volume Delta from lower-timeframe candles or each bar's direction, with `anchor` resets
+- `cvdWithSignal(candles, opts?)` — CVD with an EMA signal line
 - `elderForceIndex(candles, { period })` — Elder's Force Index
 - `easeOfMovement(candles, { period })` — Ease of Movement (EMV)
 - `klinger(candles, opts?)` — Klinger Volume Oscillator (KVO, signal, histogram)

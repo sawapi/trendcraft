@@ -1228,34 +1228,55 @@ interface MarketProfileValue {
 
 ---
 
-#### `cvd(candles)`
+#### `cvd(candles, options?)`
 
-Cumulative Volume Delta — estimates buying vs selling pressure by measuring where the close falls within each bar's range, then accumulates the delta.
+Cumulative Volume Delta — the running total of each bar's buying (up) volume minus selling (down) volume. With `lowerTimeframeCandles`, each bar's delta is built from the lower-timeframe bars inside it; without them, from the bar's own direction. `anchor` sets when the total starts again from zero.
 
 ```typescript
-const cvdData = cvd(candles);
+// Daily chart, each day's delta from its intraday (e.g. 5-minute) bars
+const cvdData = cvd(dailyCandles, { lowerTimeframeCandles: intradayCandles });
+
+// Hourly chart from its own bars, starting again every UTC day
+const intraday = cvd(hourlyCandles, { anchor: "day" });
+
 const current = cvdData[cvdData.length - 1].value;
 const previous = cvdData[cvdData.length - 2].value;
 
 // CVD increasing = net buying pressure
-if (current !== null && previous !== null && current > previous) {
+if (current > previous) {
   // Buying pressure dominant
 }
 ```
 
+**Options:**
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `lowerTimeframeCandles` | `Candle[] \| NormalizedCandle[]` | — | Lower-timeframe candles over the same period, in ascending time order with no repeated time, stamped at their open like `candles` |
+| `anchor` | `"none" \| "session" \| "day" \| "week" \| "month" \| "year"` | `"session"` with `session`, else `"none"` | When the running total starts again from zero. Calendar periods are UTC; weeks start on Monday |
+| `session` | `SessionDefinition` | — | Session for the `"session"` anchor: the total starts again at each session's first bar, in the session's timezone. Bars outside the session window keep adding to the current total. Cannot be combined with another anchor |
+
 **Calculation:**
-- `buyVolume = volume × (close - low) / (high - low)`
-- `sellVolume = volume - buyVolume`
-- `delta = buyVolume - sellVolume`
-- `CVD = running sum of delta`
+- Each bar (a lower-timeframe bar when `lowerTimeframeCandles` is given, else the chart bar) counts its whole volume as up when `close > open` and as down when `close < open`.
+- When `close == open`: up if the close is above the previous bar's close, down if below, and the previous bar's side if equal. The first bar, with no previous bar, counts as up. Lower-timeframe bars are compared with the previous lower-timeframe bar, also across chart bar boundaries.
+- `delta = up volume - down volume` of each chart bar
+- `CVD = running sum of delta`, restarted at each `anchor` period
+
+Both `candles` and `lowerTimeframeCandles` must be stamped at the open of their period (an hourly bar for 10:00–11:00 at 10:00). With bars stamped at their close, each chart bar picks up the lower-timeframe bars of the period after it.
+
+A lower-timeframe candle counts toward the chart bar whose interval contains its time. A chart bar's interval runs from its time until the next bar starts, but no longer than the bar spacing, the median gap between consecutive chart bars (one hour for an hourly chart, one day for a daily chart with weekend gaps); the last bar's interval is that spacing long. A lower-timeframe candle outside every interval is ignored: one before the first bar, one after the last bar's interval (data newer than the chart), or one in a gap between bars (such as after-hours and pre-market data under regular-hours bars). With a single chart bar there is no spacing to measure, and every later lower-timeframe candle counts toward it. A chart bar with no lower-timeframe candle inside it (e.g. older than the lower-timeframe history) uses its own direction.
+
+Without lower-timeframe candles each bar's delta is `+volume` or `-volume`: a coarse estimate, since a bar that closed up may have traded mostly down. Lower-timeframe candles narrow that down; neither form sees which side of the book each trade hit, which needs tick data.
 
 **Returns:** `Series<number>`
+
+**Throws:** if `anchor` is unknown, `"session"` is given without `session`, `session` is combined with another anchor, or `lowerTimeframeCandles` is not in ascending time order or has two candles at the same time.
 
 **Interpretation:**
 - Rising CVD: Net buying pressure (accumulation)
 - Falling CVD: Net selling pressure (distribution)
 - CVD diverging from price signals potential reversal
-- Doji (range = 0): delta = 0
+
+**Streaming:** `incremental.createCvd({ anchor?, session? })` gives the same values bar by bar. To build deltas from lower-timeframe bars, feed it the lower-timeframe bars: its value after a chart bar's last lower-timeframe bar equals the batch value for that chart bar, as long as every chart bar has lower-timeframe bars inside it, none falls outside the chart bars' intervals, and each anchor period starts at a chart bar.
 
 ---
 
@@ -1278,6 +1299,7 @@ if (last.cvd > last.signal!) {
 |--------|------|---------|-------------|
 | `smoothing` | `number` | `1` | EMA smoothing period for CVD (1 = no smoothing) |
 | `signalPeriod` | `number` | `9` | EMA period for the signal line |
+| `lowerTimeframeCandles`, `anchor`, `session` | | | As for [`cvd`](#cvdcandles-options) |
 
 **Returns:** `Series<CvdWithSignalValue>`
 

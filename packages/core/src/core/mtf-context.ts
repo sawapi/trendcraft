@@ -78,6 +78,48 @@ export function createMtfContext(
 }
 
 /**
+ * For each base (lower-timeframe) candle, the index of the higher-timeframe
+ * candle whose period contains it: the last higher-timeframe candle whose
+ * period has started at or before the base candle. Both arrays must be in
+ * ascending time order.
+ *
+ * A base candle earlier than the first higher-timeframe candle maps to `-1`.
+ * One later than the last higher-timeframe candle's start maps to that last
+ * candle, and one that falls in a gap between two higher-timeframe candles
+ * maps to the earlier of the two: a candle's period is taken to run until the
+ * next candle starts.
+ *
+ * @param baseCandles - Lower-timeframe candles
+ * @param higherCandles - Higher-timeframe candles
+ * @returns Containing higher-timeframe index per base candle
+ */
+export function containingCandleIndices(
+  baseCandles: readonly NormalizedCandle[],
+  higherCandles: readonly NormalizedCandle[],
+): number[] {
+  const indices: number[] = [];
+  if (higherCandles.length === 0) {
+    return baseCandles.map(() => -1);
+  }
+
+  let containingIdx = 0;
+  for (let baseIdx = 0; baseIdx < baseCandles.length; baseIdx++) {
+    const baseTime = baseCandles[baseIdx].time;
+
+    while (
+      containingIdx < higherCandles.length - 1 &&
+      higherCandles[containingIdx + 1].time <= baseTime
+    ) {
+      containingIdx++;
+    }
+
+    indices.push(baseTime < higherCandles[0].time ? -1 : containingIdx);
+  }
+
+  return indices;
+}
+
+/**
  * Build a mapping from base candle index to higher timeframe indices
  *
  * For each base candle, finds the corresponding index in each higher timeframe.
@@ -95,31 +137,14 @@ export function buildMtfIndexMap(
   const indexMap = new Map<TimeframeShorthand, number[]>();
 
   for (const [tf, dataset] of mtfContext.datasets) {
-    const higherCandles = dataset.candles;
-    const indices: number[] = [];
-
-    let containingIdx = 0;
-
-    for (let baseIdx = 0; baseIdx < baseCandles.length; baseIdx++) {
-      const baseTime = baseCandles[baseIdx].time;
-
-      // Advance to the higher-timeframe candle that CONTAINS this base candle:
-      // the last one whose period has started at or before the base bar.
-      while (
-        containingIdx < higherCandles.length - 1 &&
-        higherCandles[containingIdx + 1].time <= baseTime
-      ) {
-        containingIdx++;
-      }
-
-      // Expose only the last CLOSED higher-timeframe candle. The containing
-      // candle's period has not ended yet at this base bar, so its OHLC (built
-      // from the whole period, including bars still in the future) would leak
-      // look-ahead information. Point one bar back instead; -1 means no
-      // higher-timeframe candle has closed yet.
-      indices.push(containingIdx - 1);
-    }
-
+    // Expose only the last CLOSED higher-timeframe candle. The containing
+    // candle's period has not ended yet at this base bar, so its OHLC (built
+    // from the whole period, including bars still in the future) would leak
+    // look-ahead information. Point one bar back instead; -1 means no
+    // higher-timeframe candle has closed yet.
+    const indices = containingCandleIndices(baseCandles, dataset.candles).map(
+      (containingIdx) => Math.max(containingIdx, 0) - 1,
+    );
     indexMap.set(tf, indices);
   }
 

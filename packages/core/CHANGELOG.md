@@ -87,6 +87,48 @@ period in progress, so `PivotPointsState` has a new shape (`prev`,
 from earlier versions are refused with the usual re-warm error. Resuming
 with a different `period` is refused too.
 
+### Breaking — CVD counts volume by bar direction, takes lower-timeframe candles and an anchor
+
+`cvd()` split each bar's volume by where the close sat in the bar's range.
+That is the formula of the Accumulation/Distribution Line, so `cvd()` and
+`adl()` returned the same series apart from rounding, and CVD added nothing.
+
+**Values change.** Each bar's whole volume now counts as buying when it
+closed above its open and as selling when it closed below, so a bar's delta
+is `+volume` or `-volume`. A bar whose close equals its open is compared
+with the previous close (higher: buying, lower: selling), and takes the
+previous bar's side when that is equal too; the first bar counts as buying.
+This changes every value of `cvd()`, `cvdWithSignal()`, the `cvd` and
+`cvdWithSignal` presets, `incremental.createCvd()`, and the signals of
+`cvdDivergence()`. There is no option for the old split: `adl()` gives it.
+
+**New options** on `cvd()` and `cvdWithSignal()`:
+
+- `lowerTimeframeCandles`: lower-timeframe candles over the same period
+  (e.g. 1-minute bars for an hourly chart). Each bar's delta is then the
+  up volume minus the down volume of the lower-timeframe bars inside it,
+  classified by the rule above, a finer estimate than the bar's own
+  direction. Both series must be stamped at the open of each bar's period.
+  A lower-timeframe candle counts only inside its chart bar's interval,
+  which runs until the next bar starts and no longer than the median gap
+  between chart bars (the last bar's interval is that gap long), so data
+  newer than the chart or in a gap between bars (after-hours data under
+  regular-hours bars) is ignored. Lower-timeframe candles out of time order
+  or sharing a time throw. Bars with no lower-timeframe candle inside them
+  use their own direction.
+- `anchor`: `"none"` (default), `"session"`, `"day"`, `"week"`, `"month"`
+  or `"year"`, when the running total starts again from zero. Calendar
+  periods are UTC.
+- `session`: the session for the `"session"` anchor; given alone, it sets
+  the anchor to `"session"`.
+
+`incremental.createCvd()` takes `anchor` and `session`. Its snapshot
+version is now 2: a snapshot taken before this release throws
+`version mismatch` on resume and needs a re-warm. The `cvd` and
+`cvdWithSignal` presets take `anchor` and `session` with the same defaults
+as `cvd()` (a `session` given alone anchors to it), and their descriptions
+say the values are estimated from each bar's direction.
+
 ### Changed — reference lines in the series metadata
 
 The reference lines in `__meta.referenceLines`, which charts draw across an

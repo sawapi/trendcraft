@@ -1197,34 +1197,55 @@ interface MarketProfileValue {
 
 ---
 
-#### `cvd(candles)`
+#### `cvd(candles, options?)`
 
-Cumulative Volume Delta（累積出来高デルタ） — 各バーのレンジ内で終値がどこに位置するかから買い圧力・売り圧力を推定し、デルタを累積します。
+Cumulative Volume Delta（累積出来高デルタ） — 各バーの買い（上昇）出来高から売り（下落）出来高を引いたデルタの累積です。`lowerTimeframeCandles` を渡すと、各バーのデルタをそのバーに含まれる下位足から求めます。渡さない場合はバー自身の方向から求めます。`anchor` で累積をゼロから始め直すタイミングを指定します。
 
 ```typescript
-const cvdData = cvd(candles);
+// 日足。各日のデルタを日中足（5分足など）から求める
+const cvdData = cvd(dailyCandles, { lowerTimeframeCandles: intradayCandles });
+
+// 1時間足自身から求め、UTCの日ごとに始め直す
+const intraday = cvd(hourlyCandles, { anchor: "day" });
+
 const current = cvdData[cvdData.length - 1].value;
 const previous = cvdData[cvdData.length - 2].value;
 
 // CVD上昇 = 買い圧力優勢
-if (current !== null && previous !== null && current > previous) {
+if (current > previous) {
   // 買い圧力が優勢
 }
 ```
 
+**オプション:**
+| オプション | 型 | デフォルト | 説明 |
+|-----------|------|-----------|------|
+| `lowerTimeframeCandles` | `Candle[] \| NormalizedCandle[]` | — | 同じ期間の下位足。時刻の昇順で、同じ時刻は不可。`candles` と同じく期間の始まりの時刻 |
+| `anchor` | `"none" \| "session" \| "day" \| "week" \| "month" \| "year"` | `session` があれば `"session"`、なければ `"none"` | 累積をゼロから始め直すタイミング。暦の期間はUTC、週は月曜始まり |
+| `session` | `SessionDefinition` | — | `"session"` アンカーのセッション。セッションごとの最初のバーで、セッションのタイムゾーンに従って始め直す。セッション時間外のバーは現在の累積に加算し続ける。他のアンカーとは併用不可 |
+
 **計算方法:**
-- `buyVolume = volume × (close - low) / (high - low)`
-- `sellVolume = volume - buyVolume`
-- `delta = buyVolume - sellVolume`
-- `CVD = デルタの累積和`
+- 各バー（`lowerTimeframeCandles` があれば下位足、なければチャートのバー）は、`close > open` なら出来高全体を上昇出来高、`close < open` なら下落出来高とする。
+- `close == open` のとき: 前のバーの終値より高ければ上昇、低ければ下落、等しければ前のバーと同じ側。前のバーがない最初のバーは上昇とする。下位足は、チャートのバーの境界をまたいでも直前の下位足と比べる。
+- `delta = 各チャートバーの上昇出来高 - 下落出来高`
+- `CVD = デルタの累積和`（`anchor` の期間ごとに始め直す）
+
+`candles` と `lowerTimeframeCandles` はどちらも期間の始まりの時刻で記録してください（10:00〜11:00 の1時間足は 10:00）。期間の終わりの時刻で記録したバーでは、各チャートバーに次の期間の下位足が入ります。
+
+下位足は、その時刻を区間に含むチャートバーに入れます。チャートバーの区間はそのバーの時刻から次のバーが始まるまでですが、バーの間隔（隣り合うチャートバーの時刻の差の中央値。1時間足なら1時間、週末の抜けた日足なら1日）より長くはなりません。最後のバーの区間はこの間隔の長さです。どの区間にも入らない下位足は無視します。最初のバーより前のもの、最後のバーの区間より後のもの（チャートより新しいデータ）、バーの間の空白にあるもの（通常取引時間のバーに対する時間外取引のデータなど）です。チャートバーが1本だけのときは間隔を測れないため、それ以降の下位足はすべてそのバーに入れます。下位足が1本も入らないチャートバー（下位足の履歴より古いバーなど）は、そのバー自身の方向を使います。
+
+下位足がない場合、各バーのデルタは `+volume` か `-volume` です。上昇で終えたバーでも売りが多かった場合があり、粗い推定です。下位足を渡すと推定が細かくなりますが、どちらも約定が板のどちら側で起きたかは見ていません。それにはティックデータが必要です。
 
 **戻り値:** `Series<number>`
+
+**例外:** `anchor` が不明な値、`session` なしの `"session"`、`session` と他のアンカーの併用、`lowerTimeframeCandles` が時刻の昇順でないか、同じ時刻の下位足が2本ある場合。
 
 **解釈:**
 - CVD上昇: 買い圧力優勢（アキュミュレーション）
 - CVD下降: 売り圧力優勢（ディストリビューション）
 - CVDと価格のダイバージェンスは反転の可能性を示唆
-- 同事線（レンジ = 0）: delta = 0
+
+**ストリーミング:** `incremental.createCvd({ anchor?, session? })` はバーごとに同じ値を返します。下位足からデルタを求めるには下位足を渡します。すべてのチャートバーに下位足が入り、チャートバーの区間から外れる下位足がなく、アンカーの各期間がチャートバーの境界で始まる場合、チャートバーの最後の下位足を渡した後の値は、そのチャートバーのバッチの値と一致します。
 
 ---
 
@@ -1247,6 +1268,7 @@ if (last.cvd > last.signal!) {
 |-----------|------|-----------|------|
 | `smoothing` | `number` | `1` | CVDのEMA平滑化期間（1 = 平滑化なし） |
 | `signalPeriod` | `number` | `9` | シグナルラインのEMA期間 |
+| `lowerTimeframeCandles`, `anchor`, `session` | | | [`cvd`](#cvdcandles-options) と同じ |
 
 **戻り値:** `Series<CvdWithSignalValue>`
 

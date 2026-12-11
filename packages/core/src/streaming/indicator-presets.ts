@@ -129,6 +129,7 @@ import {
 } from "../indicators";
 import { ROOFING_FILTER_META } from "../indicators/filter/roofing-filter";
 import { SUPER_SMOOTHER_META } from "../indicators/filter/super-smoother";
+import type { CvdOptions } from "../indicators/incremental/volume/cvd";
 import {
   ADAPTIVE_BB_META,
   ADAPTIVE_MA_META,
@@ -159,7 +160,7 @@ import { CUMULATIVE_RETURNS_META } from "../indicators/price/returns";
 import { ATR_PERCENT_META } from "../indicators/volatility/atr-filter";
 import type { NormalizedCandle, Series } from "../types";
 import type { PriceSource, SeriesMeta, TaggedSeries } from "../types/candle";
-import { livePresets } from "./live-presets";
+import { cvdPresetOptions, livePresets } from "./live-presets";
 import type { LiveIndicatorFactory } from "./types";
 
 // ============================================
@@ -1460,10 +1461,11 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       name: "Negative Volume Index",
       description: "Tracks price changes on days when volume decreases from the prior day.",
     }),
-    cvd: withCompute("cvd", (c) => cvd(c), {
+    cvd: withCompute<CvdOptions>("cvd", (c, p) => cvd(c, cvdPresetOptions(p)), {
       category: "Volume",
       name: "Cumulative Volume Delta",
-      description: "Approximates order flow by accumulating buying vs selling volume.",
+      description:
+        "Running total of buying minus selling volume, estimated from each bar's direction (close vs open).",
     }),
     weisWave: withCompute(
       "weisWave",
@@ -1940,12 +1942,13 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       meta: CVD_SIGNAL_META,
       defaultParams: { signalPeriod: 9 },
       snapshotName: "cvdSignal",
-      compute: typedCompute<{ signalPeriod?: number }>((c, p) =>
-        cvdWithSignal(c, { signalPeriod: p.signalPeriod ?? 9 }),
+      compute: typedCompute<CvdOptions & { signalPeriod?: number }>((c, p) =>
+        cvdWithSignal(c, { ...cvdPresetOptions(p), signalPeriod: p.signalPeriod ?? 9 }),
       ),
       category: "Volume",
       name: "CVD with Signal",
-      description: "Cumulative Volume Delta with EMA signal line for crossover detection.",
+      description:
+        "Cumulative Volume Delta (from each bar's direction) with an EMA signal line for crossover detection.",
       paramSchema: [
         {
           key: "signalPeriod",

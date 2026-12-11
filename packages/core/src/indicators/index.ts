@@ -328,6 +328,8 @@ export type {
   AnchoredVwapOptions,
   AnchoredVwapValue,
   CmfOptions,
+  CvdAnchor,
+  CvdOptions,
   CvdWithSignalOptions,
   CvdWithSignalValue,
   EaseOfMovementOptions,

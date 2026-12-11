@@ -109,6 +109,7 @@ import type {
 } from "../indicators/incremental/price/pivot-points";
 import type { IndicatorSnapshot } from "../indicators/incremental/state-contract";
 import type { WarmUpOptions } from "../indicators/incremental/types";
+import type { CvdOptions } from "../indicators/incremental/volume/cvd";
 import {
   ADL_META,
   ADXR_META,
@@ -251,6 +252,21 @@ function factory<TParams extends Record<string, unknown> = Record<string, unknow
 ) => (params: Record<string, unknown>) => LiveIndicatorFactory {
   return (create, mapParams) => (params) => (state) =>
     create(mapParams(params as Partial<TParams>), restoreState<StateOf<typeof create>>(state));
+}
+
+/**
+ * CVD options from preset params: `anchor` and `session`, passed on as given
+ * so the defaults are those of `cvd()`: `"session"` when only `session` is
+ * given, otherwise `"none"`. Shared by the live and the batch preset so both
+ * read the params the same way. The presets list no `anchor` in their
+ * `defaultParams` for the same reason: a default merged in would turn a
+ * `session` given alone into a session combined with `anchor: "none"`.
+ */
+export function cvdPresetOptions(p: Partial<CvdOptions>): CvdOptions {
+  const options: CvdOptions = {};
+  if (p.anchor !== undefined) options.anchor = p.anchor;
+  if (p.session !== undefined) options.session = p.session;
+  return options;
 }
 
 /**
@@ -941,7 +957,7 @@ function buildLivePresets(): Record<string, LivePreset> {
       meta: CVD_META,
       defaultParams: {},
       snapshotName: "cvd",
-      createFactory: factory()(createCvd, () => ({})),
+      createFactory: factory<CvdOptions>()(createCvd, cvdPresetOptions),
     },
     weisWave: {
       meta: WEIS_WAVE_META,
