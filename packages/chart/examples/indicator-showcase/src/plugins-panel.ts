@@ -419,7 +419,11 @@ export function createPluginsPanel(
         active.delete(spec.id);
         applyActive(false);
       } else {
-        const built = spec.build(candles);
+        // In Live mode, build from the bars streamed so far (seed included),
+        // not from the seed the panel was mounted with.
+        const built = spec.build(
+          opts.live ? [...(opts.live.completedCandles as NormalizedCandle[])] : candles,
+        );
         if (!built) {
           console.warn(`Plugin ${spec.id} could not be connected (insufficient data)`);
           return;
