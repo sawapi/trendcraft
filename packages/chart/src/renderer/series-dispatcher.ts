@@ -69,6 +69,15 @@ const OWN_DRAWING_RULES = new Set([
 ]);
 
 /**
+ * Rules whose channels are levels that hold for a run of bars and then
+ * jump: pivot levels per period, the opening range and the previous
+ * session's range per session, and the last confirmed swing high and low.
+ * A line through every bar would join one level to the next with a slanted
+ * stroke at each change, a price the series never held.
+ */
+const LEVEL_RULES = new Set(["pivotPoints", "openingRange", "sessionBreakout", "swingPoints"]);
+
+/**
  * The colour of each line `dispatchSeries` draws for a series it draws as
  * plain lines, by channel name, or `undefined` when the series is drawn
  * another way. The legend uses it so a line's swatch shows the colour the
@@ -490,14 +499,14 @@ export function dispatchSeries(
     return;
   }
 
-  // Generic multi-channel: render each channel as a line. Pivot levels
-  // hold for a whole period, so each period's level is its own flat
-  // segment rather than a line joined to the next period's level.
+  // Generic multi-channel: render each channel as a line. A level series
+  // holds each value for a run of bars, so each run is its own flat
+  // segment rather than a line joined to the next level.
   const channels = getCachedChannels(s, rule);
   const names = [...channels.keys()];
   const colors = plainChannelColors(names, config, theme ?? DARK_THEME);
   const drawn = new Map<string, string>();
-  const renderChannel = rule.name === "pivotPoints" ? renderChannelLevels : renderChannelLine;
+  const renderChannel = LEVEL_RULES.has(rule.name) ? renderChannelLevels : renderChannelLine;
   names.forEach((name, i) => {
     renderChannel(ctx, channels.get(name) ?? [], timeScale, priceScale, {
       color: colors[i],

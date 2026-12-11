@@ -118,7 +118,8 @@ export function renderChannelLine(
 
 /**
  * Render a channel of levels that hold for a run of bars (pivot levels per
- * period) as flat segments, with no line joining one level to the next.
+ * period, an opening range per session, a swing level until the next swing)
+ * as flat segments, with no line joining one level to the next.
  */
 export function renderChannelLevels(
   ctx: CanvasRenderingContext2D,
