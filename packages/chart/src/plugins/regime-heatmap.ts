@@ -6,7 +6,8 @@
  * - ranging → yellow
  * - trending-down → red
  *
- * Alpha is modulated by confidence (higher confidence = more opaque).
+ * Alpha is modulated by confidence (higher confidence = more opaque). The
+ * shading draws under the candles and the regime badge over them.
  *
  * @example
  * ```typescript
@@ -74,11 +75,12 @@ function regimeToRgb(regime: number, label?: string): string {
 
 // ---- Render ----
 
+/** Per-bar regime shading under the candles. */
 function renderRegimeHeatmap(
-  { ctx, pane, timeScale, fontFamily }: PrimitiveRenderContext,
+  { ctx, pane, timeScale }: PrimitiveRenderContext,
   state: RegimeHeatmapState,
 ): void {
-  const { data, options } = state;
+  const { data } = state;
   if (data.length === 0) return;
 
   const start = timeScale.startIndex;
@@ -102,9 +104,15 @@ function renderRegimeHeatmap(
       ctx.fillRect(s[0], pane.y, s[1], pane.height);
     }
   });
+}
 
-  if (options.showBadge) {
-    renderRegimeBadge(ctx, pane, data, start, end, fontFamily);
+/** The corner badge, over the candles so a tall bar can't cover it. */
+function renderRegimeOverlay(
+  { ctx, pane, timeScale, fontFamily }: PrimitiveRenderContext,
+  { data, options }: RegimeHeatmapState,
+): void {
+  if (options.showBadge && data.length > 0) {
+    renderRegimeBadge(ctx, pane, data, timeScale.startIndex, timeScale.endIndex, fontFamily);
   }
 }
 
@@ -197,6 +205,7 @@ export function createRegimeHeatmap(
     zOrder: "below",
     defaultState: { data, options: resolveOptions(options) },
     render: renderRegimeHeatmap,
+    renderAbove: renderRegimeOverlay,
   });
 }
 

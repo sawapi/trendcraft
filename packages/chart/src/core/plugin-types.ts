@@ -85,7 +85,17 @@ export type PrimitivePlugin<TState = unknown> = {
   zOrder: "below" | "above";
   /** Render the primitive */
   render: (context: PrimitiveRenderContext, state: TState) => void;
-  /** Update state (called before each render frame, optional) */
+  /**
+   * Optional second pass drawn with the `'above'` primitives, after the
+   * candles and the series, whatever `zOrder` is. Lets a `'below'`
+   * background keep its fill under the candles while its labels and
+   * markers stay readable on top.
+   */
+  renderAbove?: (context: PrimitiveRenderContext, state: TState) => void;
+  /**
+   * Update state, optional. Called before `render` once per frame for each
+   * pane the primitive draws in; not again before `renderAbove`.
+   */
   update?: (state: TState) => TState;
   /** Initial state */
   defaultState: TState;

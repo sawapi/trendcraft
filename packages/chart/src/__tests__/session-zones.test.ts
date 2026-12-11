@@ -51,9 +51,15 @@ describe("createSessionZones", () => {
     const ctx = mockCtx();
     plugin.render(makeCtx(ctx, mockTs(0, 3)), plugin.defaultState);
 
-    // 2 kill zone bars + zone label
+    // 2 kill zone bars; the label goes in the pass over the candles, which
+    // would hide it at the top of the pane
     expect(ctx.fillRect).toHaveBeenCalledTimes(2);
-    expect(ctx.fillText).toHaveBeenCalled();
+    expect(ctx.fillText).not.toHaveBeenCalled();
+
+    const above = mockCtx();
+    plugin.renderAbove?.(makeCtx(above, mockTs(0, 3)), plugin.defaultState);
+    expect(above.fillRect).not.toHaveBeenCalled();
+    expect(above.fillText).toHaveBeenCalledTimes(1);
   });
 
   it("skips non-kill-zone bars", () => {
@@ -71,7 +77,7 @@ describe("createSessionZones", () => {
     const data = [{ time: 1000, value: { zone: "Asian KZ", inKillZone: true } }];
     const plugin = createSessionZones(data);
     const ctx = mockCtx();
-    plugin.render(makeCtx(ctx, mockTs(0, 1)), plugin.defaultState);
+    plugin.renderAbove?.(makeCtx(ctx, mockTs(0, 1)), plugin.defaultState);
 
     const call = (ctx.fillText as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(call?.[0]).toBe("Asia");
@@ -88,7 +94,7 @@ describe("createSessionZones", () => {
 
     const plugin = createSessionZones(data);
     const ctx = mockCtx();
-    plugin.render(makeCtx(ctx, mockTs(0, data.length)), plugin.defaultState);
+    plugin.renderAbove?.(makeCtx(ctx, mockTs(0, data.length)), plugin.defaultState);
 
     expect(ctx.fillText).toHaveBeenCalledTimes(2);
   });
@@ -102,7 +108,7 @@ describe("createSessionZones", () => {
     ];
     const plugin = createSessionZones(data);
     const ctx = mockCtx();
-    plugin.render(makeCtx(ctx, mockTs(0, 2)), plugin.defaultState);
+    plugin.renderAbove?.(makeCtx(ctx, mockTs(0, 2)), plugin.defaultState);
 
     expect(ctx.fillText).toHaveBeenCalledTimes(1);
   });

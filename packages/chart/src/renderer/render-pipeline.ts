@@ -10,6 +10,7 @@ import type { BacktestFeature } from "../core/features";
 import { canvasFont } from "../core/font";
 import { formatVolume } from "../core/format";
 import type { LayoutEngine } from "../core/layout";
+import type { PrimitivePlugin } from "../core/plugin-types";
 import type { RendererRegistry } from "../core/renderer-registry";
 import { PriceScale, type TimeScale } from "../core/scale";
 import type {
@@ -382,29 +383,41 @@ export function renderFrame(rc: RenderContext): RenderResult {
       // Pre-compute translated pane object once (avoids spread per primitive)
       const translatedPane = { ...pane, y: 0 };
 
+      // Primitives of one z-order pass. The 'above' pass also runs the
+      // `renderAbove` of 'below' primitives (their labels and markers).
+      // Each call is isolated: a throwing `render` skips nothing else.
+      const drawPrimitives = (zOrder: "below" | "above") => {
+        for (const prim of rc.rendererRegistry.getPrimitives(pane.id, zOrder)) {
+          const plugin = prim.plugin;
+          const run = (fn: PrimitivePlugin["render"]) => {
+            try {
+              if (!drawHelper) drawHelper = new DrawHelper(ctx, timeScale, ps);
+              else drawHelper.reset(ctx, timeScale, ps);
+              fn(
+                {
+                  ctx,
+                  pane: translatedPane,
+                  timeScale,
+                  priceScale: ps,
+                  dataLayer: data,
+                  theme,
+                  draw: drawHelper,
+                  fontFamily: rc.fontFamily,
+                },
+                prim.state,
+              );
+            } catch (err) {
+              rc.emit("error", renderError(`primitive:${plugin.name}`, err));
+            }
+          };
+          if (plugin.zOrder === zOrder) run(plugin.render);
+          if (zOrder === "above" && plugin.renderAbove) run(plugin.renderAbove);
+        }
+      };
+
       // 'below' primitives: backgrounds, drawn before the price data and
       // the volume bars so they never tint a candle.
-      for (const prim of rc.rendererRegistry.getPrimitives(pane.id, "below")) {
-        try {
-          if (!drawHelper) drawHelper = new DrawHelper(ctx, timeScale, ps);
-          else drawHelper.reset(ctx, timeScale, ps);
-          prim.plugin.render(
-            {
-              ctx,
-              pane: translatedPane,
-              timeScale,
-              priceScale: ps,
-              dataLayer: data,
-              theme,
-              draw: drawHelper,
-              fontFamily: rc.fontFamily,
-            },
-            prim.state,
-          );
-        } catch (err) {
-          rc.emit("error", renderError(`primitive:${prim.plugin.name}`, err));
-        }
-      }
+      drawPrimitives("below");
 
       // Price data
       if (pane.id === "main") {
@@ -491,28 +504,9 @@ export function renderFrame(rc: RenderContext): RenderResult {
         }
       }
 
-      // 'above' primitives
-      for (const prim of rc.rendererRegistry.getPrimitives(pane.id, "above")) {
-        try {
-          if (!drawHelper) drawHelper = new DrawHelper(ctx, timeScale, ps);
-          else drawHelper.reset(ctx, timeScale, ps);
-          prim.plugin.render(
-            {
-              ctx,
-              pane: translatedPane,
-              timeScale,
-              priceScale: ps,
-              dataLayer: data,
-              theme,
-              draw: drawHelper,
-              fontFamily: rc.fontFamily,
-            },
-            prim.state,
-          );
-        } catch (err) {
-          rc.emit("error", renderError(`primitive:${prim.plugin.name}`, err));
-        }
-      }
+      // 'above' primitives and the `renderAbove` of 'below' ones, in
+      // registration order
+      drawPrimitives("above");
     });
 
     // Volume axis uses compact K/M/B notation; other panes use the user-

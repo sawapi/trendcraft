@@ -20,6 +20,29 @@ series still fills every bar and colours its legend. Plain
 `type: "histogram"` series, such as volume, and one-channel histograms
 drawn by rules added with `chart.addRule` keep the volume colours.
 
+### Added — `renderAbove`: a primitive can draw part of itself over the candles
+
+A primitive drew in one pass, either under the candles (`zOrder: "below"`)
+or over them (`"above"`). A background such as the S/R Confluence zones
+then had its labels under the candles too, and the latest bars hid the
+labels of the levels nearest the current price. A primitive can now also
+have `renderAbove(context, state)`, called with the `"above"` primitives
+after the series, whatever its `zOrder` is. Its `update` hook still runs
+only before `render`, once per frame for each pane the primitive draws in
+(each pane, for `pane: "all"`), not again before `renderAbove`. A throw in
+`render` or `renderAbove` is reported on its own and skips neither the
+other call nor any other primitive.
+
+- **S/R Confluence** draws its bands under the candles and its strength
+  labels (`S80 · ×3`) over them.
+- **SMC** draws its order block and fair value gap fills under the candles,
+  and their labels, the BOS/CHoCH levels and the liquidity sweep markers
+  over them.
+- **Regime Heatmap** draws its shading under the candles and its regime
+  badge over them, where a bar reaching the top of the pane hid it.
+- **Session Zones** draws its shading under the candles and the zone labels
+  (`Asia`, `LON`, `NY`, `Close`) over them.
+
 ### Added — EMA Ribbon lines are named after their periods
 
 The EMA Ribbon showed one legend swatch under `EMA Ribbon`, and the
@@ -366,7 +389,8 @@ price. The Andrews Pitchfork primitive, lines and labels the candles would
 now hide, is `"above"` instead, drawn after the series.
 
 A custom `"below"` primitive that meant to draw over the candles but under
-the series should move to `"above"`.
+the series should move to `"above"`, or draw those parts in `renderAbove`
+(see above), which runs after the series.
 
 ### Fixed — a chart preset's reference lines were never drawn
 
