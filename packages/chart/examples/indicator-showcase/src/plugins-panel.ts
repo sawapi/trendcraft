@@ -108,12 +108,15 @@ const SPECS: PluginSpec[] = [
       const sweepSeries: Series<LiquiditySweepValue> = [];
       for (const c of candles) sweepSeries.push(sweepLive.next(c));
 
+      // Gaps under a quarter of an ATR are noise at this zoom; they only
+      // stack "FVG" labels on top of each other.
+      const fvgOptions = { minGapAtr: 0.25 };
       const sources = {
         orderBlocks: orderBlock(candles),
-        fvgs: fairValueGap(candles),
+        fvgs: fairValueGap(candles, fvgOptions),
         sweeps: sweepSeries,
       };
-      const handle = connectSmcLayer(chartRef, sources);
+      const handle = connectSmcLayer(chartRef, sources, { showFvgMidline: true });
       return {
         handle: handle as PluginHandle,
         recompute: (cs) => {
@@ -123,7 +126,7 @@ const SPECS: PluginSpec[] = [
           }
           return {
             orderBlocks: orderBlock(arr),
-            fvgs: fairValueGap(arr),
+            fvgs: fairValueGap(arr, fvgOptions),
             sweeps: sweepSeries,
           };
         },

@@ -190,7 +190,10 @@ export const PRICE_MANIFESTS: IndicatorManifest[] = [
     ],
     marketRegime: ["trending"],
     timeframe: ["intraday", "swing"],
-    paramHints: {},
+    paramHints: {
+      minGapAtr:
+        "0 default (off) — minimum gap height in ATRs (ATR period `atrPeriod`, 14); scales with volatility, so one value drops hairline gaps on any symbol",
+    },
   },
   {
     kind: "swingPoints",

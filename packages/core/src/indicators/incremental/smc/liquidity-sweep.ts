@@ -47,6 +47,17 @@ import type { IncrementalIndicator } from "../types";
 export type LiquiditySweep = {
   type: "bullish" | "bearish";
   sweptLevel: number;
+  /**
+   * Index of the swing bar that set `sweptLevel`. Absent on sweeps restored
+   * from a snapshot taken before this field existed.
+   */
+  sweptLevelIndex?: number;
+  /**
+   * Time of the swing bar that set `sweptLevel`. Absent on sweeps restored
+   * from a snapshot taken before this field existed, and on sweeps of a
+   * level restored from one.
+   */
+  sweptLevelTime?: number;
   sweepExtreme: number;
   sweepIndex: number;
   sweepTime: number;
@@ -78,6 +89,9 @@ export type LiquiditySweepOptions = {
   minSweepDepth?: number;
 };
 
+/** A tracked swing level. `time` is absent in snapshots taken before it was kept. */
+type SwingLevel = { level: number; index: number; time?: number };
+
 type BufferedCandle = {
   time: number;
   high: number;
@@ -95,8 +109,8 @@ type BufferedCandle = {
 export type LiquiditySweepState = {
   swings: IndicatorSnapshot<SwingPointsState>;
   buffer: ReturnType<CircularBuffer<BufferedCandle>["snapshot"]>;
-  recentSwingHigh: { level: number; index: number } | null;
-  recentSwingLow: { level: number; index: number } | null;
+  recentSwingHigh: SwingLevel | null;
+  recentSwingLow: SwingLevel | null;
   recentSweeps: LiquiditySweep[];
   count: number;
 };
@@ -141,8 +155,8 @@ export function createLiquiditySweep(
 
   let swings: ReturnType<typeof createSwingPoints>;
   let buffer: CircularBuffer<BufferedCandle>;
-  let recentSwingHigh: { level: number; index: number } | null;
-  let recentSwingLow: { level: number; index: number } | null;
+  let recentSwingHigh: SwingLevel | null;
+  let recentSwingLow: SwingLevel | null;
   let recentSweeps: LiquiditySweep[];
   let count: number;
 
@@ -166,7 +180,7 @@ export function createLiquiditySweep(
   }
 
   function trySweep(
-    swing: { level: number; index: number },
+    swing: SwingLevel,
     bar: BufferedCandle,
     side: "bullish" | "bearish",
   ): LiquiditySweep | null {
@@ -187,6 +201,8 @@ export function createLiquiditySweep(
     return {
       type: side,
       sweptLevel: swing.level,
+      sweptLevelIndex: swing.index,
+      ...(swing.time === undefined ? {} : { sweptLevelTime: swing.time }),
       sweepExtreme: extreme,
       sweepIndex: bar.index,
       sweepTime: bar.time,
@@ -215,7 +231,7 @@ export function createLiquiditySweep(
    * robust if swing detection ever loosens to non-strict inequality.
    */
   function findBackfilledSweep(
-    swing: { level: number; index: number },
+    swing: SwingLevel,
     side: "bullish" | "bearish",
   ): LiquiditySweep | null {
     for (let i = 0; i < buffer.length; i++) {
@@ -279,6 +295,8 @@ export function createLiquiditySweep(
       // has been swept); otherwise the level is adopted as the active tracker.
       // Only the first detected sweep is reported as `value.sweep`; the second
       // is still pushed to `recentSweeps` so it can recover later.
+      // Once a swing can be confirmed the buffer holds exactly the bars
+      // `confirmedSwingIdx..idx`, so its oldest bar is the swing bar.
       function commitBackfilled(sweep: LiquiditySweep | null): void {
         if (!sweep) return;
         if (newSweep === null) newSweep = sweep;
@@ -287,7 +305,11 @@ export function createLiquiditySweep(
       }
 
       if (sv.isSwingHigh && sv.swingHighPrice !== null && confirmedSwingIdx >= 0) {
-        const newHigh = { level: sv.swingHighPrice, index: confirmedSwingIdx };
+        const newHigh = {
+          level: sv.swingHighPrice,
+          index: confirmedSwingIdx,
+          time: buffer.get(0).time,
+        };
         const sweep = findBackfilledSweep(newHigh, "bearish");
         if (sweep) {
           commitBackfilled(sweep);
@@ -298,7 +320,11 @@ export function createLiquiditySweep(
       }
 
       if (sv.isSwingLow && sv.swingLowPrice !== null && confirmedSwingIdx >= 0) {
-        const newLow = { level: sv.swingLowPrice, index: confirmedSwingIdx };
+        const newLow = {
+          level: sv.swingLowPrice,
+          index: confirmedSwingIdx,
+          time: buffer.get(0).time,
+        };
         const sweep = findBackfilledSweep(newLow, "bullish");
         if (sweep) {
           commitBackfilled(sweep);

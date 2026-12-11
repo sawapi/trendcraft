@@ -1667,6 +1667,8 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       (c, p) =>
         fairValueGap(c, {
           minGapPercent: p.minGapPercent ?? 0,
+          minGapAtr: p.minGapAtr ?? 0,
+          atrPeriod: p.atrPeriod ?? 14,
           maxActiveFvgs: p.maxActiveFvgs ?? 10,
           partialFill: p.partialFill ?? true,
         }),
@@ -1683,6 +1685,24 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
             min: 0,
             max: 5,
             step: 0.1,
+          },
+          {
+            key: "minGapAtr",
+            label: "Min Gap (× ATR)",
+            type: "number",
+            default: 0,
+            min: 0,
+            max: 3,
+            step: 0.1,
+          },
+          {
+            key: "atrPeriod",
+            label: "ATR Period",
+            type: "number",
+            default: 14,
+            min: 5,
+            max: 50,
+            step: 1,
           },
           {
             key: "maxActiveFvgs",

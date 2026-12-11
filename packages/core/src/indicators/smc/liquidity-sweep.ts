@@ -34,17 +34,30 @@ const SWEEP_SIGNAL_TYPES = keywords<NonNullable<Parameters<typeof hasRecentSweep
 function createSweep(params: {
   type: "bullish" | "bearish";
   sweptLevel: number;
+  sweptLevelIndex: number;
+  sweptLevelTime: number;
   sweepExtreme: number;
   sweepIndex: number;
   sweepTime: number;
   sweepDepthPercent: number;
   recovered: boolean;
 }): LiquiditySweep {
-  const { type, sweptLevel, sweepExtreme, sweepIndex, sweepTime, sweepDepthPercent, recovered } =
-    params;
+  const {
+    type,
+    sweptLevel,
+    sweptLevelIndex,
+    sweptLevelTime,
+    sweepExtreme,
+    sweepIndex,
+    sweepTime,
+    sweepDepthPercent,
+    recovered,
+  } = params;
   return {
     type,
     sweptLevel,
+    sweptLevelIndex,
+    sweptLevelTime,
     sweepExtreme,
     sweepIndex,
     sweepTime,
@@ -63,6 +76,14 @@ export type LiquiditySweep = {
   type: "bullish" | "bearish";
   /** The swing level that was swept (broken and recovered) */
   sweptLevel: number;
+  /**
+   * Index of the swing bar that set `sweptLevel`. `liquiditySweep()` always
+   * sets it; it is optional so that code building `LiquiditySweep` objects
+   * of its own keeps compiling.
+   */
+  sweptLevelIndex?: number;
+  /** Time of the swing bar that set `sweptLevel` (set whenever `sweptLevelIndex` is) */
+  sweptLevelTime?: number;
   /** The extreme price reached during the sweep */
   sweepExtreme: number;
   /** Index where the sweep occurred */
@@ -195,6 +216,8 @@ export function liquiditySweep(
           newSweep = createSweep({
             type: "bullish",
             sweptLevel: swingLowLevel,
+            sweptLevelIndex: recentSwingLow.index,
+            sweptLevelTime: normalized[recentSwingLow.index].time,
             sweepExtreme: candle.low,
             sweepIndex: i,
             sweepTime: candle.time,
@@ -222,6 +245,8 @@ export function liquiditySweep(
           newSweep = createSweep({
             type: "bearish",
             sweptLevel: swingHighLevel,
+            sweptLevelIndex: recentSwingHigh.index,
+            sweptLevelTime: normalized[recentSwingHigh.index].time,
             sweepExtreme: candle.high,
             sweepIndex: i,
             sweepTime: candle.time,

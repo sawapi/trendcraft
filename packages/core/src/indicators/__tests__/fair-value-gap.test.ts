@@ -171,6 +171,53 @@ describe("fairValueGap", () => {
     expect(result[2].value.newBullishFvg).toBe(false);
   });
 
+  describe("minGapAtr", () => {
+    // 15 quiet bars of range 2, then a 3-bar move whose gap is 1.5 tall.
+    // ATR(14) on the third bar is about 1.96, so the gap is about 0.76 ATR.
+    const withGap = (gapTop: number) => {
+      const quiet = Array.from({ length: 15 }, () => ({ o: 100, h: 101, l: 99, c: 100 }));
+      return makeCandles([
+        ...quiet,
+        { o: 100, h: 101, l: 99, c: 101 }, // 15 - high = 101
+        { o: 101, h: 103, l: 101, c: 103 }, // 16
+        { o: 103, h: 104, l: gapTop, c: 103.5 }, // 17 - low = gapTop
+      ]);
+    };
+
+    it("drops gaps smaller than the ATR multiple and keeps larger ones", () => {
+      const candles = withGap(102.5);
+      expect(fairValueGap(candles, { minGapAtr: 1 })[17].value.newFvg).toBeNull();
+      const kept = fairValueGap(candles, { minGapAtr: 0.5 })[17].value.newFvg;
+      expect(kept).toMatchObject({ type: "bullish", low: 101, high: 102.5 });
+    });
+
+    it("records nothing while the ATR is still warming up", () => {
+      const candles = makeCandles([
+        { o: 100, h: 105, l: 98, c: 104 },
+        { o: 108, h: 115, l: 107, c: 114 },
+        { o: 116, h: 120, l: 110, c: 118 },
+      ]);
+      expect(fairValueGap(candles, { minGapAtr: 0.1 })[2].value.newFvg).toBeNull();
+      // A shorter ATR is ready by then.
+      expect(
+        fairValueGap(candles, { minGapAtr: 0.1, atrPeriod: 2 })[2].value.newFvg,
+      ).not.toBeNull();
+    });
+
+    it("leaves the output unchanged at its default of 0", () => {
+      const candles = withGap(102.5);
+      expect(fairValueGap(candles, { minGapAtr: 0 })).toEqual(fairValueGap(candles));
+    });
+
+    it("rejects a negative multiple and a bad ATR period", () => {
+      const candles = withGap(102.5);
+      expect(() => fairValueGap(candles, { minGapAtr: -1 })).toThrow(
+        "minGapAtr must be non-negative",
+      );
+      expect(() => fairValueGap(candles, { minGapAtr: 1, atrPeriod: 0 })).toThrow(/atrPeriod/);
+    });
+  });
+
   it("should limit active FVGs to maxActiveFvgs", () => {
     // Create many FVGs
     const candles = makeCandles([

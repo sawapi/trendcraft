@@ -10,6 +10,7 @@ import { tagSeries } from "../../core/tag-series";
 import type { Candle, NormalizedCandle, Series } from "../../types";
 import { assertNonNegative } from "../../utils/validate-number";
 import { assertPeriod } from "../../utils/validate-period";
+import { atr } from "../volatility/atr";
 
 /**
  * Individual FVG gap
@@ -57,6 +58,16 @@ export type FvgValue = {
 export type FvgOptions = {
   /** Minimum gap size as percentage of price (default: 0) */
   minGapPercent?: number;
+  /**
+   * Minimum gap size as a multiple of the ATR on the bar that completes the
+   * gap (default: 0 = off). Unlike `minGapPercent` it follows the market's
+   * own volatility, so one setting drops the hairline gaps on any symbol or
+   * timeframe. While the ATR is still warming up (the first `atrPeriod`
+   * bars) no gap can be measured against it, so none is recorded.
+   */
+  minGapAtr?: number;
+  /** ATR period for `minGapAtr` (default: 14). Only used when `minGapAtr` is above 0. */
+  atrPeriod?: number;
   /** Maximum number of active FVGs to track (default: 10) */
   maxActiveFvgs?: number;
   /** Consider partial fill as filled (default: true) */
@@ -81,6 +92,8 @@ export type FvgOptions = {
  * @example
  * ```ts
  * const fvg = fairValueGap(candles, { minGapPercent: 0.1 });
+ * // Or relative to volatility: only gaps at least half an ATR(14) tall
+ * const wide = fairValueGap(candles, { minGapAtr: 0.5 });
  *
  * const lastFvg = fvg[fvg.length - 1].value;
  *
@@ -98,10 +111,18 @@ export function fairValueGap(
   candles: Candle[] | NormalizedCandle[],
   options: FvgOptions = {},
 ): Series<FvgValue> {
-  const { minGapPercent = 0, maxActiveFvgs = 10, partialFill = true } = options;
+  const {
+    minGapPercent = 0,
+    maxActiveFvgs = 10,
+    partialFill = true,
+    minGapAtr = 0,
+    atrPeriod = 14,
+  } = options;
 
   assertNonNegative("minGapPercent", minGapPercent);
   assertPeriod("maxActiveFvgs", maxActiveFvgs);
+  assertNonNegative("minGapAtr", minGapAtr);
+  assertPeriod("atrPeriod", atrPeriod);
 
   const normalized = ensureNormalized(candles);
 
@@ -110,6 +131,15 @@ export function fairValueGap(
   }
 
   const result: Series<FvgValue> = [];
+
+  // Only computed when the ATR filter is on, so the default path stays as
+  // cheap as before.
+  const atrSeries = minGapAtr > 0 ? atr(normalized, { period: atrPeriod }) : null;
+  const largeEnough = (gapSize: number, i: number): boolean => {
+    if (atrSeries === null) return true;
+    const atrValue = atrSeries[i].value;
+    return atrValue !== null && gapSize >= minGapAtr * atrValue;
+  };
 
   // Track active FVGs
   let activeBullishFvgs: FvgGap[] = [];
@@ -132,7 +162,7 @@ export function fairValueGap(
         const gapSize = candle2.low - candle0.high;
         const gapPercent = (gapSize / candle0.high) * 100;
 
-        if (gapPercent >= minGapPercent) {
+        if (gapPercent >= minGapPercent && largeEnough(gapSize, i)) {
           newBullishFvg = true;
           newFvg = {
             type: "bullish",
@@ -158,7 +188,7 @@ export function fairValueGap(
         const gapSize = candle0.low - candle2.high;
         const gapPercent = (gapSize / candle0.low) * 100;
 
-        if (gapPercent >= minGapPercent) {
+        if (gapPercent >= minGapPercent && largeEnough(gapSize, i)) {
           newBearishFvg = true;
           newFvg = {
             type: "bearish",

@@ -56,6 +56,26 @@ drew the series and gave its price range, but the crosshair readout looked
 the renderer up by the series' `type` only, so its `formatValue` was never
 called. The readout now finds the renderer the same way the drawing does.
 
+### Added — SMC layer: the FVG 50% line and the level each liquidity sweep took
+
+- **Swept level.** A sweep was a triangle on the wick that raided a level,
+  but the level itself, the swing high or low where the stops sat, was not
+  drawn, so it was hard to tell what had been swept. `connectSmcLayer` now
+  draws a dotted line at that level, from the swing bar that set it to the
+  sweep bar. Both come from `liquiditySweep()` / `createLiquiditySweep()`
+  (`sweptLevel` and the new `sweptLevelIndex`) and are passed on as the new
+  optional `SmcMarker.level` and `SmcMarker.levelIndex`; a marker without
+  them draws as before. `showSweepLevels: false` turns the lines off.
+- **FVG 50% line.** `connectSmcLayer(chart, sources, { showFvgMidline: true })`
+  (and `createSmcLayer(state, { showFvgMidline: true })`) draws a dashed line
+  through the middle of each fair value gap, its 50% level ("consequent
+  encroachment"), which traders watch as the gap's fair price. Off by
+  default. The options are kept across `update()`. New type:
+  `SmcLayerOptions`.
+- To keep thin gaps (and their stacked "FVG ✕" labels) off the chart, pass
+  `fairValueGap(candles, { minGapAtr })` from `trendcraft`, which now sizes
+  gaps against ATR.
+
 ### Fixed — Weis Wave and Gap Analysis had a faint legend and faint bars
 
 Weis Wave and Gap Analysis are read by the colour of their bars: a wave's

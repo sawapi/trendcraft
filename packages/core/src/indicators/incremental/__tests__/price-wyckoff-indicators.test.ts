@@ -505,6 +505,75 @@ describe("FVG incremental", () => {
       }
     }
   });
+
+  it("matches batch with the ATR size filter, through peek and a resume", () => {
+    let seed = 987654321;
+    const rnd = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    const walk: NormalizedCandle[] = [];
+    let price = 100;
+    for (let i = 0; i < 300; i++) {
+      const drift = (rnd() - 0.48) * 6;
+      const open = price;
+      const close = price * (1 + drift / 100);
+      walk.push(
+        fvgCandle(
+          i,
+          open,
+          Math.max(open, close) * (1 + rnd() * 0.02),
+          Math.min(open, close) * (1 - rnd() * 0.02),
+          close,
+        ),
+      );
+      price = close;
+    }
+    const opts = { minGapAtr: 0.5, atrPeriod: 10 };
+    const batch = fairValueGap(walk, opts);
+    // The filter has to bite on this walk, or the test proves nothing.
+    const count = (s: { value: { newFvg: unknown } }[]) => s.filter((p) => p.value.newFvg).length;
+    const recorded = count(batch);
+    expect(recorded).toBeGreaterThan(0);
+    expect(recorded).toBeLessThan(count(fairValueGap(walk)));
+
+    const ind = createFairValueGap(opts);
+    for (let i = 0; i < 150; i++) {
+      expect(ind.peek(walk[i]).value).toEqual(ind.next(walk[i]).value);
+    }
+    // Through JSON, as a persisted snapshot would be.
+    const resumed = createFairValueGap(opts, {
+      fromState: JSON.parse(JSON.stringify(ind.getState())),
+    });
+    for (let i = 150; i < walk.length; i++) {
+      expect(resumed.next(walk[i]).value).toEqual(batch[i].value);
+    }
+  });
+
+  it("keeps the default state free of ATR data", () => {
+    const ind = createFairValueGap({});
+    ind.next(fvgCandle(0, 100, 101, 99, 100));
+    expect(ind.getState().state).not.toHaveProperty("atrState");
+  });
+
+  it("refuses a resume with a different ATR filter", () => {
+    const ind = createFairValueGap({ minGapAtr: 0.5 });
+    ind.next(fvgCandle(0, 100, 101, 99, 100));
+    expect(() => createFairValueGap({ minGapAtr: 1 }, { fromState: ind.getState() })).toThrow(
+      /minGapAtr/,
+    );
+    expect(() =>
+      createFairValueGap({ minGapAtr: 0.5, atrPeriod: 20 }, { fromState: ind.getState() }),
+    ).toThrow(/atrPeriod/);
+  });
+
+  it("resumes a snapshot taken without the ATR filter when only atrPeriod changes", () => {
+    const ind = createFairValueGap({});
+    ind.next(fvgCandle(0, 100, 101, 99, 100));
+    const resumed = createFairValueGap({ atrPeriod: 20 }, { fromState: ind.getState() });
+    expect(resumed.count).toBe(1);
+    expect(resumed.getState().meta.params.atrPeriod).toBe(20);
+  });
 });
 
 // ---- VSA ----

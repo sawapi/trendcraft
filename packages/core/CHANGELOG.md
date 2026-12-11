@@ -17,6 +17,32 @@ indicator:
 - `volatilityRegime` now says the regime comes from the average of the ATR
   and Bollinger bandwidth percentiles.
 
+### Added — a liquidity sweep says which swing bar set the level it took
+
+A sweep reported the level it took (`sweptLevel`) but not where that level
+came from, so a chart that wanted to draw the level from its swing bar had to
+search the candles for it, and on tick-rounded prices an earlier bar at the
+same price matched first. `liquiditySweep()` and `createLiquiditySweep()` now
+add `sweptLevelIndex` and `sweptLevelTime`, the index and time of the swing
+bar. Both are optional in the `LiquiditySweep` type: sweeps restored from an
+incremental snapshot taken before this change lack them, and such snapshots
+still resume (a level restored from one gives its sweep an index but no
+time).
+
+### Added — `fairValueGap` can skip gaps smaller than a multiple of ATR
+
+`minGapPercent` sizes a gap against the price, so one value that suits a
+quiet symbol lets through hairline gaps on a volatile one, and the other way
+round. `fairValueGap()` and `createFairValueGap()` now also take
+`minGapAtr`: a gap is recorded only if it is at least that many ATRs tall,
+measured with the ATR (`atrPeriod`, default 14) on the bar that completes the
+gap. While that ATR is still warming up no gap can be sized against it, so
+none is recorded. The default, `0`, keeps every gap, as before. The `fvg`
+indicator and live presets take the same `minGapAtr` and `atrPeriod`
+parameters. The incremental version keeps an inner ATR snapshot in its state
+only while the filter is on, so snapshots taken without it resume as before,
+also with a different `atrPeriod`.
+
 ### Changed — Stochastics variants, CVD with a signal line and Adaptive MA are named for what they are
 
 Series labels (`__meta.label`, which a chart shows in its legend and pane
