@@ -269,6 +269,49 @@ export function cvdPresetOptions(p: Partial<CvdOptions>): CvdOptions {
   return options;
 }
 
+/** EMA periods of the EMA Ribbon presets: one parameter per line. */
+export const EMA_RIBBON_PRESET_PERIODS = {
+  period1: 8,
+  period2: 13,
+  period3: 21,
+  period4: 34,
+  period5: 55,
+} as const;
+
+/** Params of the EMA Ribbon presets: a period per line, or a `periods` list. */
+export type EmaRibbonPresetParams = {
+  /**
+   * Every period, in any number. When given, it takes precedence over
+   * `period1` … `period5`, which are then ignored.
+   */
+  periods?: number[];
+  period1?: number;
+  period2?: number;
+  period3?: number;
+  period4?: number;
+  period5?: number;
+};
+
+/**
+ * EMA periods from EMA Ribbon preset params. The presets take one number per
+ * line (`period1` … `period5`), so each period can be set on its own field
+ * of a parameter form, which holds numbers only. A `periods` array, when
+ * given, takes precedence over `period1` … `period5` and may hold any
+ * number of periods. Shared by the live and the batch preset so both read
+ * the params the same way.
+ */
+export function emaRibbonPresetPeriods(p: EmaRibbonPresetParams): number[] {
+  if (p.periods !== undefined) return p.periods;
+  const d = EMA_RIBBON_PRESET_PERIODS;
+  return [
+    p.period1 ?? d.period1,
+    p.period2 ?? d.period2,
+    p.period3 ?? d.period3,
+    p.period4 ?? d.period4,
+    p.period5 ?? d.period5,
+  ];
+}
+
 /**
  * Pre-built live presets for all indicators with incremental support.
  *
@@ -348,10 +391,10 @@ function buildLivePresets(): Record<string, LivePreset> {
     },
     emaRibbon: {
       meta: EMA_RIBBON_META,
-      defaultParams: { periods: [8, 13, 21, 34, 55] },
+      defaultParams: { ...EMA_RIBBON_PRESET_PERIODS },
       snapshotName: "emaRibbon",
-      createFactory: factory<{ periods?: number[] }>()(createEmaRibbon, (p) => ({
-        periods: p.periods,
+      createFactory: factory<EmaRibbonPresetParams>()(createEmaRibbon, (p) => ({
+        periods: emaRibbonPresetPeriods(p),
       })),
     },
     dema: {

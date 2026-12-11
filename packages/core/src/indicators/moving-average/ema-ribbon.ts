@@ -6,7 +6,7 @@
  */
 
 import { ensureNormalized } from "../../core/normalize";
-import { tagSeries } from "../../core/tag-series";
+import { tagSeries, withLabelParams } from "../../core/tag-series";
 import type { Candle, NormalizedCandle, PriceSource, Series } from "../../types";
 import { assertPeriod } from "../../utils/validate-period";
 import { assertPriceSource } from "../../utils/validate-price-source";
@@ -114,5 +114,10 @@ export function emaRibbon(
     });
   }
 
-  return tagSeries(result, EMA_RIBBON_META);
+  // The label names the periods, shortest first, and each line is named by
+  // its period, in the order of `values`.
+  return tagSeries(result, {
+    ...withLabelParams(EMA_RIBBON_META, sortedPeriods),
+    lineLabels: sortedPeriods.map((p) => `EMA ${p}`),
+  });
 }

@@ -198,6 +198,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — EMA Ribbon lines are named after their periods
+
+The EMA Ribbon showed one legend swatch under `EMA Ribbon`, and the
+crosshair readout listed its lines as `ema1` … `ema5`, so a reader could not
+tell which line had which period. A series' `__meta.lineLabels` now become
+its line names (`channelLabels`) when it is added to a chart, if neither the
+series nor its preset gives any and there are as many names as lines
+(`introspect()` in `@trendcraft/chart/headless` does not read them). `emaRibbon()` names its
+lines after its periods, so the legend reads
+`EMA Ribbon(8, 13, 21, 34, 55) ● EMA 8 ● EMA 13 …`, each swatch in its
+line's colour, and the readout shows `EMA 8:` and so on. Periods edited in
+the preset's new fields are named the same way.
+
 ### Changed — size limits for the next release
 
 The main entry's budget goes from 46 kB to 48 kB, and the React and Vue
@@ -2626,7 +2639,7 @@ chart.addIndicator(highestLowest(candles, { period: 20 }), {
 });
 ```
 
-The legend then reads `Range 20 ● High ● Low`, each swatch in its line's colour, and the crosshair readout shows `High:` and `Low:` in place of the data keys. The ATR Stops preset names its four lines this way.
+The legend then reads `Range 20 ● High ● Low`, each swatch in its line's colour, and the crosshair readout shows `High:` and `Low:` in place of the data keys. The ATR Stops preset names its four lines this way. A series can also name its lines in `__meta.lineLabels`, which the chart reads when no `channelLabels` is given: `emaRibbon()` does, so a ribbon reads `EMA Ribbon(8, 13, 21, 34, 55) ● EMA 8 ● EMA 13 …` without any options.
 
 The keys must be ones the series is drawn with: here those of the `{ highest, lowest }` shape the chart recognises. For a shape of your own, register a rule first (see [Custom introspection rules](#custom-introspection-rules)).
 
@@ -3806,7 +3819,7 @@ fixedPriceFormatter(precision: number): (price: number) => string
 
 The chart uses a three-tier resolution path when deciding how to render a series:
 
-1. **`__meta`** — if present, its `overlay`, `label`, `yRange`, `referenceLines` are authoritative.
+1. **`__meta`** — if present, its `overlay`, `label`, `yRange`, `referenceLines` are authoritative. When the series is added to a chart, its `lineLabels` (EMA Ribbon's `["EMA 8", ...]`) become the series' `channelLabels`, keyed by the lines the value splits into in order, when the series and its preset give none and the names and lines are as many. The headless `introspect()` leaves them out.
 2. **`SeriesRegistry` rules** — pattern-match the first non-null value shape to a series type (`line`, `band`, `cloud`, etc.).
 3. **Indicator presets** — per-rule defaults for color, lineWidth, etc. Presets keyed by preset name.
 

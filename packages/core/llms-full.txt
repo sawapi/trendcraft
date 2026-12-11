@@ -77,7 +77,7 @@ Hull Moving Average — reduces lag using nested WMA: `HMA(n) = WMA(2*WMA(n/2) -
 McGinley Dynamic — auto-adjusts speed based on market velocity. Faster than EMA during fast moves, slower during consolidation. Defaults: period=14, k=0.6. Returns `Series<number | null>`.
 
 ### `emaRibbon(candles, { periods?, source? })`
-EMA Ribbon — multiple EMAs (default: [8, 13, 21, 34, 55]) plotted together. Detects trend direction (bullish when properly ordered) and expansion/contraction. Returns `Series<{ values: (number | null)[], bullish: boolean | null, expanding: boolean | null }>`.
+EMA Ribbon — multiple EMAs (default: [8, 13, 21, 34, 55]) plotted together. Detects trend direction (bullish when properly ordered) and expansion/contraction. Returns `Series<{ values: (number | null)[], bullish: boolean | null, expanding: boolean | null }>`. `__meta.label` names the periods (`EMA Ribbon(8, 13, 21, 34, 55)`) and `__meta.lineLabels` names each line in the order of `values` (`['EMA 8', 'EMA 13', ...]`). The `emaRibbon` preset takes one period per line, `period1` … `period5`; a `periods` array passed in takes precedence over `period1` … `period5`.
 
 ## Indicators — Trend
 
@@ -1567,7 +1567,7 @@ const my = tagSeries(myData, {
 });
 ```
 
-`SeriesMeta` fields: `kind?` (parameter-independent identifier matching `indicatorPresets` keys — use for identity matching), `overlay` (boolean — shares price scale if true), `label` (parameterized display string), `yRange?` ([min, max]), `referenceLines?` (number[]).
+`SeriesMeta` fields: `kind?` (parameter-independent identifier matching `indicatorPresets` keys — use for identity matching), `overlay` (boolean — shares price scale if true), `label` (parameterized display string), `yRange?` ([min, max]), `referenceLines?` (number[]), `lineLabels?` (string[] — names of the lines of a value that is a list of lines, in its order; EMA Ribbon).
 
 ### livePresets (84 entries)
 

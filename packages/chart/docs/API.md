@@ -877,7 +877,7 @@ fixedPriceFormatter(precision: number): (price: number) => string
 
 The chart uses a three-tier resolution path when deciding how to render a series:
 
-1. **`__meta`** — if present, its `overlay`, `label`, `yRange`, `referenceLines` are authoritative.
+1. **`__meta`** — if present, its `overlay`, `label`, `yRange`, `referenceLines` are authoritative. When the series is added to a chart, its `lineLabels` (EMA Ribbon's `["EMA 8", ...]`) become the series' `channelLabels`, keyed by the lines the value splits into in order, when the series and its preset give none and the names and lines are as many. The headless `introspect()` leaves them out.
 2. **`SeriesRegistry` rules** — pattern-match the first non-null value shape to a series type (`line`, `band`, `cloud`, etc.).
 3. **Indicator presets** — per-rule defaults for color, lineWidth, etc. Presets keyed by preset name.
 

@@ -253,6 +253,10 @@ interface EmaRibbonValue {
 - **Expanding**: Trend is strengthening
 - **Contracting**: Trend is weakening or reversing
 
+The result's `__meta.label` names the periods, shortest first (`"EMA Ribbon(8, 13, 21, 34, 55)"`), and `__meta.lineLabels` names each line in the order of `values` (`["EMA 8", "EMA 13", ...]`).
+
+The `emaRibbon` entry of `indicatorPresets` / `livePresets` takes one period per line, `period1` … `period5` (defaults 8, 13, 21, 34, 55), each with a field in `paramSchema`. A `periods` array passed in takes precedence over `period1` … `period5` (they are then ignored) and may hold any number of periods.
+
 ---
 
 ### Trend
@@ -7029,6 +7033,7 @@ const myCustom = tagSeries(myData, {
 | `overlay` | `boolean` | `true` = share the price scale (overlay on main pane). `false` = needs its own scale (sub-pane). |
 | `yRange` | `[min, max]?` | Fixed Y-axis range (e.g. `[0, 100]` for oscillators). |
 | `referenceLines` | `number[]?` | Horizontal reference line values (e.g. `[30, 70]` for RSI). |
+| `lineLabels` | `string[]?` | Names of the lines of a value that is a list of lines, in the list's order (EMA Ribbon: `["EMA 8", "EMA 13", ...]`). |
 
 A renderer may translate `overlay` to pane placement and `yRange` to an axis config; non-rendering consumers can ignore the metadata entirely.
 

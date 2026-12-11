@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+### Changed — EMA Ribbon periods can be set per line and are named
+
+The `emaRibbon` entry of `indicatorPresets` and `livePresets` had no
+`paramSchema` and read only a `periods` list, which a parameter form of
+number fields cannot hold, so a chart's settings could not change the
+periods. The presets now take one period per line, `period1` … `period5`
+(defaults 8, 13, 21, 34, 55, the indicator's own), each with a field in
+`paramSchema`, and `defaultParams` lists them in place of `periods`. A
+`periods` list passed to the preset takes precedence over `period1` …
+`period5`, which are then ignored, and may hold any number of periods, so `conn.add('emaRibbon', { periods: [8, 13, 21] })` works as
+before. The snapshot name stays `emaRibbon`.
+
+The `__meta.label` of an `emaRibbon()` result names its periods, shortest
+first: `EMA Ribbon(8, 13, 21, 34, 55)` instead of `EMA Ribbon`, as other
+indicators' labels name their parameters.
+
+### Added — `SeriesMeta.lineLabels` names the lines of a value
+
+A value that is a list of lines, as EMA Ribbon's `values`, says nothing
+about which line is which. `SeriesMeta` takes an optional `lineLabels`, the
+lines' names in the list's order, and `emaRibbon()` sets it to
+`['EMA 8', 'EMA 13', ...]` for its periods, sorted as `values` is.
+
 ### Added — the Ichimoku cloud ahead of the last candle
 
 The Senkou spans are plotted `displacement` bars ahead, so the last candles
