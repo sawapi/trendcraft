@@ -94,7 +94,8 @@ describe("renderBacktestTrades", () => {
       dl(),
     );
     expect(fills.some((c) => c.startsWith("rgba(38,166,154"))).toBe(true);
-    expect(ctx.arc).toHaveBeenCalledTimes(2); // entry + exit
+    expect(ctx.arc).toHaveBeenCalledTimes(1); // entry (the exit is a square)
+    expect(ctx.fillRect).toHaveBeenLastCalledWith(expect.any(Number), expect.any(Number), 8, 8);
   });
 
   it("renders losing trade with red shading", () => {
@@ -180,8 +181,79 @@ describe("renderBacktestTrades", () => {
       ts,
       dl(),
     );
-    // default 'signal' blue used for exit marker
-    expect(fills).toContain("#2196F3");
+    // fills: holding shade, entry marker, exit marker
+    expect(fills.at(-1)).toBe("#e040fb");
+  });
+
+  it("draws a time exit and an end-of-data exit in grey", () => {
+    for (const exitReason of ["timeExit", "endOfData"]) {
+      const ctx = mockCtx();
+      const fills: string[] = [];
+      Object.defineProperty(ctx, "fillStyle", {
+        set(v: string) {
+          fills.push(v);
+        },
+        get() {
+          return "";
+        },
+      });
+      renderBacktestTrades(
+        ctx,
+        baseResult([
+          {
+            entryTime: 0,
+            entryPrice: 100,
+            exitTime: 600_000,
+            exitPrice: 110,
+            returnPercent: 10,
+            exitReason,
+          },
+        ]),
+        paneRects,
+        priceScales,
+        ts,
+        dl(),
+      );
+      expect(fills.at(-1)).toBe("#787b86");
+    }
+  });
+
+  // A signal exit was drawn in the entry marker's blue, so the two ends of a
+  // trade could not be told apart.
+  it("draws a signal exit in a different colour and shape from the entry", () => {
+    const ctx = mockCtx();
+    const fills: string[] = [];
+    Object.defineProperty(ctx, "fillStyle", {
+      set(v: string) {
+        fills.push(v);
+      },
+      get() {
+        return "";
+      },
+    });
+    renderBacktestTrades(
+      ctx,
+      baseResult([
+        {
+          entryTime: 0,
+          entryPrice: 100,
+          exitTime: 600_000,
+          exitPrice: 110,
+          returnPercent: 10,
+          exitReason: "signal",
+        },
+      ]),
+      paneRects,
+      priceScales,
+      ts,
+      dl(),
+    );
+    const [, entry, exit] = fills;
+    expect(entry).toBe("#2196F3");
+    expect(exit).not.toBe(entry);
+    // A circle for the entry, a square for the exit
+    expect(ctx.arc).toHaveBeenCalledTimes(1);
+    expect(ctx.fillRect).toHaveBeenLastCalledWith(expect.any(Number), expect.any(Number), 8, 8);
   });
 });
 
