@@ -41,9 +41,10 @@ export function computePaneRange(
     if (cMax > max) max = cMax;
   }
 
-  if (pane.id === "volume") {
-    const [vMin, vMax] = volumeRange(candles, start, end);
-    return [vMin, vMax];
+  // The volume bars share the right scale with any series drawn over them
+  // (Volume MA), so the range holds both.
+  if (pane.id === "volume" && scaleId !== "left") {
+    [min, max] = volumeRange(candles, start, end);
   }
 
   for (const s of paneSeries) {

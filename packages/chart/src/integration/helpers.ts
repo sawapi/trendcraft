@@ -117,7 +117,11 @@ export function buildSeriesConfig(
   // resolved against the preset meta.
   return {
     ...overrides,
-    pane: overrides?.pane ?? (meta.overlay ? "main" : snapshotName),
+    // The indicator's meta knows only price overlay or a pane of its own;
+    // the volume pane is the chart's, so the chart preset names it.
+    pane:
+      overrides?.pane ??
+      (chartPreset?.pane === "volume" ? "volume" : meta.overlay ? "main" : snapshotName),
     // A preset keyed by the indicator id (AO) cannot be found again by the
     // shape-based introspection, so its series type and bar colouring are
     // resolved here.

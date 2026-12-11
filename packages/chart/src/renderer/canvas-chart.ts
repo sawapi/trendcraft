@@ -505,6 +505,8 @@ export class CanvasChart implements ChartInstance {
         this._equityPaneAdded = true;
         return;
       }
+      // The volume pane is the volume option's, not its series'.
+      if (paneId === "volume") return;
       if (this._layout.removePane(paneId)) {
         this._priceScales.delete(paneId);
         this._needsRender = true;
@@ -857,8 +859,10 @@ export class CanvasChart implements ChartInstance {
       }
     }
 
-    // Resolve pane
+    // Resolve pane. A chart without a volume pane gives a volume-pane series
+    // a pane of its own: adding the volume pane would bring the bars back.
     let paneId = result.pane;
+    if (paneId === "volume" && !this._layout.hasPane("volume")) paneId = "sub";
     if (paneId === "sub") {
       // Auto-generate a new subchart pane
       paneId = `sub_${this._autoSubchartId++}`;
@@ -912,7 +916,7 @@ export class CanvasChart implements ChartInstance {
       id: handle.id,
       label: result.config.label ?? "",
     } satisfies SeriesAddedData);
-    this._legendOverlay?.update(this._data.getAllSeries());
+    this._legendOverlay?.update(this._legendSeries());
     this._updateAriaLabel();
     return handle;
   }
@@ -1077,7 +1081,7 @@ export class CanvasChart implements ChartInstance {
       this._overlaySavedVisibility = null;
       this._overlaysHidden = false;
     }
-    this._legendOverlay?.update(this._data.getAllSeries());
+    this._legendOverlay?.update(this._legendSeries());
     this._needsRender = true;
     this._syncRightOffset();
   }
@@ -1475,6 +1479,15 @@ export class CanvasChart implements ChartInstance {
     this._chartType = type;
     this._needsRender = true;
     this._updateAriaLabel();
+  }
+
+  /**
+   * The series the legend lists: all but those in the volume pane while
+   * volume is hidden, which are hidden with it.
+   */
+  private _legendSeries(): InternalSeries[] {
+    const volume = this._layout.hasPane("volume");
+    return this._data.getAllSeries().filter((s) => volume || s.paneId !== "volume");
   }
 
   setShowVolume(show: boolean): void {
@@ -1936,7 +1949,7 @@ export class CanvasChart implements ChartInstance {
     const shown =
       this._chartType === "heikinAshi" ? heikinAshiBars(this._data.candles) : this._data.candles;
     this._infoOverlay?.update(result.crosshairIndex, shown, result.paneRects, result.seriesByPane);
-    this._legendOverlay?.update(this._data.getAllSeries());
+    this._legendOverlay?.update(this._legendSeries());
 
     // Debounced aria-live announcement for crosshair data
     this._aria?.updateLive(result.crosshairIndex, shown, this._priceFormatter);
