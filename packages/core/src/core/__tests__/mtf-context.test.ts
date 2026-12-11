@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { MtfContext, NormalizedCandle } from "../../types";
 import {
   buildMtfIndexMap,
+  containingCandleIndices,
   createMtfContext,
   getCurrentMtfIndicatorValue,
   getMtfCandle,
@@ -149,6 +150,28 @@ describe("buildMtfIndexMap", () => {
 
     // Second week should map to same or higher indices
     expect(secondWeekMin).toBeGreaterThanOrEqual(firstWeekMax);
+  });
+});
+
+describe("containingCandleIndices", () => {
+  const at = (time: number): NormalizedCandle => ({
+    time,
+    open: 1,
+    high: 1,
+    low: 1,
+    close: 1,
+    volume: 1,
+  });
+
+  it("maps each lower bar to the higher bar whose period contains it", () => {
+    const higher = [at(10), at(20), at(40)];
+    const lower = [at(5), at(10), at(15), at(20), at(30), at(40), at(55)];
+    // before the first | 10 | 10 | 20 | gap -> 20 | 40 | after the last -> 40
+    expect(containingCandleIndices(lower, higher)).toEqual([-1, 0, 0, 1, 1, 2, 2]);
+  });
+
+  it("returns -1 for every bar when there are no higher bars", () => {
+    expect(containingCandleIndices([at(1), at(2)], [])).toEqual([-1, -1]);
   });
 });
 

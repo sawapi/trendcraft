@@ -275,6 +275,8 @@ export type {
   ConnorsRsiOptions,
   ConnorsRsiValue,
   CoppockCurveOptions,
+  CvdAnchor,
+  CvdOptions,
   CvdWithSignalOptions,
   CvdWithSignalValue,
   DemaOptions,

@@ -248,7 +248,7 @@ export type {
 export { createAnchoredVwap } from "./volume/anchored-vwap";
 export type { CmfState } from "./volume/cmf";
 export { createCmf } from "./volume/cmf";
-export type { CvdState } from "./volume/cvd";
+export type { CvdOptions, CvdState } from "./volume/cvd";
 export { createCvd } from "./volume/cvd";
 export type { EmvState } from "./volume/ease-of-movement";
 export { createEmv } from "./volume/ease-of-movement";

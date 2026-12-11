@@ -161,24 +161,37 @@ export const VOLUME_MANIFESTS: IndicatorManifest[] = [
     kind: "cvd",
     displayName: "Cumulative Volume Delta",
     category: "volume",
-    oneLiner: "Cumulative buying minus selling pressure approximated from OHLCV.",
+    oneLiner:
+      "Running total of buying minus selling volume, from lower-timeframe bars when given, else from each bar's direction.",
     whenToUse: [
-      "Order-flow context without true tick data",
+      "Order-flow context without tick data (pass lower-timeframe candles for a finer split)",
       "Spotting absorption (price flat but CVD spikes)",
       "Divergence with price for reversal cues",
+      "Intraday flow per session or day with `anchor` resets",
     ],
     signals: [
       "Price up + CVD up = healthy bullish flow",
       "Price up + CVD flat or down = bearish divergence (sellers absorbing)",
     ],
     pitfalls: [
-      "Approximation only — real CVD requires tick-level aggressor data (executed-at-bid vs executed-at-ask)",
-      "trendcraft impl uses bar-position approximation: buyVolume = volume × (close-low) / (high-low). Does NOT drill down into lower-timeframe bars",
-      "Cumulative scale not directly comparable across instruments",
-      "Bars with high=low (no range) fall back gracefully but contribute zero delta",
+      "Estimate only — true CVD needs tick-level aggressor data (executed-at-bid vs executed-at-ask)",
+      "Without `lowerTimeframeCandles` each bar's whole volume counts as buying (close > open) or selling (close < open): coarse, a bar that closed up may have traded mostly down",
+      "With `lowerTimeframeCandles`, bars older than the lower-timeframe history fall back to their own direction",
+      "Both `candles` and `lowerTimeframeCandles` must be stamped at each bar's open time; bars stamped at their close pick up the next period's lower-timeframe bars",
+      "Lower-timeframe bars outside a chart bar's interval (newer than the last bar, or in a gap such as after-hours under regular-hours bars) are ignored",
+      "Bars with close == open take the side of the close vs the previous close, then the previous bar's side",
+      'Cumulative scale not directly comparable across instruments; with the default `anchor: "none"` the level depends on where the data starts',
     ],
     marketRegime: ["trending", "ranging"],
     timeframe: ["intraday", "swing"],
+    paramHints: {
+      lowerTimeframeCandles:
+        "Optional lower-timeframe candles (e.g. 1-minute bars for an hourly chart, 5-minute for daily). Each bar's delta = up volume - down volume of the lower bars inside it",
+      anchor:
+        "'none' default (never resets). 'session' (needs `session`), 'day', 'week', 'month', 'year' (UTC) start the total again from zero each period",
+      session:
+        "Session definition for the 'session' anchor; given alone, it sets the anchor to 'session'",
+    },
   },
   {
     kind: "twap",
@@ -483,8 +496,7 @@ export const VOLUME_MANIFESTS: IndicatorManifest[] = [
     kind: "cvdWithSignal",
     displayName: "CVD with Signal Line",
     category: "volume",
-    oneLiner:
-      "Cumulative Volume Delta (bar-position approximation) plus an EMA signal line for crossover-based timing.",
+    oneLiner: "Cumulative Volume Delta plus an EMA signal line for crossover-based timing.",
     whenToUse: [
       "Order-flow-style entries via CVD/signal crossovers",
       "Smoothing CVD to filter noise while preserving directional bias",
@@ -496,7 +508,8 @@ export const VOLUME_MANIFESTS: IndicatorManifest[] = [
       "CVD divergence with price (price up, CVD down) = bearish divergence (sellers absorbing)",
     ],
     pitfalls: [
-      "Inherits all CVD limitations — bar-position approximation, NOT true tick-aggressor data",
+      "Inherits all CVD limitations — an estimate from bar direction or lower-timeframe bars, NOT true tick-aggressor data",
+      "With an `anchor`, the CVD drops back to zero at each period start while the EMA signal does not, so crossovers right after a reset are artifacts",
       "Signal-line crossovers can lag in fast markets",
       "Smoothing CVD itself (`smoothing` > 1) further dampens signal speed",
     ],
@@ -507,6 +520,7 @@ export const VOLUME_MANIFESTS: IndicatorManifest[] = [
       smoothing:
         "1 default (no extra smoothing of CVD). Set >1 to apply EMA to CVD itself before computing the signal",
       signalPeriod: "9 default — EMA period for the signal line over CVD",
+      anchor: "Passed to CVD ('none' default); also accepts `lowerTimeframeCandles` and `session`",
     },
   },
 ];

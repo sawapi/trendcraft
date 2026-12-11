@@ -247,17 +247,17 @@ Accumulation/Distribution Line. Returns `Series<number>`.
 ### `anchoredVwap(candles, { anchorTime, bands? })`
 Anchored VWAP — cumulative VWAP from a specific anchor timestamp. `bands` (0/1/2) adds ±1σ/±2σ bands. Returns `Series<{ vwap, upper1?, lower1?, upper2?, lower2? }>` (all `number | null`).
 
-### `cvd(candles)`
-Cumulative Volume Delta — approximates order flow from OHLCV data using close position within the bar range. Returns `Series<number>`.
+### `cvd(candles, options?)`
+Cumulative Volume Delta — running total of buying (up) minus selling (down) volume. With `lowerTimeframeCandles`, each bar's delta is the up minus down volume of the lower-timeframe bars inside it; without them, each bar's whole volume counts by the bar's own direction (close > open up, close < open down). A bar with close == open is up/down against the previous close, else takes the previous bar's side. Both series must be stamped at the open of each bar's period (bars stamped at their close pick up the next period's lower-timeframe bars). A lower-timeframe bar counts only inside its chart bar's interval: until the next bar starts and no longer than the median gap between chart bars (the last bar's interval is that gap long); ones outside every interval (newer than the chart, or in a gap such as after-hours under regular-hours bars) are ignored. Lower-timeframe candles out of time order or sharing a time throw. `anchor` (`"none"` default, `"session"` with `session`, `"day"`, `"week"`, `"month"`, `"year"`, UTC) starts the total again from zero each period. Returns `Series<number>`.
 
 ### `cvdWithSignal(candles, options?)`
-CVD with signal line (EMA) and histogram. Options: `signalPeriod` (default: 14). Returns `Series<{ cvd: number, signal: number | null, histogram: number | null }>`.
+CVD with an EMA signal line. Options: `smoothing` (default: 1), `signalPeriod` (default: 9), plus the `cvd` options. Returns `Series<{ cvd: number, signal: number | null }>`.
 
 ```typescript
 import { cvd, cvdWithSignal, cvdDivergence } from 'trendcraft';
 
-const delta = cvd(candles);
-const withSig = cvdWithSignal(candles, { signalPeriod: 14 });
+const delta = cvd(hourlyCandles, { lowerTimeframeCandles: intradayCandles, anchor: "day" });
+const withSig = cvdWithSignal(candles, { signalPeriod: 9 });
 const divs = cvdDivergence(candles); // CVD vs price divergence
 ```
 

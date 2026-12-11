@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { NormalizedCandle } from "../../../types";
+import { defineSession } from "../../session/session-definition";
 import { anchoredVwap } from "../../volume/anchored-vwap";
 import { cvd } from "../../volume/cvd";
 import { easeOfMovement } from "../../volume/ease-of-movement";
@@ -167,6 +168,61 @@ describe("CVD incremental", () => {
       const v2 = ind2.next(candles[i]).value as number;
       expect(Math.abs(v1 - v2)).toBeLessThan(1e-10);
     }
+  });
+
+  it.each(["day", "week", "month", "year"] as const)(
+    "matches batch output with anchor %s",
+    (anchor) => {
+      const batch = cvd(candles, { anchor });
+      const incremental = processAll(createCvd({ anchor }), candles);
+      assertConsistency(batch, incremental, 1e-8);
+    },
+  );
+
+  it("matches batch output with a session anchor across a resume", () => {
+    const HOUR = 3_600_000;
+    const start = Date.UTC(2024, 0, 2, 12);
+    const hourly = candles.slice(0, 120).map((c, i) => ({ ...c, time: start + i * HOUR }));
+    const session = defineSession("RTH", 14, 30, 21, 0);
+    const batch = cvd(hourly, { session }).map((p) => p.value);
+
+    const first = createCvd({ session });
+    const values = hourly.slice(0, 50).map((c) => first.next(c).value);
+    const resumed = createCvd({}, { fromState: JSON.parse(JSON.stringify(first.getState())) });
+    for (const c of hourly.slice(50)) values.push(resumed.next(c).value);
+    expect(values).toEqual(batch);
+  });
+
+  it("carries the tie rule across a resume", () => {
+    const flat = (time: number, price: number, volume: number) => ({
+      time,
+      open: price,
+      high: price,
+      low: price,
+      close: price,
+      volume,
+    });
+    const ind = createCvd();
+    ind.next({ time: 1, open: 10, high: 10, low: 9, close: 9, volume: 5 }); // down
+    const resumed = createCvd({}, { fromState: ind.getState() });
+    // Flat at the previous close: takes the previous (down) side
+    expect(resumed.next(flat(2, 9, 3)).value).toBe(-8);
+  });
+
+  it("rejects a snapshot taken under another anchor", () => {
+    const ind = createCvd({ anchor: "day" });
+    for (let i = 0; i < 10; i++) ind.next(candles[i]);
+    expect(() => createCvd({ anchor: "week" }, { fromState: ind.getState() })).toThrow(
+      /re-warm required/,
+    );
+  });
+
+  it("rejects a version 1 snapshot", () => {
+    const v1 = {
+      meta: { version: 1, indicator: "cvd", params: {} },
+      state: { cumDelta: 5, count: 1 },
+    };
+    expect(() => createCvd({}, { fromState: v1 as never })).toThrow(/version mismatch/);
   });
 });
 

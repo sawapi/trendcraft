@@ -258,7 +258,7 @@ import { createUlcerIndex, type UlcerIndexState } from "../volatility/ulcer-inde
 import { type AdlState, createAdl } from "../volume/adl";
 import { type AnchoredVwapState, createAnchoredVwap } from "../volume/anchored-vwap";
 import { type CmfState, createCmf } from "../volume/cmf";
-import { type CvdState, createCvd } from "../volume/cvd";
+import { type CvdOptions, type CvdState, createCvd } from "../volume/cvd";
 import { createEmv, type EmvState } from "../volume/ease-of-movement";
 import {
   createElderForceIndex,
@@ -644,17 +644,18 @@ describeContract<number, AdlState>({
   batchCompute: (_opts, candles) => adl(candles).map((s) => s.value),
 });
 
-// CVD — Recursive, parameter-less.
+// CVD — Recursive with one param (`anchor`). Resuming under a different
+// anchor throws: the running total belongs to the original anchor's period.
 describeContract<number, CvdState>({
   name: "cvd",
-  create: (opts, warmUp) => createCvd(opts as Record<string, never>, warmUp),
+  create: (opts, warmUp) => createCvd(opts as CvdOptions, warmUp),
   category: "recursive",
-  version: 1,
-  defaultParams: {},
-  reconfigParams: [],
+  version: 2,
+  defaultParams: { anchor: "none" },
+  reconfigParams: [{ anchor: "day" }],
   makeCandles,
   streamLength: 100,
-  batchCompute: (_opts, candles) => cvd(candles).map((s) => s.value),
+  batchCompute: (opts, candles) => cvd(candles, opts as CvdOptions).map((s) => s.value),
 });
 
 // ---- Wave 2 Bundle F: McGinley Dynamic / EWMA Volatility ----
