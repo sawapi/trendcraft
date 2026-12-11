@@ -14,6 +14,31 @@ wrappers, which include main, from 38 kB to 40 kB. The indicator display
 fixes in this release (the cloud ahead, period pivots, named lines and the
 fixes still to come) need the room. The other entries keep their limits.
 
+### Changed — Volume MA draws over the volume bars
+
+Volume MA used to get a pane of its own, with its own scale, so a bar could
+not be read against its average. A series can now be placed in the volume
+pane with `pane: 'volume'` (on `SeriesConfig`, or on an `IndicatorPreset`
+for `connectIndicators`), and `registerTrendCraftPresets()` places the
+`volumeMa` indicator there. Such a series is drawn over the bars, and the
+volume scale takes in its values. The volume pane's title and crosshair
+readout list it after the volume, in the same K/M/B notation. Its preset
+colour changes from `#26a69a` to blue `#2196F3`: the old colour was the
+up-volume bars' own, so the line was lost among them.
+
+- On a chart with no volume pane when the series is added
+  (`volume: false`), it gets a pane of its own, as before; the volume bars
+  are not turned on for it.
+- While volume is hidden later (`setShowVolume(false)` or
+  `applyOptions({ volume: false })`), the series is hidden with the bars and
+  left out of the legend; it keeps its own visibility and comes back when
+  volume is shown again.
+- Removing the last series from the volume pane no longer removes the
+  volume pane.
+
+To keep Volume MA in a pane of its own, pass `series: { pane: 'sub' }` to
+`conn.add('volumeMa', ...)`.
+
 ### Added — a colour for the Linear Regression Channel
 
 `registerTrendCraftPresets()` gives the new `linearRegressionChannel`

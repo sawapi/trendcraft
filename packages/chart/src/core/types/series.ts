@@ -19,7 +19,16 @@ export type BuiltinSeriesType =
 export type SeriesType = BuiltinSeriesType | (string & {});
 
 export type SeriesConfig = {
-  /** Target pane: 'main' (overlay) or a specific pane id. Omit for auto-detection via __meta. */
+  /**
+   * Target pane: 'main' (overlay) or a specific pane id. Omit for
+   * auto-detection via __meta.
+   *
+   * `"volume"` draws the series over the volume bars, and the volume scale
+   * takes in its values. A chart without a volume pane when the series is
+   * added gives it a pane of its own instead. While volume is hidden later
+   * (`setShowVolume(false)`), the series is hidden with it and comes back
+   * when volume is shown again.
+   */
   pane?: "main" | string;
   /** Scale assignment: 'right' (default) or 'left' for dual-scale panes */
   scaleId?: "left" | "right";

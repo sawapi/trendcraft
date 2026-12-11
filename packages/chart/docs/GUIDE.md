@@ -128,6 +128,15 @@ chart.setLayout({
 
 Panes auto-remove when their last series is removed (except `main` and `volume`, which are sticky).
 
+A series can also be drawn over the volume bars, on the volume scale, with `pane: 'volume'`. With `registerTrendCraftPresets(chart)`, Volume MA goes there, so each bar can be read against its average:
+
+```typescript
+conn.add('volumeMa', { period: 20 }); // a line over the volume bars
+chart.addIndicator(mySeries, { pane: 'volume' }); // any series on the volume scale
+```
+
+On a chart created with `volume: false`, such a series gets a pane of its own instead. Hiding volume later (`setShowVolume(false)`) hides the series with the bars, and showing volume brings both back.
+
 For dual-scale panes (overlaying two series with incompatible ranges in the same pane), set `leftScale`:
 
 ```typescript

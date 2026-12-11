@@ -521,7 +521,10 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
   ["linearRegressionChannel", { color: "#2962FF" }],
 
   // Additional Volume
-  ["volumeMa", { color: "#26a69a" }],
+  // Drawn over the volume bars, on their scale, so each bar can be read
+  // against its average. Blue, so the line stands apart from the up / down
+  // colours of the bars it is drawn on.
+  ["volumeMa", { pane: "volume", color: "#2196F3" }],
   ["cvdWithSignal", { channelColors: { cvd: "#2196F3", signal: "#FF9800" } }],
   // Additional Momentum
   ["fastStochastics", { color: "#2196F3" }],

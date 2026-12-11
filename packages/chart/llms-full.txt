@@ -205,6 +205,31 @@ wrappers, which include main, from 38 kB to 40 kB. The indicator display
 fixes in this release (the cloud ahead, period pivots, named lines and the
 fixes still to come) need the room. The other entries keep their limits.
 
+### Changed — Volume MA draws over the volume bars
+
+Volume MA used to get a pane of its own, with its own scale, so a bar could
+not be read against its average. A series can now be placed in the volume
+pane with `pane: 'volume'` (on `SeriesConfig`, or on an `IndicatorPreset`
+for `connectIndicators`), and `registerTrendCraftPresets()` places the
+`volumeMa` indicator there. Such a series is drawn over the bars, and the
+volume scale takes in its values. The volume pane's title and crosshair
+readout list it after the volume, in the same K/M/B notation. Its preset
+colour changes from `#26a69a` to blue `#2196F3`: the old colour was the
+up-volume bars' own, so the line was lost among them.
+
+- On a chart with no volume pane when the series is added
+  (`volume: false`), it gets a pane of its own, as before; the volume bars
+  are not turned on for it.
+- While volume is hidden later (`setShowVolume(false)` or
+  `applyOptions({ volume: false })`), the series is hidden with the bars and
+  left out of the legend; it keeps its own visibility and comes back when
+  volume is shown again.
+- Removing the last series from the volume pane no longer removes the
+  volume pane.
+
+To keep Volume MA in a pane of its own, pass `series: { pane: 'sub' }` to
+`conn.add('volumeMa', ...)`.
+
 ### Added — a colour for the Linear Regression Channel
 
 `registerTrendCraftPresets()` gives the new `linearRegressionChannel`
@@ -2534,6 +2559,15 @@ chart.setLayout({
 
 Panes auto-remove when their last series is removed (except `main` and `volume`, which are sticky).
 
+A series can also be drawn over the volume bars, on the volume scale, with `pane: 'volume'`. With `registerTrendCraftPresets(chart)`, Volume MA goes there, so each bar can be read against its average:
+
+```typescript
+conn.add('volumeMa', { period: 20 }); // a line over the volume bars
+chart.addIndicator(mySeries, { pane: 'volume' }); // any series on the volume scale
+```
+
+On a chart created with `volume: false`, such a series gets a pane of its own instead. Hiding volume later (`setShowVolume(false)`) hides the series with the bars, and showing volume brings both back.
+
 For dual-scale panes (overlaying two series with incompatible ranges in the same pane), set `leftScale`:
 
 ```typescript
@@ -3278,6 +3312,8 @@ setShowVolume(show: boolean): void
 applyOptions(options: Partial<ChartOptions>): void
 ```
 
+`setShowVolume(false)` also hides the series drawn over the volume bars (`pane: 'volume'`, such as Volume MA); `setShowVolume(true)` brings them back with the bars.
+
 `applyOptions()` is the runtime equivalent of re-passing options to `createChart`. Fields that can't be changed after construction (see the option table above) are ignored, and a warning fires via the `error` event when the value you pass differs from the one in effect.
 
 #### Heikin-Ashi
@@ -3337,7 +3373,7 @@ destroy(): void
 
 | Field | Type | Description |
 |---|---|---|
-| `pane` | `'main' \| string` | Target pane id. Omit for auto-detection via `__meta`. Pass `'sub'` to auto-create a new sub-pane; any other custom string creates (or reuses) a pane with that id. |
+| `pane` | `'main' \| string` | Target pane id. Omit for auto-detection via `__meta`. Pass `'sub'` to auto-create a new sub-pane; any other custom string creates (or reuses) a pane with that id. `'volume'` draws the series over the volume bars, and the volume scale takes in its values; on a chart with no volume pane when the series is added, it gets a pane of its own instead. While volume is hidden later (`setShowVolume(false)`), the series is hidden with it, legend row included, and it comes back when volume is shown again. |
 | `scaleId` | `'left' \| 'right'` | Which scale to bind to (only relevant for dual-scale panes). Default `'right'`. |
 | `type` | `SeriesType` | Override the auto-detected series type. |
 | `color` | `string` | Primary color for the series: a CSS colour or a theme colour token such as `'@palette.2'` or `'@loss'` (see [Theme colours](#theme-colours)). Omitted, the series takes the next free palette slot. |
@@ -3797,6 +3833,8 @@ chart.addPreset('myShape', {
 ```
 
 Presets override built-ins for the same name. Use this to re-skin built-in indicators without forking.
+
+A preset's `pane` is `'main'`, `'sub'` or `'volume'`. On a preset keyed by an indicator id, `pane: 'volume'` places that indicator over the volume bars when it is added through `connectIndicators` (see `SeriesConfig.pane`); the bundled Volume MA preset does this.
 
 ### TrendCraft preset bundle (`@trendcraft/chart/presets`)
 

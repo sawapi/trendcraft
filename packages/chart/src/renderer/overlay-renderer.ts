@@ -256,15 +256,18 @@ export function renderPaneTitles(
     if (pane.id === "main") continue;
     const y = pane.y + 6;
 
+    let x = 4;
+    // The volume title comes first, then the labels of any series drawn
+    // over the bars (Volume MA).
     if (pane.id === "volume") {
+      const title = locale?.volumePaneTitle ?? "Volume";
       ctx.fillStyle = theme.textSecondary;
-      ctx.fillText(locale?.volumePaneTitle ?? "Volume", 4, y);
-      continue;
+      ctx.fillText(title, x, y);
+      x += ctx.measureText(title).width + GAP;
     }
 
     // Render each series label in its own color, matching the DOM InfoOverlay.
     const paneSeries = dataLayer.getSeriesForPane(pane.id);
-    let x = 4;
     for (const s of paneSeries) {
       const label = s.config.label;
       if (!label) continue;

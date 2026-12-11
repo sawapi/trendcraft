@@ -383,6 +383,8 @@ setShowVolume(show: boolean): void
 applyOptions(options: Partial<ChartOptions>): void
 ```
 
+`setShowVolume(false)` also hides the series drawn over the volume bars (`pane: 'volume'`, such as Volume MA); `setShowVolume(true)` brings them back with the bars.
+
 `applyOptions()` is the runtime equivalent of re-passing options to `createChart`. Fields that can't be changed after construction (see the option table above) are ignored, and a warning fires via the `error` event when the value you pass differs from the one in effect.
 
 #### Heikin-Ashi
@@ -442,7 +444,7 @@ destroy(): void
 
 | Field | Type | Description |
 |---|---|---|
-| `pane` | `'main' \| string` | Target pane id. Omit for auto-detection via `__meta`. Pass `'sub'` to auto-create a new sub-pane; any other custom string creates (or reuses) a pane with that id. |
+| `pane` | `'main' \| string` | Target pane id. Omit for auto-detection via `__meta`. Pass `'sub'` to auto-create a new sub-pane; any other custom string creates (or reuses) a pane with that id. `'volume'` draws the series over the volume bars, and the volume scale takes in its values; on a chart with no volume pane when the series is added, it gets a pane of its own instead. While volume is hidden later (`setShowVolume(false)`), the series is hidden with it, legend row included, and it comes back when volume is shown again. |
 | `scaleId` | `'left' \| 'right'` | Which scale to bind to (only relevant for dual-scale panes). Default `'right'`. |
 | `type` | `SeriesType` | Override the auto-detected series type. |
 | `color` | `string` | Primary color for the series: a CSS colour or a theme colour token such as `'@palette.2'` or `'@loss'` (see [Theme colours](#theme-colours)). Omitted, the series takes the next free palette slot. |
@@ -902,6 +904,8 @@ chart.addPreset('myShape', {
 ```
 
 Presets override built-ins for the same name. Use this to re-skin built-in indicators without forking.
+
+A preset's `pane` is `'main'`, `'sub'` or `'volume'`. On a preset keyed by an indicator id, `pane: 'volume'` places that indicator over the volume bars when it is added through `connectIndicators` (see `SeriesConfig.pane`); the bundled Volume MA preset does this.
 
 ### TrendCraft preset bundle (`@trendcraft/chart/presets`)
 

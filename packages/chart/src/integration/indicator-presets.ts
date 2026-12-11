@@ -11,8 +11,11 @@ import type { SeriesConfig, SeriesType } from "../core/types";
 export type IndicatorPreset = {
   /** Visual series type override */
   seriesType?: SeriesType;
-  /** Default pane placement */
-  pane?: "main" | "sub";
+  /**
+   * Default pane placement. `"volume"` draws the series in the volume pane,
+   * over the bars (see `SeriesConfig.pane`).
+   */
+  pane?: "main" | "sub" | "volume";
   /**
    * Primary color. Accepts either:
    * - a single string → used as the fixed color for every instance of this
