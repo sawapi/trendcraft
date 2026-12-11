@@ -134,6 +134,21 @@ describe("createRegimeHeatmap", () => {
     expect(ctx.fillRect).not.toHaveBeenCalled();
   });
 
+  it("draws the shading in render and the badge in renderAbove", () => {
+    // render runs under the candles, which would cover a badge drawn there.
+    const data = makeRegimeData([{ regime: 2, label: "trending-up", confidence: 0.9 }]);
+    const plugin = createRegimeHeatmap(data);
+    const ctx = { ctx: mockCtx(), pane: mockPaneRect, timeScale: mockTimeScale(0, 1) };
+    plugin.render(ctx as PrimitiveRenderContext, plugin.defaultState);
+    expect(ctx.ctx.fillRect).toHaveBeenCalledTimes(1);
+    expect(ctx.ctx.fillText).not.toHaveBeenCalled();
+
+    const above = { ...ctx, ctx: mockCtx() };
+    plugin.renderAbove?.(above as PrimitiveRenderContext, plugin.defaultState);
+    expect(above.ctx.fillRect).not.toHaveBeenCalled();
+    expect(above.ctx.fillText).toHaveBeenCalledTimes(1);
+  });
+
   it("renders a corner badge with the most recent regime label and confidence", () => {
     const data = makeRegimeData([
       { regime: 0, label: "trending-down", confidence: 0.6 },
@@ -144,7 +159,7 @@ describe("createRegimeHeatmap", () => {
     const ctx = mockCtx();
     const ts = mockTimeScale(0, 3);
 
-    plugin.render(
+    plugin.renderAbove?.(
       { ctx, pane: mockPaneRect, timeScale: ts } as PrimitiveRenderContext,
       plugin.defaultState,
     );
@@ -167,7 +182,7 @@ describe("createRegimeHeatmap", () => {
     ];
     const plugin = createRegimeHeatmap(data as never);
     const ctx = mockCtx();
-    plugin.render(
+    plugin.renderAbove?.(
       { ctx, pane: mockPaneRect, timeScale: mockTimeScale(0, 1) } as PrimitiveRenderContext,
       plugin.defaultState,
     );
@@ -184,7 +199,7 @@ describe("createRegimeHeatmap", () => {
     const ctx = mockCtx();
     const ts = mockTimeScale(0, 1);
 
-    plugin.render(
+    plugin.renderAbove?.(
       { ctx, pane: mockPaneRect, timeScale: ts } as PrimitiveRenderContext,
       plugin.defaultState,
     );
@@ -198,7 +213,7 @@ describe("createRegimeHeatmap", () => {
     const ctx = mockCtx();
     const ts = mockTimeScale(0, 1);
 
-    plugin.render(
+    plugin.renderAbove?.(
       { ctx, pane: mockPaneRect, timeScale: ts } as PrimitiveRenderContext,
       plugin.defaultState,
     );
@@ -226,7 +241,7 @@ describe("createRegimeHeatmap", () => {
     const ctx = mockCtx();
     const ts = mockTimeScale(2, 5); // visibleStart=2, visibleEnd=5
 
-    plugin.render(
+    plugin.renderAbove?.(
       { ctx, pane: mockPaneRect, timeScale: ts } as PrimitiveRenderContext,
       plugin.defaultState,
     );
@@ -240,7 +255,7 @@ describe("createRegimeHeatmap", () => {
     const ctx = mockCtx();
     const ts = mockTimeScale(0, 1);
 
-    plugin.render(
+    plugin.renderAbove?.(
       { ctx, pane: mockPaneRect, timeScale: ts } as PrimitiveRenderContext,
       plugin.defaultState,
     );
@@ -256,7 +271,7 @@ describe("createRegimeHeatmap", () => {
     const ctx = mockCtx();
     const ts = mockTimeScale(0, 1);
 
-    plugin.render(
+    plugin.renderAbove?.(
       { ctx, pane: mockPaneRect, timeScale: ts } as PrimitiveRenderContext,
       plugin.defaultState,
     );

@@ -93,19 +93,22 @@ export class RendererRegistry {
 
   private static readonly _emptyPrimitives: PrimitiveEntry[] = [];
 
-  /** Get all primitives for a given pane and z-order */
+  /**
+   * Get the primitives that draw in a pane's z-order pass. The `'above'`
+   * pass also returns `'below'` primitives that have a `renderAbove`.
+   * The `update` hook runs only in the primitive's own `zOrder` pass, so
+   * once per pane per frame.
+   */
   getPrimitives(paneId: string, zOrder: "below" | "above"): PrimitiveEntry[] {
     if (this._primitives.size === 0) return RendererRegistry._emptyPrimitives;
     const result: PrimitiveEntry[] = [];
     for (const entry of this._primitives.values()) {
-      if (
-        (entry.plugin.pane === paneId || entry.plugin.pane === "all") &&
-        entry.plugin.zOrder === zOrder
-      ) {
-        // Run update hook if provided
-        if (entry.plugin.update) {
-          entry.state = entry.plugin.update(entry.state);
-        }
+      const p = entry.plugin;
+      if (p.pane !== paneId && p.pane !== "all") continue;
+      if (p.zOrder === zOrder) {
+        if (p.update) entry.state = p.update(entry.state);
+        result.push(entry);
+      } else if (zOrder === "above" && p.renderAbove) {
         result.push(entry);
       }
     }

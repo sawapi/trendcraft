@@ -8,6 +8,8 @@
  * - NY Open KZ → green
  * - London Close KZ → orange
  *
+ * The shading draws under the candles and the zone labels over them.
+ *
  * @example
  * ```typescript
  * import { createChart, connectSessionZones } from '@trendcraft/chart';
@@ -73,7 +75,36 @@ function zoneToShortLabel(zone: string): string {
 
 // ---- Render ----
 
+/** Shading under the candles: one tinted column per kill-zone bar. */
 function renderSessionZones(
+  { ctx, pane, timeScale }: PrimitiveRenderContext,
+  state: SessionZonesState,
+): void {
+  const { data } = state;
+  if (data.length === 0) return;
+
+  const end = timeScale.endIndex;
+  const span = barFillSpans(timeScale.barSpacing);
+
+  withPaneClip(ctx, pane, () => {
+    for (let i = timeScale.startIndex; i < end && i < data.length; i++) {
+      const value = data[i]?.value;
+      if (!value?.inKillZone || !value.zone) continue;
+      const s = span(timeScale.indexToX(i));
+      if (!s) continue;
+      ctx.fillStyle = `rgba(${zoneToRgb(value.zone)},0.18)`;
+      ctx.fillRect(s[0], pane.y, s[1], pane.height);
+    }
+  });
+}
+
+type ZoneSpan = { zone: string; startIndex: number; endIndex: number };
+
+/**
+ * Zone labels over the candles, which would otherwise hide them where a bar
+ * reaches the top of the pane.
+ */
+function renderSessionLabels(
   { ctx, pane, timeScale, fontFamily }: PrimitiveRenderContext,
   state: SessionZonesState,
 ): void {
@@ -82,55 +113,44 @@ function renderSessionZones(
 
   const start = timeScale.startIndex;
   const end = timeScale.endIndex;
-  const span = barFillSpans(timeScale.barSpacing);
 
-  withPaneClip(ctx, pane, () => {
-    // Collect spans first, then render labels with collision avoidance so
-    // dense intraday ranges don't produce an unreadable wall of text.
-    type Span = { zone: string; startIndex: number; endIndex: number };
-    const spans: Span[] = [];
-    let spanStart = -1;
-    let spanZone = "";
+  // Collect spans first, then render labels with collision avoidance so
+  // dense intraday ranges don't produce an unreadable wall of text.
+  const spans: ZoneSpan[] = [];
+  let spanStart = -1;
+  let spanZone = "";
 
-    for (let i = start; i < end && i < data.length; i++) {
-      const point = data[i];
-      if (!point?.value) continue;
+  for (let i = start; i < end && i < data.length; i++) {
+    const point = data[i];
+    if (!point?.value) continue;
 
-      const { zone, inKillZone } = point.value;
+    const { zone, inKillZone } = point.value;
 
-      if (inKillZone && zone) {
-        const rgb = zoneToRgb(zone);
-        const s = span(timeScale.indexToX(i));
-        if (s) {
-          ctx.fillStyle = `rgba(${rgb},0.18)`;
-          ctx.fillRect(s[0], pane.y, s[1], pane.height);
+    if (inKillZone && zone) {
+      if (zone !== spanZone) {
+        if (spanStart >= 0 && spanZone) {
+          spans.push({ zone: spanZone, startIndex: spanStart, endIndex: i - 1 });
         }
-
-        if (zone !== spanZone) {
-          if (spanStart >= 0 && spanZone) {
-            spans.push({ zone: spanZone, startIndex: spanStart, endIndex: i - 1 });
-          }
-          spanStart = i;
-          spanZone = zone;
-        }
-      } else if (spanStart >= 0 && spanZone) {
-        spans.push({ zone: spanZone, startIndex: spanStart, endIndex: i - 1 });
-        spanStart = -1;
-        spanZone = "";
+        spanStart = i;
+        spanZone = zone;
       }
+    } else if (spanStart >= 0 && spanZone) {
+      spans.push({ zone: spanZone, startIndex: spanStart, endIndex: i - 1 });
+      spanStart = -1;
+      spanZone = "";
     }
-    if (spanStart >= 0 && spanZone) {
-      const lastIdx = Math.min(end - 1, data.length - 1);
-      spans.push({ zone: spanZone, startIndex: spanStart, endIndex: lastIdx });
-    }
+  }
+  if (spanStart >= 0 && spanZone) {
+    const lastIdx = Math.min(end - 1, data.length - 1);
+    spans.push({ zone: spanZone, startIndex: spanStart, endIndex: lastIdx });
+  }
 
-    renderZoneLabels(ctx, spans, timeScale, pane.y, fontFamily);
-  });
+  withPaneClip(ctx, pane, () => renderZoneLabels(ctx, spans, timeScale, pane.y, fontFamily));
 }
 
 function renderZoneLabels(
   ctx: CanvasRenderingContext2D,
-  spans: Array<{ zone: string; startIndex: number; endIndex: number }>,
+  spans: readonly ZoneSpan[],
   timeScale: { indexToX: (i: number) => number },
   paneY: number,
   fontFamily: string,
@@ -173,6 +193,7 @@ export function createSessionZones(
     zOrder: "below",
     defaultState: { data },
     render: renderSessionZones,
+    renderAbove: renderSessionLabels,
   });
 }
 

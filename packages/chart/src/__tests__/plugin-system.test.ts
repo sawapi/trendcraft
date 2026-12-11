@@ -230,6 +230,26 @@ describe("RendererRegistry", () => {
     expect(entries2[0].state).toBe(2);
   });
 
+  it("returns a 'below' primitive with renderAbove in the 'above' pass too", () => {
+    const registry = new RendererRegistry();
+    registry.registerPrimitive(
+      definePrimitive({
+        name: "zonesWithLabels",
+        pane: "main",
+        zOrder: "below",
+        defaultState: 0,
+        render: vi.fn(),
+        renderAbove: vi.fn(),
+        update: (state: number) => state + 1,
+      }),
+    );
+    expect(registry.getPrimitives("main", "below")).toHaveLength(1);
+    expect(registry.getPrimitives("main", "above")).toHaveLength(1);
+    expect(registry.getPrimitives("sub_0", "above")).toHaveLength(0);
+    // update runs in the primitive's own pass only, not again for renderAbove.
+    expect(registry.getPrimitives("main", "above")[0].state).toBe(1);
+  });
+
   it("destroyAll cleans up all renderers and primitives", () => {
     const registry = new RendererRegistry();
     const rendererDestroy = vi.fn();

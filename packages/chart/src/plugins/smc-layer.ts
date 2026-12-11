@@ -2,7 +2,9 @@
  * SMC (Smart Money Concepts) Visual Layer Plugin.
  *
  * Renders Order Blocks, Fair Value Gaps, Liquidity Sweeps, and
- * Break of Structure as a single composite PrimitivePlugin.
+ * Break of Structure as a single composite PrimitivePlugin. The zones draw
+ * under the candles; their labels, the BOS/CHoCH levels and the sweep
+ * markers draw over them.
  *
  * @example
  * ```typescript
@@ -79,12 +81,15 @@ const SWEEP_BEARISH_RGB = "239,83,80";
 
 // ---- Render helpers ----
 
+// Zones draw in two passes: `labels` false for the fill and border (under
+// the candles), true for the label (over them).
 function renderOrderBlocks(
   ctx: CanvasRenderingContext2D,
   zones: readonly SmcZone[],
   timeScale: PrimitiveRenderContext["timeScale"],
   priceScale: PrimitiveRenderContext["priceScale"],
   fontFamily: string,
+  labels: boolean,
 ): void {
   ctx.font = canvasFont(9, fontFamily);
   ctx.textAlign = "left";
@@ -104,16 +109,20 @@ function renderOrderBlocks(
     if (w <= 0 || h <= 0) continue;
 
     const rgb = zone.type === "bullish" ? BULLISH_RGB : BEARISH_RGB;
-    const alpha = zone.mitigated ? 0.05 : 0.08 + (zone.strength / 100) * 0.1;
 
-    // Fill
-    ctx.fillStyle = `rgba(${rgb},${alpha.toFixed(3)})`;
-    ctx.fillRect(startX, topY, w, h);
+    if (!labels) {
+      const alpha = zone.mitigated ? 0.05 : 0.08 + (zone.strength / 100) * 0.1;
 
-    // Border
-    ctx.strokeStyle = `rgba(${rgb},${zone.mitigated ? 0.15 : 0.4})`;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(startX, topY, w, h);
+      // Fill
+      ctx.fillStyle = `rgba(${rgb},${alpha.toFixed(3)})`;
+      ctx.fillRect(startX, topY, w, h);
+
+      // Border
+      ctx.strokeStyle = `rgba(${rgb},${zone.mitigated ? 0.15 : 0.4})`;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(startX, topY, w, h);
+      continue;
+    }
 
     // Top-left label: "Bull OB" or "Bear OB", so the direction reads without
     // relying on color ("BB" alone is easily read as a breaker block). The
@@ -132,6 +141,7 @@ function renderFvgZones(
   timeScale: PrimitiveRenderContext["timeScale"],
   priceScale: PrimitiveRenderContext["priceScale"],
   fontFamily: string,
+  labels: boolean,
 ): void {
   ctx.font = canvasFont(9, fontFamily);
   ctx.textAlign = "right";
@@ -151,19 +161,21 @@ function renderFvgZones(
     if (w <= 0 || h <= 0) continue;
 
     const rgb = zone.type === "bullish" ? FVG_BULLISH_RGB : FVG_BEARISH_RGB;
-    const alpha = zone.mitigated ? 0.04 : 0.1;
 
-    // Fill
-    ctx.fillStyle = `rgba(${rgb},${alpha})`;
-    ctx.fillRect(startX, topY, w, h);
+    if (!labels) {
+      // Fill
+      ctx.fillStyle = `rgba(${rgb},${zone.mitigated ? 0.04 : 0.1})`;
+      ctx.fillRect(startX, topY, w, h);
 
-    // Dashed border
-    ctx.save();
-    ctx.setLineDash([4, 3]);
-    ctx.strokeStyle = `rgba(${rgb},${zone.mitigated ? 0.15 : 0.35})`;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(startX, topY, w, h);
-    ctx.restore();
+      // Dashed border
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = `rgba(${rgb},${zone.mitigated ? 0.15 : 0.35})`;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(startX, topY, w, h);
+      ctx.restore();
+      continue;
+    }
 
     // Top-right label "FVG" — placed opposite of OB labels (top-left) so
     // they don't collide when an OB and an FVG overlap on the same bar.
@@ -266,19 +278,26 @@ function renderBosLevels(
 
 // ---- Main render ----
 
+/** Order block and FVG fills: drawn under the candles, as a background. */
 function renderSmcLayer(context: PrimitiveRenderContext, state: SmcState): void {
+  const { ctx, pane, timeScale, priceScale, fontFamily } = context;
+
+  withPaneClip(ctx, pane, () => {
+    renderOrderBlocks(ctx, state.orderBlocks, timeScale, priceScale, fontFamily, false);
+    renderFvgZones(ctx, state.fvgZones, timeScale, priceScale, fontFamily, false);
+  });
+}
+
+/**
+ * Zone labels, BOS/CHoCH levels and sweep markers: drawn over the candles,
+ * which would otherwise hide them where they sit on a bar.
+ */
+function renderSmcAnnotations(context: PrimitiveRenderContext, state: SmcState): void {
   const { ctx, pane, timeScale, priceScale, theme, fontFamily } = context;
 
   withPaneClip(ctx, pane, () => {
-    // Order blocks (lowest visual priority)
-    if (state.orderBlocks.length > 0) {
-      renderOrderBlocks(ctx, state.orderBlocks, timeScale, priceScale, fontFamily);
-    }
-
-    // FVG zones
-    if (state.fvgZones.length > 0) {
-      renderFvgZones(ctx, state.fvgZones, timeScale, priceScale, fontFamily);
-    }
+    renderOrderBlocks(ctx, state.orderBlocks, timeScale, priceScale, fontFamily, true);
+    renderFvgZones(ctx, state.fvgZones, timeScale, priceScale, fontFamily, true);
 
     // BOS levels
     if (state.bosLevels.length > 0) {
@@ -307,6 +326,7 @@ export function createSmcLayer(state: SmcState): PrimitivePlugin<SmcState> {
     zOrder: "below",
     defaultState: state,
     render: renderSmcLayer,
+    renderAbove: renderSmcAnnotations,
   });
 }
 

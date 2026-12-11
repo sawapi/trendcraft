@@ -3,7 +3,8 @@
  * as strength-colored horizontal bands.
  *
  * Zone opacity scales with strength score (0-100); the band height comes
- * from the zone's low/high prices.
+ * from the zone's low/high prices. The bands draw under the candles and
+ * their strength labels over them.
  * Sources are labeled: swing, pivot, VWAP, round, volumeProfile, custom.
  *
  * @example
@@ -60,16 +61,18 @@ function strengthToRgb(strength: number): string {
 
 // ---- Render ----
 
+// Bands fill the entire pane horizontally and labels pin to the right edge
+// of the pane — both are independent of the visible index range so they
+// don't flicker as the user pans/zooms.
+
+/** Bands and their edges: drawn under the candles, as a background. */
 function renderSrConfluence(
-  { ctx, pane, priceScale, fontFamily }: PrimitiveRenderContext,
+  { ctx, pane, priceScale }: PrimitiveRenderContext,
   state: SrConfluenceState,
 ): void {
   const { zones } = state;
   if (zones.length === 0) return;
 
-  // Bands fill the entire pane horizontally and labels pin to the right
-  // edge of the pane — both are independent of the visible index range so
-  // they don't flicker as the user pans/zooms.
   const left = pane.x;
   const right = pane.x + pane.width;
   const width = pane.width;
@@ -95,19 +98,38 @@ function renderSrConfluence(
       ctx.moveTo(left, bottomY);
       ctx.lineTo(right, bottomY);
       ctx.stroke();
+    }
+  });
+}
 
-      const centerY = (topY + bottomY) / 2;
-      ctx.fillStyle = `rgba(${rgb},0.7)`;
-      ctx.font = canvasFont(9, fontFamily);
-      ctx.textAlign = "right";
-      ctx.textBaseline = "middle";
+/**
+ * Strength labels at the right edge: drawn over the candles, where the
+ * latest bars would otherwise hide the levels nearest the current price.
+ */
+function renderSrLabels(
+  { ctx, pane, priceScale, fontFamily }: PrimitiveRenderContext,
+  state: SrConfluenceState,
+): void {
+  const { zones } = state;
+  if (zones.length === 0) return;
+
+  withPaneClip(ctx, pane, () => {
+    ctx.font = canvasFont(9, fontFamily);
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (const zone of zones) {
+      const topY = priceScale.priceToY(zone.high);
+      const bottomY = priceScale.priceToY(zone.low);
+      if (bottomY - topY <= 0) continue;
+
+      ctx.fillStyle = `rgba(${strengthToRgb(zone.strength)},0.7)`;
       // Strength score + touch count (when available): "how many tests has
       // this level survived" reads more directly than the score alone.
       const label =
         zone.touchCount != null && zone.touchCount > 0
           ? `S${zone.strength.toFixed(0)} · ×${zone.touchCount}`
           : `S${zone.strength.toFixed(0)}`;
-      ctx.fillText(label, right - 4, centerY);
+      ctx.fillText(label, pane.x + pane.width - 4, (topY + bottomY) / 2);
     }
   });
 }
@@ -123,6 +145,7 @@ export function createSrConfluence(
     zOrder: "below",
     defaultState: { zones },
     render: renderSrConfluence,
+    renderAbove: renderSrLabels,
   });
 }
 

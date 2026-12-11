@@ -64,12 +64,63 @@ function makeRenderContext(ctx: CanvasRenderingContext2D) {
   } as PrimitiveRenderContext;
 }
 
+// Both passes of one frame: fills under the candles, then the rest over them.
+function drawAll(plugin: ReturnType<typeof createSmcLayer>, ctx: CanvasRenderingContext2D) {
+  plugin.render(makeRenderContext(ctx), plugin.defaultState);
+  plugin.renderAbove?.(makeRenderContext(ctx), plugin.defaultState);
+}
+
 describe("createSmcLayer", () => {
   it("returns a valid PrimitivePlugin", () => {
     const plugin = createSmcLayer(EMPTY_STATE);
     expect(plugin.name).toBe("smcLayer");
     expect(plugin.pane).toBe("main");
     expect(plugin.zOrder).toBe("below");
+  });
+
+  it("draws the zones in render and their labels, levels and markers in renderAbove", () => {
+    // render runs under the candles; anything a bar could hide goes on top.
+    const plugin = createSmcLayer({
+      orderBlocks: [
+        {
+          type: "bullish",
+          high: 110,
+          low: 100,
+          startIndex: 5,
+          endIndex: 10,
+          strength: 80,
+          mitigated: false,
+        },
+      ],
+      fvgZones: [
+        {
+          type: "bearish",
+          high: 125,
+          low: 120,
+          startIndex: 3,
+          endIndex: 8,
+          strength: 60,
+          mitigated: false,
+        },
+      ],
+      sweepMarkers: [{ type: "bullish", index: 10, price: 95, label: "Sweep" }],
+      bosLevels: [{ type: "bullish", price: 120, startIndex: 15, endIndex: null, label: "BOS" }],
+    });
+    const below = mockCtx();
+    plugin.render(makeRenderContext(below), plugin.defaultState);
+    expect(below.fillRect).toHaveBeenCalledTimes(2);
+    expect(below.strokeRect).toHaveBeenCalledTimes(2);
+    expect(below.fillText).not.toHaveBeenCalled();
+    expect(below.stroke).not.toHaveBeenCalled();
+    expect(below.fill).not.toHaveBeenCalled();
+
+    const above = mockCtx();
+    plugin.renderAbove?.(makeRenderContext(above), plugin.defaultState);
+    expect(above.fillRect).not.toHaveBeenCalled();
+    expect(above.strokeRect).not.toHaveBeenCalled();
+    expect(above.fillText).toHaveBeenCalledTimes(4);
+    expect(above.stroke).toHaveBeenCalled();
+    expect(above.fill).toHaveBeenCalled();
   });
 
   it("renders nothing for empty state", () => {
@@ -108,7 +159,7 @@ describe("createSmcLayer", () => {
     const plugin = createSmcLayer(state);
     const ctx = mockCtx();
 
-    plugin.render(makeRenderContext(ctx), state);
+    drawAll(plugin, ctx);
 
     expect(ctx.fillRect).toHaveBeenCalled();
     expect(ctx.strokeRect).toHaveBeenCalled();
@@ -134,7 +185,7 @@ describe("createSmcLayer", () => {
     const plugin = createSmcLayer(state);
     const ctx = mockCtx();
 
-    plugin.render(makeRenderContext(ctx), state);
+    drawAll(plugin, ctx);
 
     expect(ctx.fillText).toHaveBeenCalledWith("Bull OB ✕", expect.any(Number), expect.any(Number));
   });
@@ -167,7 +218,7 @@ describe("createSmcLayer", () => {
       },
     });
 
-    plugin.render(makeRenderContext(ctx), state);
+    drawAll(plugin, ctx);
 
     // Mitigated alpha = 0.05
     const obFill = fillStyles.find((s) => s.includes("38,166,154"));
@@ -193,7 +244,7 @@ describe("createSmcLayer", () => {
     const plugin = createSmcLayer(state);
     const ctx = mockCtx();
 
-    plugin.render(makeRenderContext(ctx), state);
+    drawAll(plugin, ctx);
 
     expect(ctx.setLineDash).toHaveBeenCalledWith([4, 3]);
     expect(ctx.strokeRect).toHaveBeenCalled();
@@ -213,7 +264,7 @@ describe("createSmcLayer", () => {
     const plugin = createSmcLayer(state);
     const ctx = mockCtx();
 
-    plugin.render(makeRenderContext(ctx), state);
+    drawAll(plugin, ctx);
 
     expect(ctx.moveTo).toHaveBeenCalled();
     expect(ctx.fill).toHaveBeenCalled();
@@ -229,7 +280,7 @@ describe("createSmcLayer", () => {
     const plugin = createSmcLayer(state);
     const ctx = mockCtx();
 
-    plugin.render(makeRenderContext(ctx), state);
+    drawAll(plugin, ctx);
 
     expect(ctx.setLineDash).toHaveBeenCalledWith([6, 4]);
     expect(ctx.stroke).toHaveBeenCalled();
