@@ -78,17 +78,19 @@ describe("drawing-helpers", () => {
   });
 
   describe("addAutoFibExtension", () => {
-    it("creates a fibExtension drawing from A→B of the last three alternating anchors", () => {
+    it("creates a fibExtension drawing over A, B and C of the last three alternating anchors", () => {
       const id = addAutoFibExtension(env.chart, anchors);
       expect(id).not.toBeNull();
       expect(env.drawings).toHaveLength(1);
       const d = env.drawings[0];
       if (d.type !== "fibExtension") throw new Error();
-      // Last three = [3000/low/105, 4000/high/130, 5000/low/115] → A=3000, B=4000.
+      // Last three = [3000/low/105, 4000/high/130, 5000/low/115] → A=3000, B=4000, C=5000.
       expect(d.startTime).toBe(3_000);
       expect(d.startPrice).toBe(105);
       expect(d.endTime).toBe(4_000);
       expect(d.endPrice).toBe(130);
+      expect(d.pointCTime).toBe(5_000);
+      expect(d.pointCPrice).toBe(115);
       expect(d.levels).toEqual(DEFAULT_FIB_EXTENSION_LEVELS);
     });
 

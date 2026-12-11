@@ -479,7 +479,7 @@ type SeriesUpdateOptions = {
 | `rectangle` | `startTime`, `startPrice`, `endTime`, `endPrice`, `fillColor?` |
 | `channel` | `startTime`, `startPrice`, `endTime`, `endPrice`, `channelWidth`, `fillColor?` |
 | `fibRetracement` | `startTime`, `startPrice`, `endTime`, `endPrice`, `levels?` |
-| `fibExtension` | same as fibRetracement |
+| `fibExtension` | `startTime`, `startPrice` (A), `endTime`, `endPrice` (B), `pointCTime?`, `pointCPrice?` (C, defaults to A), `levels?` (defaults to `DEFAULT_FIB_EXTENSION_LEVELS`). Each level is drawn at `C + ratio × (B − A)`, from C to the right edge |
 | `textLabel` | `time`, `price`, `text`, `fontSize?`, `backgroundColor?` |
 | `arrow` | `startTime`, `startPrice`, `endTime`, `endPrice` |
 
@@ -643,13 +643,13 @@ addAutoChannelLine(chart, anchors, { extendToTime: nowMs });
 | Helper | Drawing emitted | Anchors consumed |
 |---|---|---|
 | `addAutoFibRetracement` | `fibRetracement` | latest swing high + latest swing low |
-| `addAutoFibExtension` | `fibExtension` | last three alternating swings (A→B projected, C ignored by chart) |
+| `addAutoFibExtension` | `fibExtension` | last three alternating swings as A, B and C (levels measured from C by the A→B move) |
 | `addAutoTrendLine` | `trendline` | last two same-type swings (highs → resistance, lows → support) |
 | `addAutoChannelLine` | `channel` | last three alternating swings (two same-type as base, opposite for width) |
 
 All helpers return the drawing id (so you can later `chart.removeDrawing(id)`), or `null` if insufficient anchors were supplied or the drawing feature is not registered. `extendToTime` projects the line endpoint forward using the slope of the two base anchors.
 
-Exported constants: `DEFAULT_FIB_RETRACEMENT_LEVELS`, `DEFAULT_FIB_EXTENSION_LEVELS`.
+Exported constants: `DEFAULT_FIB_RETRACEMENT_LEVELS`, `DEFAULT_FIB_EXTENSION_LEVELS`. The extension levels are the same as the default `levels` of `fibonacciExtension` in `trendcraft`, and are what a `fibExtension` drawing without `levels` draws.
 
 ## Plugin helpers
 

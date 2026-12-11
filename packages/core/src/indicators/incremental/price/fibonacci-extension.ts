@@ -17,6 +17,7 @@
 
 import { assertFiniteCandle } from "../../../core/normalize";
 import type { NormalizedCandle } from "../../../types";
+import { FIBONACCI_EXTENSION_DEFAULT_LEVELS } from "../../price/fibonacci-extension";
 import { type IndicatorSnapshot, makeSnapshot, resolveResume } from "../state-contract";
 import type { IncrementalIndicator } from "../types";
 import { cloneShallow, pushBounded, resolveLevels, validateSwingConfig } from "./swing-helpers";
@@ -69,8 +70,6 @@ export type FibonacciExtensionState = {
 /** Per-indicator schema version. Bumped on any breaking state change. */
 export const FIBONACCI_EXTENSION_VERSION = 1;
 
-const DEFAULT_LEVELS: readonly number[] = [0, 0.618, 1, 1.272, 1.618, 2, 2.618];
-
 type FibonacciExtensionParams = {
   leftBars: number;
   rightBars: number;
@@ -90,7 +89,7 @@ export function createFibonacciExtension(
     category: "mixed",
     options,
     fromState: warmUpOptions?.fromState ?? null,
-    defaults: { leftBars: 10, rightBars: 10, levels: DEFAULT_LEVELS.slice() },
+    defaults: { leftBars: 10, rightBars: 10, levels: FIBONACCI_EXTENSION_DEFAULT_LEVELS.slice() },
   });
   const { leftBars, rightBars } = validateSwingConfig(params.leftBars, params.rightBars);
   const { levels, ratioKeys } = resolveLevels(params.levels);

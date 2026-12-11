@@ -41,7 +41,14 @@ export type FibonacciExtensionValue = {
   direction: "bullish" | "bearish" | null;
 };
 
-const DEFAULT_LEVELS = [0, 0.618, 1, 1.272, 1.618, 2, 2.618];
+/**
+ * Default extension ratios, shared by the batch and incremental versions.
+ * `@trendcraft/chart` repeats this list for its `fibExtension` drawing, and a
+ * test there checks that the two stay the same.
+ */
+export const FIBONACCI_EXTENSION_DEFAULT_LEVELS: readonly number[] = [
+  0, 0.618, 1, 1.272, 1.618, 2, 2.618,
+];
 
 /**
  * Calculate Fibonacci extension levels from three alternating swing points
@@ -70,7 +77,7 @@ export function fibonacciExtension(
   candles: Candle[] | NormalizedCandle[],
   options: FibonacciExtensionOptions = {},
 ): Series<FibonacciExtensionValue> {
-  const { leftBars = 10, rightBars = 10, levels = DEFAULT_LEVELS } = options;
+  const { leftBars = 10, rightBars = 10, levels = FIBONACCI_EXTENSION_DEFAULT_LEVELS } = options;
   assertPeriod("leftBars", leftBars);
   assertPeriod("rightBars", rightBars);
 

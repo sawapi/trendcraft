@@ -180,6 +180,36 @@ reach it); a theme switch
 that changes them restyles the tooltip with no call into the group. Unset,
 the tooltip looks as before.
 
+### Fixed — Fibonacci extensions ignored point C
+
+`addAutoFibExtension` took the last three alternating swings but kept only
+A and B, and the `fibExtension` drawing measured every level from A, so the
+projected targets sat where the retracement levels would be. The drawing now
+takes an optional point C (`pointCTime`, `pointCPrice`; A when not given) and
+puts each level at `C + ratio × (B − A)`, and `addAutoFibExtension` sets C to
+the third swing. A thin dashed path joins A, B and C, in the drawing's
+`color` when it has one. A two-point drawing keeps its level prices.
+
+### Changed — Fibonacci extension lines start at C, with fewer default levels
+
+These change how existing `fibExtension` drawings look, saved ones included:
+
+- The level lines, their shading and their labels start at C (at A for a
+  two-point drawing) and run to the right edge, instead of spanning the whole
+  pane. A label that would run into the price axis moves left to stay inside
+  the pane.
+- A drawing without `levels`, such as one placed with the drawing tool or
+  saved before this release, now draws `DEFAULT_FIB_EXTENSION_LEVELS`
+  (`[0, 0.618, 1, 1.272, 1.618, 2, 2.618]`) instead of eleven levels, so it
+  loses its 23.6%, 38.2%, 50% and 78.6% lines. Give it `levels` to keep them.
+- `DEFAULT_FIB_EXTENSION_LEVELS` was `[0, 0.618, 1, 1.618, 2.618]`; it is now
+  the list above, the same as the default `levels` of `fibonacciExtension` in
+  `trendcraft`, so `addAutoFibExtension` also draws 127.2% and 200%.
+- Each of 0, 23.6, 38.2, 50, 61.8, 78.6, 100, 127.2, 161.8, 200 and
+  261.8% always gets the same colour whatever other levels are drawn, and any
+  other ratio takes a colour that no other level of the drawing uses while
+  one is left.
+
 ### Fixed — PPO, Klinger, Weis Wave and Gap Analysis drew lines instead of bars
 
 Only MACD's histogram was drawn as bars. PPO's and Klinger's histograms came
