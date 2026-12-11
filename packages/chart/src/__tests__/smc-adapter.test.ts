@@ -153,6 +153,25 @@ describe("extractSweepMarkers", () => {
     expect(markers[0].index).toBe(1);
   });
 
+  it("carries the swept level and its swing bar, so the layer can draw it", () => {
+    const data = [
+      dp({
+        isSweep: true,
+        sweep: {
+          type: "bearish",
+          sweptLevel: 130,
+          sweptLevelIndex: 4,
+          sweepExtreme: 131,
+          sweepIndex: 9,
+        },
+        recentSweeps: [],
+        recoveredThisBar: [],
+      }),
+    ];
+
+    expect(extractSweepMarkers(data)[0]).toMatchObject({ level: 130, levelIndex: 4 });
+  });
+
   it("skips bars with isSweep=false", () => {
     const data = [dp({ isSweep: false, sweep: null, recentSweeps: [], recoveredThisBar: [] })];
 

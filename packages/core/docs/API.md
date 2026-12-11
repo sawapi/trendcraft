@@ -2028,6 +2028,8 @@ interface LiquiditySweepValue {
 interface LiquiditySweep {
   type: "bullish" | "bearish";
   sweptLevel: number;                      // The swing level that was swept
+  sweptLevelIndex?: number;                // Index of the swing bar that set sweptLevel
+  sweptLevelTime?: number;                 // Time of the swing bar that set sweptLevel
   sweepExtreme: number;                    // Extreme price during sweep
   sweepIndex: number;                      // Index of sweep
   sweepTime: number;                       // Time of sweep
@@ -2037,6 +2039,8 @@ interface LiquiditySweep {
   sweepDepthPercent: number;               // How far past swing level (%)
 }
 ```
+
+`liquiditySweep()` always sets `sweptLevelIndex` and `sweptLevelTime`. With the streaming `createLiquiditySweep()`, `sweptLevelIndex` counts from the first bar the instance saw (0-based, continuing across a restored state), like `sweepIndex`. A sweep restored from a `getState()` snapshot made by an earlier version has neither field. A swing level restored from such a snapshot keeps its index but has no time, so a later sweep of that level has `sweptLevelIndex` but no `sweptLevelTime`.
 
 ---
 
@@ -2073,6 +2077,31 @@ if (hasRecentSweepSignal(candles, "bullish")) {
 | `options` | `LiquiditySweepOptions` | `{}` | Liquidity Sweep options |
 
 **Returns:** `boolean`
+
+---
+
+#### `fairValueGap(candles, options)`
+
+Detect Fair Value Gaps (FVG): three-bar gaps where the first bar's high stays below the third bar's low (bullish) or its low stays above the third bar's high (bearish). Price often comes back to fill them.
+
+```typescript
+const fvg = fairValueGap(candles, { minGapAtr: 0.5 });
+const lastFvg = fvg[fvg.length - 1].value;
+if (lastFvg.newFvg) {
+  console.log(`New ${lastFvg.newFvg.type} FVG at ${lastFvg.newFvg.low}-${lastFvg.newFvg.high}`);
+}
+```
+
+**Options:**
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `minGapPercent` | `number` | `0` | Minimum gap height as a percentage of price |
+| `minGapAtr` | `number` | `0` | Minimum gap height as a multiple of the ATR on the bar that completes the gap (`0` = off). No gap is recorded while that ATR is still warming up |
+| `atrPeriod` | `number` | `14` | ATR period for `minGapAtr` (only used when `minGapAtr` is above 0) |
+| `maxActiveFvgs` | `number` | `10` | Maximum active gaps tracked per side |
+| `partialFill` | `boolean` | `true` | Count a gap as filled once price enters it (`false`: only when price crosses the whole gap) |
+
+**Returns:** `Series<FvgValue>` with `newBullishFvg`, `newBearishFvg`, `newFvg`, `activeBullishFvgs`, `activeBearishFvgs` and `filledFvgs`. Each gap is an `FvgGap`: `{ type, high, low, startIndex, startTime, filled, filledIndex, filledTime }`. The helpers `getUnfilledFvgs(candles, options)` and `getNearestFvg(candles, options)` take the same options.
 
 ---
 

@@ -198,7 +198,13 @@ export {
   type RegimeHeatmapOptions,
 } from "./plugins/regime-heatmap";
 export { connectSessionZones, createSessionZones } from "./plugins/session-zones";
-export type { SmcLevel, SmcMarker, SmcState, SmcZone } from "./plugins/smc-layer";
+export type {
+  SmcLayerOptions,
+  SmcLevel,
+  SmcMarker,
+  SmcState,
+  SmcZone,
+} from "./plugins/smc-layer";
 export { connectSmcLayer, createSmcLayer } from "./plugins/smc-layer";
 export {
   connectSqueezeDots,

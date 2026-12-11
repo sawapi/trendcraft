@@ -700,7 +700,7 @@ Tree-shakeable visualization primitives bundled with the library:
 | Function | Description |
 |---|---|
 | `createRegimeHeatmap` / `connectRegimeHeatmap` | Background heatmap for market regimes (`trending`, `volatile`, etc.). The shading draws under the candles and the regime badge over them |
-| `createSmcLayer` / `connectSmcLayer` | Smart Money Concepts: order blocks, FVG, liquidity sweeps, BOS, CHoCH. The zones draw under the candles; their labels, the BOS/CHoCH levels and the sweep markers over them |
+| `createSmcLayer` / `connectSmcLayer` | Smart Money Concepts: order blocks, FVG, liquidity sweeps, BOS, CHoCH. The zones draw under the candles; their labels, the BOS/CHoCH levels and the sweep markers over them, each sweep with a dotted line at the level it took, from the swing bar that set it (needs `sweptLevelIndex`, which `liquiditySweep` / `createLiquiditySweep` set). Options (last argument, `SmcLayerOptions`): `showFvgMidline` draws each FVG's 50% line (default `false`); `showSweepLevels` draws the swept-level lines (default `true`). To drop thin gaps, build the FVGs with `fairValueGap(candles, { minGapAtr })` |
 | `createWyckoffPhase` / `connectWyckoffPhase` | Wyckoff phase bands (accumulation, markup, etc.) |
 | `createSrConfluence` / `connectSrConfluence` | Support/resistance confluence zones. The bands draw under the candles and their strength labels over them |
 | `createTradeAnalysis` / `connectTradeAnalysis` | MFE/MAE, holding period, streak annotations for backtest results |

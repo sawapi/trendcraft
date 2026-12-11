@@ -1134,14 +1134,18 @@ function buildLivePresets(): Record<string, LivePreset> {
     },
     fvg: {
       meta: FVG_META,
-      defaultParams: { minGapPercent: 0, maxActiveFvgs: 10 },
+      defaultParams: { minGapPercent: 0, minGapAtr: 0, atrPeriod: 14, maxActiveFvgs: 10 },
       snapshotName: "fvg",
       createFactory: factory<{
         minGapPercent?: number;
+        minGapAtr?: number;
+        atrPeriod?: number;
         maxActiveFvgs?: number;
         partialFill?: boolean;
       }>()(createFairValueGap, (p) => ({
         minGapPercent: p.minGapPercent ?? 0,
+        minGapAtr: p.minGapAtr ?? 0,
+        atrPeriod: p.atrPeriod ?? 14,
         maxActiveFvgs: p.maxActiveFvgs ?? 10,
         partialFill: p.partialFill ?? true,
       })),

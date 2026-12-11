@@ -1998,6 +1998,8 @@ interface LiquiditySweepValue {
 interface LiquiditySweep {
   type: "bullish" | "bearish";
   sweptLevel: number;                      // スイープされたスイングレベル
+  sweptLevelIndex?: number;                // そのレベルを作ったスイングバーのインデックス
+  sweptLevelTime?: number;                 // そのレベルを作ったスイングバーの時刻
   sweepExtreme: number;                    // スイープ中の極値
   sweepIndex: number;                      // スイープ発生インデックス
   sweepTime: number;                       // スイープ発生時刻
@@ -2007,6 +2009,8 @@ interface LiquiditySweep {
   sweepDepthPercent: number;               // スイングレベルからの深度（%）
 }
 ```
+
+`liquiditySweep()` は `sweptLevelIndex` と `sweptLevelTime` を常に設定します。ストリーミング版の `createLiquiditySweep()` では、`sweptLevelIndex` は `sweepIndex` と同じく、そのインスタンスが最初に受け取ったバーを 0 として数えます（復元した状態からはその続きを数えます）。以前のバージョンで作られた `getState()` のスナップショットから復元したスイープには、どちらのフィールドもありません。また、そうしたスナップショットから復元したスイングレベルはインデックスを持っていても時刻を持たないため、そのレベルが後でスイープされると `sweptLevelIndex` はあっても `sweptLevelTime` はありません。
 
 ---
 
@@ -2043,6 +2047,31 @@ if (hasRecentSweepSignal(candles, "bullish")) {
 | `options` | `LiquiditySweepOptions` | `{}` | 流動性スイープオプション |
 
 **戻り値:** `boolean`
+
+---
+
+#### `fairValueGap(candles, options)`
+
+フェアバリューギャップ（FVG）の検出。3本のバーで、1本目の高値が3本目の安値より下にある（強気）か、1本目の安値が3本目の高値より上にある（弱気）ときにできる価格の空白です。価格はこの空白を埋めに戻ってくることがよくあります。
+
+```typescript
+const fvg = fairValueGap(candles, { minGapAtr: 0.5 });
+const lastFvg = fvg[fvg.length - 1].value;
+if (lastFvg.newFvg) {
+  console.log(`新規 ${lastFvg.newFvg.type} FVG: ${lastFvg.newFvg.low}-${lastFvg.newFvg.high}`);
+}
+```
+
+**オプション:**
+| オプション | 型 | デフォルト | 説明 |
+|-----------|------|---------|-------------|
+| `minGapPercent` | `number` | `0` | ギャップの最小の高さ（価格に対する%） |
+| `minGapAtr` | `number` | `0` | ギャップの最小の高さ。ギャップが完成したバーの ATR の何倍かで指定します（`0` でオフ）。その ATR がウォームアップ中のあいだはギャップを記録しません |
+| `atrPeriod` | `number` | `14` | `minGapAtr` で使う ATR の期間（`minGapAtr` が 0 より大きいときだけ使用） |
+| `maxActiveFvgs` | `number` | `10` | 片側ごとに追跡するアクティブなギャップの最大数 |
+| `partialFill` | `boolean` | `true` | 価格がギャップに入った時点で埋まったと見なす（`false` ではギャップ全体を抜けたときだけ） |
+
+**戻り値:** `Series<FvgValue>`。各バーの値は `newBullishFvg`、`newBearishFvg`、`newFvg`、`activeBullishFvgs`、`activeBearishFvgs`、`filledFvgs` を持ちます。各ギャップは `FvgGap`（`{ type, high, low, startIndex, startTime, filled, filledIndex, filledTime }`）です。ヘルパーの `getUnfilledFvgs(candles, options)` と `getNearestFvg(candles, options)` も同じオプションを受け取ります。
 
 ---
 

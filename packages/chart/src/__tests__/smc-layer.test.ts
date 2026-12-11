@@ -1,7 +1,9 @@
+import { liquiditySweep } from "trendcraft";
 import { describe, expect, it, vi } from "vitest";
 import type { PrimitiveRenderContext } from "../core/plugin-types";
 import type { PriceScale, TimeScale } from "../core/scale";
 import type { ChartInstance, PaneRect, ThemeColors } from "../core/types";
+import { buildSmcState } from "../plugins/smc-adapter";
 import { connectSmcLayer, createSmcLayer, type SmcState } from "../plugins/smc-layer";
 
 const EMPTY_STATE: SmcState = {
@@ -272,6 +274,100 @@ describe("createSmcLayer", () => {
     expect(ctx.fillText).toHaveBeenCalledWith("BSL", expect.any(Number), expect.any(Number));
   });
 
+  it("draws a dotted line at the swept level, from the swing bar to the sweep", () => {
+    const plugin = createSmcLayer({
+      ...EMPTY_STATE,
+      sweepMarkers: [
+        { type: "bearish", index: 6, price: 132, label: "Sweep", level: 130, levelIndex: 3 },
+      ],
+    });
+    const ctx = mockCtx();
+
+    plugin.renderAbove?.(makeRenderContext(ctx), plugin.defaultState);
+
+    expect(ctx.setLineDash).toHaveBeenCalledWith([2, 2]);
+    const y = 400 - 130 * 2;
+    expect(ctx.moveTo).toHaveBeenCalledWith(3 * 8 + 4, y);
+    expect(ctx.lineTo).toHaveBeenCalledWith(6 * 8 + 4, y);
+  });
+
+  it("starts the level line at the swing bar past shallower breaches (minSweepDepth)", () => {
+    // Swing low 100 on bar 2; bars 5 and 6 dip below it by less than the
+    // 2% minimum, bar 7 sweeps it.
+    const bars = [
+      [103, 104, 102, 103],
+      [103, 104, 101, 102],
+      [102, 103, 100, 102],
+      [102, 104, 101, 103],
+      [103, 105, 101.5, 104],
+      [104, 105, 99.5, 101],
+      [101, 102, 99, 101],
+      [101, 102, 97, 101],
+    ];
+    const candles = bars.map(([open, high, low, close], i) => ({
+      time: i * 86_400_000,
+      open,
+      high,
+      low,
+      close,
+      volume: 1,
+    }));
+    const sweeps = liquiditySweep(candles, { swingPeriod: 1, minSweepDepth: 2 });
+    const plugin = createSmcLayer(buildSmcState({ sweeps }));
+    const ctx = mockCtx();
+
+    plugin.renderAbove?.(makeRenderContext(ctx), plugin.defaultState);
+
+    const y = 400 - 100 * 2;
+    expect(ctx.moveTo).toHaveBeenCalledWith(2 * 8 + 4, y);
+    expect(ctx.lineTo).toHaveBeenCalledWith(7 * 8 + 4, y);
+  });
+
+  it("draws no level line without the swing bar, or when switched off", () => {
+    const marker = { type: "bearish" as const, index: 6, price: 132, label: "Sweep", level: 130 };
+    const withoutOrigin = createSmcLayer({ ...EMPTY_STATE, sweepMarkers: [marker] });
+    const switchedOff = createSmcLayer(
+      { ...EMPTY_STATE, sweepMarkers: [{ ...marker, levelIndex: 3 }] },
+      { showSweepLevels: false },
+    );
+
+    for (const plugin of [withoutOrigin, switchedOff]) {
+      const ctx = mockCtx();
+      plugin.renderAbove?.(makeRenderContext(ctx), plugin.defaultState);
+      expect(ctx.setLineDash).not.toHaveBeenCalledWith([2, 2]);
+      // The marker itself still draws.
+      expect(ctx.fillText).toHaveBeenCalledWith("BSL", expect.any(Number), expect.any(Number));
+    }
+  });
+
+  it("draws the FVG 50% line only when asked", () => {
+    const state: SmcState = {
+      ...EMPTY_STATE,
+      fvgZones: [
+        {
+          type: "bullish",
+          high: 110,
+          low: 100,
+          startIndex: 3,
+          endIndex: 8,
+          strength: 60,
+          mitigated: false,
+        },
+      ],
+    };
+    const midY = 400 - 105 * 2;
+
+    const plain = mockCtx();
+    createSmcLayer(state).render(makeRenderContext(plain), state);
+    expect(plain.stroke).not.toHaveBeenCalled();
+
+    const ctx = mockCtx();
+    createSmcLayer(state, { showFvgMidline: true }).render(makeRenderContext(ctx), state);
+    expect(ctx.moveTo).toHaveBeenCalledWith(3 * 8 + 4, midY);
+    expect(ctx.lineTo).toHaveBeenCalledWith(8 * 8 + 4, midY);
+    expect(ctx.stroke).toHaveBeenCalledOnce();
+  });
+
   it("renders BOS levels as dashed lines with labels", () => {
     const state: SmcState = {
       ...EMPTY_STATE,
@@ -312,6 +408,33 @@ describe("connectSmcLayer", () => {
     handle.remove();
 
     expect(chart.removePrimitive).toHaveBeenCalledWith("smcLayer");
+  });
+
+  it("keeps its display options across update()", () => {
+    const chart = {
+      registerPrimitive: vi.fn(),
+      removePrimitive: vi.fn(),
+    } as unknown as ChartInstance;
+    const fvgs = [
+      {
+        time: 0,
+        value: {
+          activeBullishFvgs: [{ type: "bullish", high: 110, low: 100, startIndex: 3 }],
+          activeBearishFvgs: [],
+          filledFvgs: [],
+        },
+      },
+    ];
+
+    const handle = connectSmcLayer(chart, { fvgs }, { showFvgMidline: true });
+    handle.update({ fvgs });
+
+    const plugin = vi.mocked(chart.registerPrimitive).mock.calls[1][0] as ReturnType<
+      typeof createSmcLayer
+    >;
+    const ctx = mockCtx();
+    plugin.render(makeRenderContext(ctx), plugin.defaultState);
+    expect(ctx.stroke).toHaveBeenCalledOnce();
   });
 
   it("update() re-registers primitive with new data", () => {

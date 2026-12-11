@@ -365,12 +365,12 @@ Order Block detection. Returns `Series<{ newOrderBlock, activeOrderBlocks, mitig
 Helpers: `getActiveOrderBlocks(candles, opts?)`, `getNearestOrderBlock(candles, opts?)`.
 
 ### `liquiditySweep(candles, { swingPeriod?, maxRecoveryBars?, maxTrackedSweeps?, minSweepDepth? })`
-Liquidity Sweep detection. Returns `Series<{ isSweep, sweep, recentSweeps, recoveredThisBar }>`.
+Liquidity Sweep detection. Returns `Series<{ isSweep, sweep, recentSweeps, recoveredThisBar }>`. Each sweep: `{ type, sweptLevel, sweptLevelIndex, sweptLevelTime, sweepExtreme, sweepIndex, sweepTime, recovered, recoveredIndex, recoveredTime, sweepDepthPercent }`; `sweptLevelIndex` / `sweptLevelTime` locate the swing bar that set `sweptLevel`.
 
 Helpers: `getRecoveredSweeps(candles, opts?)`, `hasRecentSweepSignal(candles, type?, opts?)`.
 
 ### `fairValueGap(candles, opts?)`
-Fair Value Gap. Helpers: `getUnfilledFvgs()`, `getNearestFvg()`.
+Fair Value Gap. Options: `minGapPercent` (default 0), `minGapAtr` (minimum gap height as a multiple of ATR(`atrPeriod`, default 14) on the bar that completes the gap; default 0 = off), `atrPeriod` (default 14), `maxActiveFvgs` (default 10), `partialFill` (default true). Helpers: `getUnfilledFvgs()`, `getNearestFvg()`.
 
 ## Indicators — Session / Kill Zones
 
