@@ -14,6 +14,7 @@ import type {
   VLineDrawing,
 } from "../core/types";
 import { DARK_THEME } from "../core/types";
+import { DEFAULT_FIB_EXTENSION_LEVELS } from "../integration/drawing-helpers";
 import { renderDrawings } from "../renderer/drawing-renderer";
 import { makeCandle, makePane, makePriceScale, makeTimeScale, mockCtx } from "./helpers/mock-ctx";
 
@@ -170,9 +171,162 @@ describe("renderDrawings", () => {
       endPrice: 120,
     };
     renderDrawings(ctx, [ext], paneRects, priceScales, ts, dl, theme, 11);
-    // 11 default levels → labels + lines
+    // Default levels → labels + lines
     expect(ctx.fillText).toHaveBeenCalled();
     expect(ctx.stroke).toHaveBeenCalled();
+  });
+
+  describe("fibExtension levels", () => {
+    type Call = unknown[];
+    const calls = (fn: unknown): Call[] => (fn as { mock: { calls: Call[] } }).mock.calls;
+    const labelCall = (ctx: CanvasRenderingContext2D, pct: string) =>
+      calls(ctx.fillText).find((c) => String(c[0]).startsWith(pct));
+
+    it("measures each level from C by the A → B move", () => {
+      const { ctx, paneRects, priceScales, ts, dl, ps } = setup();
+      const ext: FibExtensionDrawing = {
+        id: "ext-c",
+        type: "fibExtension",
+        startTime: 1000,
+        startPrice: 90,
+        endTime: 2000,
+        endPrice: 100,
+        pointCTime: 3000,
+        pointCPrice: 95,
+        levels: [0, 1, 1.618],
+      };
+      renderDrawings(ctx, [ext], paneRects, priceScales, ts, dl, theme, 11);
+      // C + ratio × (B − A): 95, 105, 111.18 — not A + ratio × (B − A).
+      expect(labelCall(ctx, "0.0%")?.[2]).toBeCloseTo(ps.priceToY(95));
+      expect(labelCall(ctx, "100.0%")?.[2]).toBeCloseTo(ps.priceToY(105));
+      expect(labelCall(ctx, "161.8%")?.[2]).toBeCloseTo(ps.priceToY(111.18));
+    });
+
+    it("starts the level lines and labels at C and runs them to the right edge", () => {
+      const { ctx, paneRects, priceScales, ts, dl, ps } = setup();
+      const ext: FibExtensionDrawing = {
+        id: "ext-x",
+        type: "fibExtension",
+        startTime: 1000,
+        startPrice: 90,
+        endTime: 2000,
+        endPrice: 100,
+        pointCTime: 3000,
+        pointCPrice: 95,
+        levels: [1],
+      };
+      renderDrawings(ctx, [ext], paneRects, priceScales, ts, dl, theme, 11);
+      const xC = ts.indexToX(2);
+      const yLevel = Math.round(ps.priceToY(105)) + 0.5;
+      expect(ctx.moveTo).toHaveBeenCalledWith(xC, yLevel);
+      expect(ctx.lineTo).toHaveBeenCalledWith(800, yLevel);
+      expect(ctx.moveTo).not.toHaveBeenCalledWith(0, yLevel);
+      expect(labelCall(ctx, "100.0%")?.[1]).toBe(xC + 4);
+    });
+
+    it("keeps the labels inside the pane when C is near the right edge", () => {
+      const { ctx, paneRects, priceScales, ts, dl } = setup();
+      // A label wider than the room right of C, so starting at C would run
+      // into the price axis.
+      (ctx.measureText as unknown as { mockReturnValue: (v: unknown) => void }).mockReturnValue({
+        width: 700,
+      });
+      const ext: FibExtensionDrawing = {
+        id: "ext-edge",
+        type: "fibExtension",
+        startTime: 1000,
+        startPrice: 91,
+        endTime: 2000,
+        endPrice: 101,
+        pointCTime: 3000,
+        pointCPrice: 96,
+        levels: [1.272],
+      };
+      renderDrawings(ctx, [ext], paneRects, priceScales, ts, dl, theme, 11);
+      const xC = ts.indexToX(2);
+      expect(xC + 4 + 700).toBeGreaterThan(800);
+      expect(labelCall(ctx, "127.2%")?.[1]).toBe(800 - 700 - 4);
+    });
+
+    it("gives a ratio without a color of its own a color no other level uses", () => {
+      const { ctx, paneRects, priceScales, ts, dl } = setup();
+      const colorByLabel = new Map<string, string>();
+      (
+        ctx.fillText as unknown as { mockImplementation: (f: (t: string) => void) => void }
+      ).mockImplementation((text: string) => {
+        colorByLabel.set(text.split("%")[0], String(ctx.fillStyle));
+      });
+      const ext: FibExtensionDrawing = {
+        id: "ext-custom",
+        type: "fibExtension",
+        startTime: 1000,
+        startPrice: 100,
+        endTime: 2000,
+        endPrice: 110,
+        levels: [0, 0.236, 0.382, 1, 1.272, 1.5, 3.618],
+      };
+      renderDrawings(ctx, [ext], paneRects, priceScales, ts, dl, theme, 11);
+      const colors = [...colorByLabel.values()];
+      expect(colors).toHaveLength(7);
+      // 0 and 1 share the anchor grey; every other level has its own color.
+      expect(colorByLabel.get("0.0")).toBe(colorByLabel.get("100.0"));
+      expect(new Set(colors).size).toBe(6);
+    });
+
+    it("keeps a listed ratio's color whatever other levels are drawn", () => {
+      const colorOf = (levels: number[]) => {
+        const { ctx, paneRects, priceScales, ts, dl } = setup();
+        let color = "";
+        (
+          ctx.fillText as unknown as { mockImplementation: (f: (t: string) => void) => void }
+        ).mockImplementation((text: string) => {
+          if (text.startsWith("161.8%")) color = String(ctx.fillStyle);
+        });
+        const ext: FibExtensionDrawing = {
+          id: "ext-keep",
+          type: "fibExtension",
+          startTime: 1000,
+          startPrice: 100,
+          endTime: 2000,
+          endPrice: 110,
+          levels,
+        };
+        renderDrawings(ctx, [ext], paneRects, priceScales, ts, dl, theme, 11);
+        return color;
+      };
+      expect(colorOf([1.618])).toBe(colorOf([0, 0.5, 1, 1.618, 4.236]));
+    });
+
+    it("uses A as C when no C is given", () => {
+      const { ctx, paneRects, priceScales, ts, dl, ps } = setup();
+      const ext: FibExtensionDrawing = {
+        id: "ext-ab",
+        type: "fibExtension",
+        startTime: 2000,
+        startPrice: 90,
+        endTime: 3000,
+        endPrice: 100,
+        levels: [1.618],
+      };
+      renderDrawings(ctx, [ext], paneRects, priceScales, ts, dl, theme, 11);
+      const yLevel = Math.round(ps.priceToY(106.18)) + 0.5;
+      expect(ctx.moveTo).toHaveBeenCalledWith(ts.indexToX(1), yLevel);
+    });
+
+    it("draws the shared default levels when the drawing has none", () => {
+      const { ctx, paneRects, priceScales, ts, dl } = setup();
+      const ext: FibExtensionDrawing = {
+        id: "ext-default",
+        type: "fibExtension",
+        startTime: 1000,
+        startPrice: 100,
+        endTime: 2000,
+        endPrice: 110,
+      };
+      renderDrawings(ctx, [ext], paneRects, priceScales, ts, dl, theme, 11);
+      const pcts = calls(ctx.fillText).map((c) => String(c[0]).split("%")[0]);
+      expect(pcts).toEqual(DEFAULT_FIB_EXTENSION_LEVELS.map((l) => (l * 100).toFixed(1)));
+    });
   });
 
   it("renders textLabel drawing", () => {

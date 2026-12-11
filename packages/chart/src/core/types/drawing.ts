@@ -85,12 +85,27 @@ export type ChannelDrawing = DrawingBase & {
   fillColor?: string;
 };
 
+/**
+ * Fibonacci extension over three points: A (`start`) → B (`end`) is the
+ * impulse, and C (`pointC`) is the end of the pullback the targets are
+ * measured from. Each level is drawn at `C + ratio × (B − A)`, as a line that
+ * starts at C and runs to the right edge.
+ *
+ * Without `pointCTime` and `pointCPrice` (both are needed), C is A, which
+ * projects the impulse from its own start.
+ */
 export type FibExtensionDrawing = DrawingBase & {
   type: "fibExtension";
+  /** Point A: start of the impulse. */
   startTime: TimeValue;
   startPrice: number;
+  /** Point B: end of the impulse. */
   endTime: TimeValue;
   endPrice: number;
+  /** Point C: end of the pullback the levels are measured from. Defaults to A. */
+  pointCTime?: TimeValue;
+  pointCPrice?: number;
+  /** Ratios of the A → B move to draw. Defaults to `DEFAULT_FIB_EXTENSION_LEVELS`. */
   levels?: number[];
 };
 
