@@ -917,4 +917,15 @@ registerTrendCraftPresets(chart);
 
 `registerTrendCraftPresets(chart)` is an opt-in helper that registers introspection rules **and** visual presets for TrendCraft-specific indicator output shapes — e.g. `klinger` `{ kvo, signal, histogram }`, `connorsRsi` `{ crsi, ... }`, `adaptiveRsi` `{ rsi, effectivePeriod, volatilityPercentile }`, `vsa`, `emaRibbon`, `fairValueGap` / `orderBlock` box zones, `fractals`, `heikinAshi`, and more. It also registers the custom renderers those shapes need (FVG / order-block zones, fractal markers, and the Heikin-Ashi overlay, which is deprecated in favour of [`chartType: 'heikinAshi'`](#heikin-ashi)).
 
+Four of these indicators report a state for each bar, and the bundle draws the state, not only a number:
+
+| Indicator | Drawn as | `channelColors` keys |
+|---|---|---|
+| `volumeAnomaly` | Volume over its average as bars, a line at 2 (the default `highThreshold`). A flagged bar takes the colour of its level; the rest are faint. A bar can also be flagged by its z-score below the line. The warm-up bars are left out. | `high`, `extreme`, `normal` |
+| `volumeTrend` | Confidence as bars, above zero in a price uptrend and below it in a downtrend, from -100 to 100. Confirmed bars take the up / down colour, divergent ones their own. Bars with no reading are left out. | `up`, `down`, `divergence` |
+| `vsa` | Volume over its average as bars coloured by the side the bar type points to (strength: no supply, stopping volume, test, spring, effort up; weakness: no demand, upthrust, effort down; climax: climactic action, absorption), with spread over ATR as a line. A line at 1 marks both averages. The warm-up bars, before the volume average and ATR exist, are left out. | `spread`, `strength`, `weakness`, `climax`, `normal` |
+| `volatilityRegime` | The percentile the regime is classified by (the average of the ATR and bandwidth percentiles) as a line from 0 to 100, over a background shaded by regime (`normal` is left clear), with lines at the default thresholds 25, 75 and 95. | `percentile`, `low`, `high`, `extreme` |
+
+The legend names the states, and the crosshair readout gives the bar's state with its value (`1.85× average · z 2.40 · high`, `down · divergence · 32`, `stopping volume · spread 0.82 · volume 1.90`, `high · 81.5`). `normal` colours the bars in no state of note, which are otherwise drawn in the theme's secondary text colour at 40% opacity. A key a series' `channelColors` leaves out keeps its default colour, so `{ divergence: '#ffffff' }` recolours only the divergent bars.
+
 Generic shapes (band, MACD-like oscillators, plain numbers, etc.) are handled by the chart core, so this call is only needed when you feed it TrendCraft-specific indicator output. Without it those shapes fall through to generic rendering and may show no visible series. Call it once, right after `createChart`, before adding the affected indicators.

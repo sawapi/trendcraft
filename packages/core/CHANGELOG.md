@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Fixed — Volume Anomaly, Volume Trend and Volatility Regime descriptions say what they compute
+
+The `description` of three entries in `indicatorPresets` did not match the
+indicator:
+
+- `volumeAnomaly` said it used "z-score analysis". It flags a bar whose
+  volume is at least `highThreshold` times its average or `zScoreThreshold`
+  standard deviations above it, and its main reading is the ratio. It now
+  reads "Flags volume spikes: volume at least twice its average, or two
+  standard deviations above it."
+- `volumeTrend` now says what its confirmation is: whether volume confirms
+  the price trend (rising volume) or diverges from it (falling volume).
+- `volatilityRegime` now says the regime comes from the average of the ATR
+  and Bollinger bandwidth percentiles.
+
 ### Changed — Stochastics variants, CVD with a signal line and Adaptive MA are named for what they are
 
 Series labels (`__meta.label`, which a chart shows in its legend and pane

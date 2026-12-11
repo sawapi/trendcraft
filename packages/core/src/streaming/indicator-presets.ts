@@ -1436,7 +1436,8 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       {
         category: "Volume",
         name: "Volume Anomaly",
-        description: "Detects abnormal volume spikes using z-score analysis.",
+        description:
+          "Flags volume spikes: volume at least twice its average, or two standard deviations above it.",
       },
     ),
     klinger: withCompute(
@@ -1549,7 +1550,8 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       {
         category: "Volume",
         name: "Volume Trend",
-        description: "Combines price trend analysis with volume confirmation signals.",
+        description:
+          "Tells whether volume confirms the price trend (rising volume) or diverges from it (falling volume).",
         paramSchema: [
           {
             key: "pricePeriod",
@@ -1892,7 +1894,8 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       ),
       category: "Volatility",
       name: "Volatility Regime",
-      description: "Classifies market volatility as low, normal, high, or extreme.",
+      description:
+        "Classifies market volatility as low, normal, high, or extreme from the average of its ATR and Bollinger bandwidth percentiles.",
       paramSchema: [
         {
           key: "atrPeriod",

@@ -21,6 +21,7 @@
 import type { IntrospectionRule } from "./core/series-registry";
 import type { ChartInstance } from "./core/types";
 import type { IndicatorPreset } from "./integration/indicator-presets";
+import { regimePercentile, STATE_COLORS, STATE_RENDERERS } from "./integration/state-renderers";
 
 // ============================================
 // Helpers
@@ -171,7 +172,8 @@ const TRENDCRAFT_RULES: IntrospectionRule[] = [
     decompose: () => ({}),
   },
 
-  // VSA (spread + volume relative analysis)
+  // VSA (spread + volume relative analysis). Drawn by its own renderer:
+  // volume bars coloured by bar type, spread as a line.
   {
     name: "vsa",
     test: (v) => hasKeys(v, ["barType", "spreadRelative", "volumeRelative"]),
@@ -198,13 +200,18 @@ const TRENDCRAFT_RULES: IntrospectionRule[] = [
     decompose: (v) => ({ kvo: v.kvo, signal: v.signal, histogram: v.histogram }),
   },
 
-  // Volume Anomaly (ratio, isAnomaly, zScore)
+  // Volume Anomaly (ratio, isAnomaly, zScore). Drawn by its own renderer:
+  // ratio bars, a flagged bar in the colour of its level. The warm-up bars
+  // (no level yet) report a ratio of 1 that was never measured, so they
+  // carry none.
   {
     name: "volumeAnomaly",
     test: (v) => hasKeys(v, ["ratio", "isAnomaly"]),
-    seriesType: "line",
+    seriesType: "histogram",
     defaultPane: "sub",
-    decompose: (v) => ({ value: v.ratio }),
+    decompose: (v) => ({
+      ratio: (v as Record<string, unknown>).level == null ? null : v.ratio,
+    }),
   },
 
   // Weis Wave (waveVolume + direction)
@@ -216,13 +223,18 @@ const TRENDCRAFT_RULES: IntrospectionRule[] = [
     decompose: (v) => ({ value: v.waveVolume }),
   },
 
-  // Volume Trend (confidence score)
+  // Volume Trend (confidence score). Drawn by its own renderer: confidence
+  // above zero in a price uptrend and below it in a downtrend, coloured by
+  // whether volume confirms or diverges.
   {
     name: "volumeTrend",
     test: (v) => hasKeys(v, ["isConfirmed", "hasDivergence", "confidence"]),
-    seriesType: "line",
+    seriesType: "histogram",
     defaultPane: "sub",
-    decompose: (v) => ({ value: v.confidence }),
+    decompose: (v) => ({
+      confidence:
+        (v as Record<string, unknown>).priceTrend === "down" ? -(v.confidence ?? 0) : v.confidence,
+    }),
   },
 
   // Single VWAP (anchored VWAP with no bands)
@@ -319,13 +331,17 @@ const TRENDCRAFT_RULES: IntrospectionRule[] = [
     }),
   },
 
-  // Volatility Regime ({regime, atrPercentile, bandwidthPercentile})
+  // Volatility Regime ({regime, atrPercentile, bandwidthPercentile}). The
+  // regime is classified by the average of the two percentiles, so that is
+  // the line; its own renderer shades the pane by regime under it.
   {
     name: "volatilityRegime",
     test: (v) => hasKeys(v, ["regime", "atrPercentile", "bandwidthPercentile"]),
     seriesType: "line",
     defaultPane: "sub",
-    decompose: (v) => ({ value: v.atrPercentile }),
+    decompose: (v) => ({
+      percentile: regimePercentile(v as Parameters<typeof regimePercentile>[0]),
+    }),
   },
 ];
 
@@ -377,8 +393,65 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
     {
       pane: "sub",
       label: "VSA",
-      channelColors: { spread: "#2196F3", volume: "#FF9800" },
+      // Volume bars take the side their bar type points to: signs of
+      // strength in the up-candle colour, signs of weakness in the
+      // down-candle colour, a climax or absorption (high effort, side still
+      // open) in the neutral colour; a normal bar stays faint. Spread is the
+      // line over them. 1 is the average of both.
+      channelColors: { ...STATE_COLORS.vsa },
+      channelLabels: {
+        spread: "Spread",
+        strength: "Strength",
+        weakness: "Weakness",
+        climax: "Climax / absorption",
+      },
       referenceLines: [1],
+    },
+  ],
+  [
+    "volumeAnomaly",
+    {
+      pane: "sub",
+      label: "Volume Anomaly",
+      // Volume over its average as bars, a flagged bar in the colour of its
+      // level and the rest faint. The line at 2 is the default "high"
+      // threshold; a bar may also be flagged by its z-score below it.
+      channelColors: { ...STATE_COLORS.volumeAnomaly },
+      channelLabels: { high: "High", extreme: "Extreme" },
+      referenceLines: [2],
+    },
+  ],
+  [
+    "volumeTrend",
+    {
+      pane: "sub",
+      label: "Volume Trend",
+      // Confidence above zero in a price uptrend, below it in a downtrend:
+      // in the candle colours where volume confirms the trend, in the
+      // neutral colour where it diverges.
+      channelColors: { ...STATE_COLORS.volumeTrend },
+      channelLabels: { up: "Confirmed up", down: "Confirmed down", divergence: "Divergence" },
+      yRange: [-100, 100],
+      referenceLines: [0],
+    },
+  ],
+  [
+    "volatilityRegime",
+    {
+      pane: "sub",
+      label: "Volatility Regime",
+      // The percentile the regime is classified by, over a background
+      // shaded by regime ("normal" left clear), with the default
+      // thresholds: low at 25 or below, high from 75, extreme from 95.
+      channelColors: { ...STATE_COLORS.volatilityRegime },
+      channelLabels: {
+        percentile: "Percentile",
+        low: "Low",
+        high: "High",
+        extreme: "Extreme",
+      },
+      yRange: [0, 100],
+      referenceLines: [25, 75, 95],
     },
   ],
   [
@@ -517,7 +590,6 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
   // Additional Volatility
   ["standardDeviation", { color: "#795548" }],
   ["ewmaVol", { color: "#607d8b" }],
-  ["volatilityRegime", { color: "#9c27b0" }],
 
   // Additional Trend
   ["linearRegression", { color: "#ff5722" }],
@@ -586,7 +658,7 @@ export function registerTrendCraftPresets(chart: ChartInstance): void {
     chart.addPreset(name, preset);
   }
   // Register custom renderers for TrendCraft-specific visualizations
-  for (const renderer of TRENDCRAFT_RENDERERS) {
+  for (const renderer of [...TRENDCRAFT_RENDERERS, ...STATE_RENDERERS]) {
     chart.registerRenderer(renderer);
   }
 }
