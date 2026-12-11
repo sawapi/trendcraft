@@ -132,7 +132,7 @@ const KNOWN_LOW_CONTRAST = new Set([
   "supertrend.lowerBand light",
   "parabolicSar.color light",
   "hmmRegime.color dark",
-  "fractals.downPrice light",
+  "fractals.upPrice light",
   "vsa.volume light",
   "ppo.signal light",
   "ppo.histogramUp light",
@@ -177,10 +177,14 @@ const KNOWN_LOW_CONTRAST = new Set([
   "atrPercent.color light",
 ]);
 
+/** Tokens that stand for the candle colours themselves. */
+const CANDLE_TOKENS = new Set(["@up", "@down"]);
+
 /**
  * Preset colours within ΔE_OK 0.10 of a candle colour when theme colours
  * arrived (several are histogram bars meant to match the candles, which
  * belong on "@up" / "@down"). Same rule as above: fixed entries leave.
+ * "@up" / "@down" are the candle colours on purpose and are not checked.
  */
 const KNOWN_NEAR_CANDLES = new Set([
   "macd.histogramUp dark",
@@ -199,10 +203,6 @@ const KNOWN_NEAR_CANDLES = new Set([
   "supertrend.lowerBand dark",
   "supertrend.upperBand light",
   "supertrend.lowerBand light",
-  "fractals.upPrice dark",
-  "fractals.downPrice dark",
-  "fractals.upPrice light",
-  "fractals.downPrice light",
   "ppo.histogramUp dark",
   "ppo.histogramDown dark",
   "ppo.histogramUp light",
@@ -299,6 +299,7 @@ describe("preset colours", () => {
   it.each(cases)(
     "%s (%s) stays clear of the candle colours, or is a known exception",
     (id, color, theme) => {
+      if (CANDLE_TOKENS.has(color)) return;
       const drawn = opaqueOver(resolveThemeColor(color, theme), theme.background);
       const clear = [theme.upColor, theme.downColor].every(
         (candle) => deltaE(drawn, candle) >= MIN_FROM_CANDLES,

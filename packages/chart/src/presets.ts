@@ -363,7 +363,13 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
     {
       pane: "main",
       label: "Fractals",
-      channelColors: { upPrice: "#ef5350", downPrice: "#26a69a" },
+      // An up fractal (a swing high) is an up-pointing triangle above the
+      // bar in the up-candle colour, a down fractal (a swing low) a
+      // down-pointing triangle below it in the down-candle colour, so shape,
+      // place and colour all say the same thing. Theme tokens, so the
+      // triangles follow the theme's candle colours. The legend names both.
+      channelColors: { upPrice: "@up", downPrice: "@down" },
+      channelLabels: { upPrice: "Up fractal", downPrice: "Down fractal" },
     },
   ],
   [
@@ -677,38 +683,36 @@ const TRENDCRAFT_RENDERERS: SeriesRendererPlugin[] = [
     priceRange: () => [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY],
   }),
 
-  // Fractal ▲▼ Markers
+  // Fractal ▲▼ Markers: ▲ above an up fractal's high, ▼ below a down
+  // fractal's low, in the series' channel colours.
   defineSeriesRenderer({
     type: "fractals",
-    render: ({ ctx, series, timeScale, priceScale }: SeriesRenderContext) => {
+    render: ({ ctx, series, timeScale, priceScale, theme }: SeriesRenderContext, config) => {
       const data = series.data as { value: unknown }[];
+      const colors = (config as { channelColors?: Record<string, string> }).channelColors;
+      const upColor = colors?.upPrice ?? theme.upColor;
+      const downColor = colors?.downPrice ?? theme.downColor;
       const start = timeScale.startIndex;
       const end = timeScale.endIndex;
       const size = 5;
       const offset = 8;
+      // `dir` -1 points the apex up, 1 points it down.
+      const triangle = (x: number, y: number, dir: number, color: string) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(x, y + dir * size);
+        ctx.lineTo(x - size, y - dir * size);
+        ctx.lineTo(x + size, y - dir * size);
+        ctx.closePath();
+        ctx.fill();
+      };
       for (let i = start; i < end && i < data.length; i++) {
         const v = data[i]?.value as { upPrice?: number | null; downPrice?: number | null } | null;
         if (!v) continue;
         const x = timeScale.indexToX(i);
-        if (v.upPrice != null) {
-          const y = priceScale.priceToY(v.upPrice) - offset;
-          ctx.fillStyle = "#ef5350";
-          ctx.beginPath();
-          ctx.moveTo(x, y + size);
-          ctx.lineTo(x - size, y - size);
-          ctx.lineTo(x + size, y - size);
-          ctx.closePath();
-          ctx.fill();
-        }
+        if (v.upPrice != null) triangle(x, priceScale.priceToY(v.upPrice) - offset, -1, upColor);
         if (v.downPrice != null) {
-          const y = priceScale.priceToY(v.downPrice) + offset;
-          ctx.fillStyle = "#26a69a";
-          ctx.beginPath();
-          ctx.moveTo(x, y - size);
-          ctx.lineTo(x - size, y + size);
-          ctx.lineTo(x + size, y + size);
-          ctx.closePath();
-          ctx.fill();
+          triangle(x, priceScale.priceToY(v.downPrice) + offset, 1, downColor);
         }
       }
     },

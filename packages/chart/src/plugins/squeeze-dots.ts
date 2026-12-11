@@ -1,9 +1,21 @@
 /**
- * Squeeze Dots Plugin — Visualizes Bollinger squeeze events as a horizontal
- * row of dots at the bottom of the price pane, modeled after the TTM Squeeze
- * convention (Carter): red dot on bars where volatility is in the lowest
- * percentile (squeeze active), green dot on the bar where the squeeze
- * releases.
+ * Squeeze Dots Plugin — Visualizes squeeze events as a horizontal row of
+ * dots at the bottom of the price pane, after the TTM Squeeze convention:
+ * a red dot on each bar the squeeze is on, a green dot on the bar it
+ * releases ("fires"), the first bar with the squeeze off after a run of
+ * squeeze bars.
+ *
+ * Two kinds of input are accepted:
+ *
+ * - A per-bar state, `{ time, value: boolean }` for every bar (`true` while
+ *   the squeeze is on, e.g. Bollinger Bands inside the Keltner Channel).
+ *   Red dots mark the bars that are on, and a green dot marks each bar
+ *   whose state turns from on to off.
+ * - Squeeze events such as `bollingerSqueeze()` output (`{ time, type:
+ *   "squeeze" }`). These mark the bar a squeeze was detected, not every bar
+ *   it lasts — a long squeeze is reported again every few bars — so a bar
+ *   without an event says nothing about whether the squeeze ended. They
+ *   get red dots only; no release is drawn from them.
  *
  * The dots ride along a faint guide rail near the pane's bottom edge so they
  * never collide with candles.
@@ -11,12 +23,21 @@
  * @example
  * ```typescript
  * import { createChart, connectSqueezeDots } from '@trendcraft/chart';
- * import { bollingerSqueeze } from 'trendcraft';
+ * import { bollingerBands, keltnerChannel } from 'trendcraft';
  *
  * const chart = createChart(el);
  * chart.setCandles(candles);
- * const signals = bollingerSqueeze(candles);
- * const handle = connectSqueezeDots(chart, signals, candles);
+ * // TTM-style squeeze: Bollinger Bands (20, 2) inside Keltner (20, 1.5 ATR)
+ * const bb = bollingerBands(candles, { period: 20, stdDev: 2 });
+ * const kc = keltnerChannel(candles, { emaPeriod: 20, atrPeriod: 20, multiplier: 1.5 });
+ * const state = bb.map((b, i) => {
+ *   const k = kc[i].value;
+ *   const { upper, lower } = b.value;
+ *   const on = upper != null && lower != null && k.upper != null && k.lower != null &&
+ *     upper < k.upper && lower > k.lower;
+ *   return { time: b.time, value: on };
+ * });
+ * const handle = connectSqueezeDots(chart, state, candles);
  * // Later: handle.remove();
  * ```
  */
@@ -28,12 +49,25 @@ import type { ChartInstance } from "../core/types";
 
 // ---- Types (duck-typed; no core dependency) ----
 
+/** A detected squeeze, e.g. one entry of `bollingerSqueeze()` output. */
 type SqueezeSignal = {
   time: number;
   type: "squeeze";
   bandwidth?: number;
   percentile?: number;
 };
+
+/** The squeeze state of one bar: `true` while the squeeze is on. */
+type SqueezeState = {
+  time: number;
+  value: boolean;
+};
+
+/**
+ * One entry of the squeeze input: a per-bar state or a squeeze event (see
+ * the module comment for how each is drawn).
+ */
+export type SqueezeDotsInput = SqueezeSignal | SqueezeState;
 
 type CandleRef = { time: number };
 
@@ -53,7 +87,7 @@ export type SqueezeDotsOptions = {
 type SqueezeDotsState = {
   /** Sorted, unique candle indices where squeeze is active */
   squeezeIndices: readonly number[];
-  /** Indices where the squeeze has just released (squeeze→no-squeeze transition) */
+  /** Indices of the first squeeze-off bar after a run of squeeze bars */
   releaseIndices: readonly number[];
   options: Required<SqueezeDotsOptions>;
 };
@@ -71,24 +105,31 @@ const DEFAULT_OPTIONS: Required<SqueezeDotsOptions> = {
 // ---- Helpers ----
 
 function computeIndices(
-  signals: readonly SqueezeSignal[],
+  signals: readonly SqueezeDotsInput[],
   candles: readonly CandleRef[],
 ): { squeezeIndices: number[]; releaseIndices: number[] } {
   const timeToIdx = new Map<number, number>();
   for (let i = 0; i < candles.length; i++) timeToIdx.set(candles[i].time, i);
 
+  // Bars known to be on, and bars known to be off. Only a per-bar state can
+  // say a bar is off; a bar with no entry is unknown, not off.
   const squeezeSet = new Set<number>();
+  const offSet = new Set<number>();
   for (const s of signals) {
     const idx = timeToIdx.get(s.time);
-    if (idx != null) squeezeSet.add(idx);
+    if (idx == null) continue;
+    if ("value" in s && typeof s.value === "boolean") {
+      (s.value ? squeezeSet : offSet).add(idx);
+    } else {
+      squeezeSet.add(idx);
+    }
   }
   const squeezeIndices = Array.from(squeezeSet).sort((a, b) => a - b);
 
-  // Release = the bar immediately after a squeeze bar that itself isn't a squeeze bar.
+  // Release = a bar reported off whose previous bar is on.
   const releaseIndices: number[] = [];
   for (const i of squeezeIndices) {
-    const next = i + 1;
-    if (next < candles.length && !squeezeSet.has(next)) releaseIndices.push(next);
+    if (offSet.has(i + 1)) releaseIndices.push(i + 1);
   }
 
   return { squeezeIndices, releaseIndices };
@@ -147,12 +188,13 @@ function renderSqueezeDots(
  * Create a PrimitivePlugin that renders TTM-style squeeze dots along the
  * bottom of the price pane.
  *
- * @param signals - Output of `bollingerSqueeze()` (or any compatible shape)
+ * @param signals - Per-bar squeeze state (`{ time, value: boolean }`), or
+ *   squeeze events such as `bollingerSqueeze()` output (no release dots)
  * @param candles - Candle array used to map signal timestamps → bar indices
  * @param options - Visual customization
  */
 export function createSqueezeDots(
-  signals: readonly SqueezeSignal[],
+  signals: readonly SqueezeDotsInput[],
   candles: readonly CandleRef[],
   options: SqueezeDotsOptions = {},
 ): PrimitivePlugin<SqueezeDotsState> {
@@ -171,7 +213,7 @@ export function createSqueezeDots(
 
 type SqueezeDotsHandle = {
   /** Replace the squeeze data with a new computation */
-  update(signals: readonly SqueezeSignal[], candles: readonly CandleRef[]): void;
+  update(signals: readonly SqueezeDotsInput[], candles: readonly CandleRef[]): void;
   /** Remove the dots from the chart */
   remove(): void;
 };
@@ -180,13 +222,14 @@ type SqueezeDotsHandle = {
  * Connect squeeze dots to a chart instance.
  *
  * @param chart - ChartInstance to attach to
- * @param signals - Output of `bollingerSqueeze()`
+ * @param signals - Per-bar squeeze state (`{ time, value: boolean }`), or
+ *   squeeze events such as `bollingerSqueeze()` output (no release dots)
  * @param candles - Candle array used to map signal timestamps → bar indices
  * @param options - Visual customization
  */
 export function connectSqueezeDots(
   chart: ChartInstance,
-  signals: readonly SqueezeSignal[],
+  signals: readonly SqueezeDotsInput[],
   candles: readonly CandleRef[],
   options: SqueezeDotsOptions = {},
 ): SqueezeDotsHandle {

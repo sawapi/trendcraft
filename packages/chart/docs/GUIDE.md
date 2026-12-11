@@ -315,7 +315,7 @@ A colour can also name a theme colour instead of giving one. `color` and `channe
 
 | Token | Colour |
 |---|---|
-| `'@up'`, `'@down'` | The theme's `upColor` / `downColor`, for lines that mean what the candles mean |
+| `'@up'`, `'@down'` | The theme's `upColor` / `downColor`, for lines and marks that mean what the candles mean (the Fractals preset's triangles) |
 | `'@profit'`, `'@profitSoft'`, `'@loss'`, `'@lossSoft'` | Profit-side and loss-side lines (take-profit and stop levels); the soft shade is a second line of the same meaning |
 | `'@neutral'` | A state that is neither (a sideways regime) |
 | `'@palette.N'` | Entry `N` of the theme palette, wrapping at its length |

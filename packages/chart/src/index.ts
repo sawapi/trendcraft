@@ -203,6 +203,7 @@ export { connectSmcLayer, createSmcLayer } from "./plugins/smc-layer";
 export {
   connectSqueezeDots,
   createSqueezeDots,
+  type SqueezeDotsInput,
   type SqueezeDotsOptions,
 } from "./plugins/squeeze-dots";
 export { connectSrConfluence, createSrConfluence } from "./plugins/sr-confluence";

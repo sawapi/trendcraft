@@ -74,6 +74,41 @@ series label, and the row's accessible name includes the line names. The
 crosshair readout shows each value under its line name in place of the
 data key. Clicking the row still shows or hides the whole series.
 
+### Fixed — Fractals pointed the wrong way, in swapped colours
+
+`registerTrendCraftPresets()` drew an up fractal (a swing high) as a red
+down-pointing triangle above the bar and a down fractal (a swing low) as a
+teal up-pointing triangle below it, so the shape read as the opposite
+swing. An up fractal is now an up-pointing triangle above the bar's high
+in the up-candle colour (`'@up'`) and a down fractal a down-pointing
+triangle below its low in the down-candle colour (`'@down'`): shape, place
+and colour all point the same way, and the triangles follow a theme's own
+`upColor` / `downColor`. They take the series' `channelColors` (`upPrice`,
+`downPrice`), which they used to ignore, and the legend names both, "Up
+fractal" and "Down fractal", each with its own swatch, where it showed one
+colour.
+
+### Changed — squeeze dots draw a release only from a per-bar state
+
+Callers that pass squeeze events (`{ time, type: "squeeze" }`, such as
+`bollingerSqueeze()` output) to `connectSqueezeDots()` /
+`createSqueezeDots()` no longer get release dots: each event gets a red dot
+and nothing else. To get the green release dot, pass the per-bar state
+instead, `{ time, value: boolean }` (`true` while the squeeze is on): red
+dots mark the bars that are on and a green dot the first bar that is off
+after them, the bar the squeeze fires. The new `SqueezeDotsInput` type
+describes both kinds of entry.
+
+Before, a green release dot was drawn on every bar after an event that had
+no event of its own. `bollingerSqueeze()` reports a squeeze once and then
+again every few bars while it lasts, so that put release dots in the middle
+of a squeeze, and a long squeeze looked mostly green. An event says nothing
+about the bars after it, so release dots now come only from the state.
+
+The indicator showcase's Bollinger Squeeze signal now uses the TTM
+definition, Bollinger Bands (20, 2) inside the Keltner Channel (20,
+1.5 × ATR), as a per-bar state.
+
 ### Fixed — ATR Stops lines looked like the candles and read the wrong way
 
 The ATR Stops preset drew the long stop in the down-candle red and the
