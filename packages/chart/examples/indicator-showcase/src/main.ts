@@ -31,6 +31,7 @@ import { createPluginsPanel, type PluginsPanelHandle } from "./plugins-panel";
 import type { SidebarEntry } from "./sidebar";
 import { createSidebar } from "./sidebar";
 import { createSignalsPanel, type RsiPaneProvider, type SignalsPanelHandle } from "./signals-panel";
+import { createSmaLineProvider } from "./sma-lines";
 
 type Timeframe = "daily" | "intraday";
 
@@ -143,20 +144,23 @@ const sidebarAPI = createSidebar(sidebarEl, catalog, {
     // and hand the same instance a different color mid-session.
     return replaceIndicator(id, id, params);
   },
-  onAddExtra({ presetId, snapshotName, params }) {
+  onAddExtra({ presetId, snapshotName, params, paletteColor }) {
+    const overrides: Record<string, unknown> = { ...resolveParams(presetId, params), snapshotName };
     // A "+" copy gets its own colour, so two MACDs or two bands can be told
-    // apart; replaceIndicator keeps it across later param edits.
-    const color = EXTRA_COLORS[extraColorIndex++ % EXTRA_COLORS.length];
-    return tryAdd(presetId, {
-      ...resolveParams(presetId, params),
-      snapshotName,
-      series: { color },
-    });
+    // apart; replaceIndicator keeps it across later param edits. A copy a
+    // signal adds takes the palette's next colour like any other line.
+    if (!paletteColor) {
+      overrides.series = { color: EXTRA_COLORS[extraColorIndex++ % EXTRA_COLORS.length] };
+    }
+    return tryAdd(presetId, overrides);
   },
   onRemoveExtra(snapshotName) {
+    // A manual change to a signal's SMA line hands it back to the user.
+    smaLines.forget(snapshotName);
     conn.remove(snapshotName);
   },
   onChangeExtraParams({ presetId, snapshotName, params }) {
+    smaLines.forget(snapshotName);
     return replaceIndicator(presetId, snapshotName, params);
   },
 });
@@ -230,6 +234,21 @@ const rsiPane: RsiPaneProvider = {
 };
 
 // ============================================
+// SMA lines for the MA Cross signal
+// ============================================
+//
+// MA Cross draws its SMA(5) and SMA(25) as sidebar SMA copies: an SMA of
+// that period already on (from the row or a "+" copy) is reused, and turning
+// the signal off removes only the copies it added that the user has not
+// edited or removed since.
+
+const smaLines = createSmaLineProvider({
+  conn: () => conn,
+  add: (period) => sidebarAPI.addExtra("sma", { period }),
+  remove: (snapshotName) => sidebarAPI.removeExtra(snapshotName),
+});
+
+// ============================================
 // Mount / unmount
 // ============================================
 
@@ -294,6 +313,7 @@ function mount(timeframe: Timeframe, mode: Mode, selection: Selection = EMPTY_SE
   signalsPanel = createSignalsPanel(scrollSlot, currentCandles, chart, {
     initialActive: selection.signals,
     rsiPane,
+    smaLines,
   });
   if (mode === "live" && simulator) {
     livePanel.bindSimulator(simulator);

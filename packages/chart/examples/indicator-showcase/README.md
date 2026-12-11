@@ -36,6 +36,11 @@ pnpm dev
   (with their params), plugins and signals; plugins and signals are rebuilt
   against the new candles.
 - **Signals panel** — overlay detected signals (crosses, divergences, …).
+  MA Cross draws the SMA(5) and SMA(25) lines with a triangle at each cross
+  (up for a golden cross, down for a death cross). The lines are SMA copies
+  in the sidebar: an SMA(5) or SMA(25) that is already on is used as it is,
+  and turning the signal off removes only the copies it added, unless you
+  changed them.
   RSI Divergence adds RSI(14) when no RSI is on, so its RSI-pane connectors
   show; turning the signal off removes that RSI again unless you changed it.
 - **Plugins panel** — toggle Regime Heatmap, SMC Layer, Wyckoff Phase, etc.
