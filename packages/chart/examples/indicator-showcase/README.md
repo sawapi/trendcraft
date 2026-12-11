@@ -28,8 +28,15 @@ pnpm dev
   further on (wrapping round to the start), so copies stay inside the data
   (see `src/anchored-vwap.ts`).
 - **Timeframe toggle (Daily / 1H)** — the bundled daily sample data, or a synthetic
-  1-hour dataset (14 days × 24 bars, see `src/data-intraday.ts`) so the
-  intraday-only Session Zones plugin (ICT kill-zone backgrounds) can be demo'd.
+  1-hour dataset (14 days × 24 bars, see `src/data-intraday.ts`) for the items
+  built from the hours inside each day: VWAP, TWAP, ORB, Session Breakout and
+  the Session Zones and Market Profile plugins. On daily bars every bar is a
+  whole session, so VWAP, TWAP, ORB and Session Breakout only trace the bars,
+  Session Zones fills the whole chart and Market Profile profiles a single
+  bar. Their rows carry an `intraday` tag (hover it for why), and while one is
+  on with the daily data a notice above the chart names it, with a
+  `Switch to 1H` button. The notice also explains FVG and Gap Analysis, which
+  show little in the bundled data (see `src/timeframe-notes.ts`).
 - **Static / Live toggle** — replays the dataset bar-by-bar through
   `connectIndicators({ live })`, exercising the same code path that production
   live feeds use. Switching mode or timeframe keeps the selected indicators

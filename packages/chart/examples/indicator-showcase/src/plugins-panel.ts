@@ -47,6 +47,7 @@ import {
 type LiquiditySweepValue = Awaited<ReturnType<typeof liquiditySweep>>[number]["value"];
 
 import type { LiveSource } from "./live-simulator";
+import { createTag, intradayTag } from "./timeframe-notes";
 
 // Per-plugin update signatures vary (zones[], smc sources, regime data, etc.).
 // Each spec pairs the matching `recompute` shape with its own handle, so
@@ -75,6 +76,8 @@ type PluginSpec = {
 export type PluginsPanelHandle = {
   /** Ids of the plugins currently connected, in activation order. */
   getActiveIds(): string[];
+  /** Display name of a plugin, for messages about it. */
+  getLabel(id: string): string;
   /** Remove the panel DOM + detach every active plugin from the chart. */
   destroy(): void;
 };
@@ -165,7 +168,7 @@ const SPECS: PluginSpec[] = [
   {
     id: "sessionZones",
     label: "Session Zones",
-    description: "ICT kill-zone backgrounds (needs intraday data)",
+    description: "ICT kill-zone backgrounds",
     build: (candles) => {
       const handle = connectSessionZones(chartRef, killZones(candles));
       return {
@@ -347,6 +350,8 @@ export function createPluginsPanel(
      * because a build captures the candle history it was given.
      */
     initialActive?: readonly string[];
+    /** Called after a plugin is turned on or off from its row. */
+    onChange?: () => void;
   } = {},
 ): PluginsPanelHandle {
   chartRef = chart;
@@ -386,6 +391,8 @@ export function createPluginsPanel(
 
     row.appendChild(checkbox);
     row.appendChild(text);
+    const tagInfo = intradayTag(spec.id);
+    if (tagInfo) row.appendChild(createTag(tagInfo, "margin-top:2px;"));
     panelRoot.appendChild(row);
 
     const applyActive = (isActive: boolean) => {
@@ -425,7 +432,10 @@ export function createPluginsPanel(
       }
     };
     toggles.set(spec.id, toggle);
-    row.addEventListener("click", toggle);
+    row.addEventListener("click", () => {
+      toggle();
+      opts.onChange?.();
+    });
   }
 
   for (const id of opts.initialActive ?? []) {
@@ -435,6 +445,9 @@ export function createPluginsPanel(
   return {
     getActiveIds() {
       return [...active.keys()];
+    },
+    getLabel(id) {
+      return SPECS.find((s) => s.id === id)?.label ?? id;
     },
     destroy() {
       for (const conn of liveConns.values()) conn.disconnect();

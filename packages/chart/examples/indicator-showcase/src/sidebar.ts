@@ -15,6 +15,7 @@
 import type { IndicatorCategory, ParamSchema } from "trendcraft";
 import { type ActiveBarItem, createActiveBar } from "./active-bar";
 import { bumpUntilUnique, createParamInput, isValidParam } from "./param-input";
+import { createTag } from "./timeframe-notes";
 
 /** Sidebar entry derived from IndicatorPreset */
 export type SidebarEntry = {
@@ -25,6 +26,11 @@ export type SidebarEntry = {
   category: IndicatorCategory;
   overlay: boolean;
   params: ParamSchema[];
+  /**
+   * Small tag on the row (for example "intraday" for items that need
+   * intraday data), with a tooltip that says why.
+   */
+  tag?: { text: string; title: string };
   /** Line shown under the parameter fields, from the current params. */
   hint?: (params: Record<string, unknown>) => string;
   /**
@@ -191,7 +197,8 @@ export function createSidebar(
       entry.name.toLowerCase().includes(q) ||
       entry.shortName.toLowerCase().includes(q) ||
       entry.description.toLowerCase().includes(q) ||
-      entry.id.toLowerCase().includes(q)
+      entry.id.toLowerCase().includes(q) ||
+      (entry.tag?.text.toLowerCase().includes(q) ?? false)
     );
   }
 
@@ -327,6 +334,8 @@ export function createSidebar(
         descEl.textContent = entry.name;
         labelWrap.appendChild(descEl);
         row.appendChild(labelWrap);
+
+        if (entry.tag) row.appendChild(createTag(entry.tag));
 
         // Overlay badge
         if (entry.overlay) {
