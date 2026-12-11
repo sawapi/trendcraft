@@ -39,6 +39,8 @@ type SignalSpec = {
   description: string;
   /** Mirrors onto an RSI sub-pane, which the host's `RsiPaneProvider` keeps mounted. */
   usesRsiPane?: boolean;
+  /** Periods of the SMA lines drawn with it, which the host's `SmaLineProvider` keeps mounted. */
+  smaLines?: readonly number[];
   connect: (candles: NormalizedCandle[], env: SignalEnv) => PluginHandle | null;
 };
 
@@ -59,6 +61,19 @@ type SignalEnv = {
  */
 export type RsiPaneProvider = {
   acquire(): string;
+  release(): void;
+};
+
+/**
+ * Lets the host show the SMA lines a signal is read from as ordinary SMA
+ * indicators, so they appear in the host's own indicator list and an SMA
+ * that is already on is not drawn a second time. `acquire` makes sure an SMA
+ * of each period is mounted, reusing one that is already on; `release`
+ * removes only the ones `acquire` added. Like `RsiPaneProvider.release`,
+ * `release` is called when the user turns the signal off, not on `destroy`.
+ */
+export type SmaLineProvider = {
+  acquire(periods: readonly number[]): void;
   release(): void;
 };
 
@@ -108,6 +123,13 @@ function drawTriangle(
 
 type LabelRect = { x: number; y: number; w: number; h: number };
 
+/** Whether `r` overlaps any rectangle in `placed`. */
+function overlapsAny(r: LabelRect, placed: readonly LabelRect[]): boolean {
+  return placed.some(
+    (p) => r.x < p.x + p.w && p.x < r.x + r.w && r.y < p.y + p.h && p.y < r.y + r.h,
+  );
+}
+
 /**
  * Pill-shaped label with a small triangular tail pointing back toward
  * (anchorX, anchorY). The pill itself is offset; the tail visually connects
@@ -135,11 +157,9 @@ function drawAnchoredLabel(
   const labelY = placement === "above" ? anchorY - gap - h : anchorY + gap;
   const labelX = anchorX - w / 2;
   const r = 3;
-  const overlaps = placed.some(
-    (p) => labelX < p.x + p.w && p.x < labelX + w && labelY < p.y + p.h && p.y < labelY + h,
-  );
-  if (overlaps) return false;
-  placed.push({ x: labelX, y: labelY, w, h });
+  const rect = { x: labelX, y: labelY, w, h };
+  if (overlapsAny(rect, placed)) return false;
+  placed.push(rect);
 
   ctx.fillStyle = bg;
   ctx.beginPath();
@@ -179,11 +199,16 @@ function drawAnchoredLabel(
 
 // ---- Signal: MA Cross (5/25) -----------------------------------------------
 
+/** Periods of the fast and slow SMA the cross is read from. */
+const MA_CROSS_FAST = 5;
+const MA_CROSS_SLOW = 25;
+
 type CrossEvent = { index: number; price: number; type: "golden" | "dead" };
 
 function makeMaCrossPlugin(candles: NormalizedCandle[]) {
-  const gc = goldenCross(candles);
-  const dc = deadCross(candles);
+  const periods = { short: MA_CROSS_FAST, long: MA_CROSS_SLOW };
+  const gc = goldenCross(candles, periods);
+  const dc = deadCross(candles, periods);
   const events: CrossEvent[] = [];
   for (let i = 0; i < candles.length; i++) {
     if (gc[i]?.value) events.push({ index: i, price: candles[i].low, type: "golden" });
@@ -201,19 +226,44 @@ function makeMaCrossPlugin(candles: NormalizedCandle[]) {
       clipToPane(ctx, pane);
       const start = timeScale.startIndex;
       const end = timeScale.endIndex;
-      for (const ev of state.events) {
+      // A cross whose triangle would cover one already drawn is skipped
+      // (newest first, so the latest cross keeps its mark): zoomed out,
+      // crosses a few bars apart would otherwise pile up into one blot. The
+      // two lines still show every cross, and zooming in marks each of them.
+      const size = 6;
+      const placed: LabelRect[] = [];
+      for (let k = state.events.length - 1; k >= 0; k--) {
+        const ev = state.events[k];
         if (ev.index < start || ev.index >= end) continue;
         const x = timeScale.indexToX(ev.index);
         const y = priceScale.priceToY(ev.price);
-        if (ev.type === "golden") {
-          drawTriangle(ctx, x, y + 6, 6, "up", BULL);
-        } else {
-          drawTriangle(ctx, x, y - 6, 6, "down", BEAR);
-        }
+        const golden = ev.type === "golden";
+        const apexY = golden ? y + size : y - size;
+        const rect = {
+          x: x - size,
+          y: golden ? apexY : apexY - size * 1.4,
+          w: size * 2,
+          h: size * 1.4,
+        };
+        if (overlapsAny(rect, placed)) continue;
+        placed.push(rect);
+        drawTriangle(ctx, x, apexY, size, golden ? "up" : "down", golden ? BULL : BEAR);
       }
       ctx.restore();
     },
   });
+}
+
+/**
+ * Connect the MA Cross signal's triangles. The SMA(5) and SMA(25) lines the
+ * cross is read from are mounted by the host's `SmaLineProvider` (see
+ * `smaLines` on the spec), so the reader can see why each triangle is there.
+ */
+function connectMaCross(candles: NormalizedCandle[]): PluginHandle | null {
+  const plugin = makeMaCrossPlugin(candles);
+  if (!plugin) return null;
+  chartRef.registerPrimitive(plugin);
+  return { remove: () => chartRef.removePrimitive(plugin.name) };
 }
 
 // ---- Signal: RSI Divergence (drawn on price pane) --------------------------
@@ -341,13 +391,10 @@ const SPECS: SignalSpec[] = [
   {
     id: "maCross",
     label: "MA Cross (5/25)",
-    description: "Golden / Death cross of SMA(5) and SMA(25) — triangle markers",
-    connect: (candles) => {
-      const plugin = makeMaCrossPlugin(candles);
-      if (!plugin) return null;
-      chartRef.registerPrimitive(plugin);
-      return { remove: () => chartRef.removePrimitive(plugin.name) };
-    },
+    description:
+      "SMA(5) and SMA(25) lines (added if not on); a triangle where they cross (up = golden, down = death cross)",
+    smaLines: [MA_CROSS_FAST, MA_CROSS_SLOW],
+    connect: (candles) => connectMaCross(candles),
   },
   {
     id: "rsiDivergence",
@@ -398,6 +445,8 @@ export function createSignalsPanel(
     /** Signals to show right away (used when the panel is rebuilt). */
     initialActive?: readonly string[];
     rsiPane?: RsiPaneProvider;
+    /** Mounts the SMA lines of signals with `smaLines`; without it they are not drawn. */
+    smaLines?: SmaLineProvider;
   } = {},
 ): SignalsPanelHandle {
   chartRef = chart;
@@ -461,6 +510,7 @@ export function createSignalsPanel(
     };
 
     const rsiPane = spec.usesRsiPane ? opts.rsiPane : undefined;
+    const smaLines = spec.smaLines ? opts.smaLines : undefined;
     const toggle = () => {
       const existing = active.get(spec.id);
       if (existing) {
@@ -468,11 +518,14 @@ export function createSignalsPanel(
         active.delete(spec.id);
         applyActive(false);
         rsiPane?.release();
+        smaLines?.release();
       } else {
         const rsiPaneId = rsiPane?.acquire() ?? DEFAULT_RSI_PANE_ID;
+        if (spec.smaLines) smaLines?.acquire(spec.smaLines);
         const handle = spec.connect(candles, { rsiPaneId });
         if (!handle) {
           rsiPane?.release();
+          smaLines?.release();
           console.warn(`Signal ${spec.id} produced no events for the current dataset`);
           flashEmpty();
           return;

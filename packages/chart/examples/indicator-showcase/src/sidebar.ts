@@ -46,6 +46,11 @@ type ExtraInstance = {
   presetId: string;
   snapshotName: string;
   params: Record<string, unknown>;
+  /**
+   * Take the next colour of the chart's palette, like a primary instance,
+   * instead of a "+" copy colour (set for copies added through `addExtra`).
+   */
+  paletteColor?: boolean;
 };
 
 /**
@@ -70,6 +75,14 @@ export type SidebarAPI = {
   updateActive: (activeIds: Set<string>) => void;
   /** Toggle a primary instance as if its row were clicked (fires `onToggle`). */
   setPrimaryActive: (id: string, active: boolean) => void;
+  /**
+   * Add an extra instance with these params, as the "+" button does but
+   * without changing them to differ from the others (fires `onAddExtra`).
+   * Returns its snapshotName, or null when the indicator rejected the params.
+   */
+  addExtra: (presetId: string, params: Record<string, unknown>) => string | null;
+  /** Remove an extra instance as its pill's remove button does (fires `onRemoveExtra`). */
+  removeExtra: (snapshotName: string) => void;
   /** Element that auxiliary panels (plugins, signals) should be appended into
    * so they share the sidebar's single scroll viewport. */
   getScrollSlot: () => HTMLElement;
@@ -482,6 +495,20 @@ export function createSidebar(
       else activeIds.delete(id);
       if (!callbacks.onToggle(id, active, getParams(id))) activeIds.delete(id);
       renderList();
+      renderActiveBar();
+    },
+    addExtra(presetId, params) {
+      const snapshotName = nextExtraKey(presetId);
+      const extra: ExtraInstance = { presetId, snapshotName, params, paletteColor: true };
+      extraInstances.set(snapshotName, extra);
+      const added = callbacks.onAddExtra(extra);
+      if (!added) extraInstances.delete(snapshotName);
+      renderActiveBar();
+      return added ? snapshotName : null;
+    },
+    removeExtra(snapshotName) {
+      if (!extraInstances.delete(snapshotName)) return;
+      callbacks.onRemoveExtra(snapshotName);
       renderActiveBar();
     },
     getScrollSlot() {
