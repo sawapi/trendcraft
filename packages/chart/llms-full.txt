@@ -198,6 +198,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — ORB, Session Breakout and Swing Points are drawn as flat levels
+
+With `registerTrendCraftPresets()`, the Opening Range Breakout's high and
+low, the Session Breakout's range high and low (the previous session's), and
+the Swing Points' last confirmed swing high and low were drawn as a line
+through every bar. Each of them holds one level for a run of bars and then
+jumps to the next, so the line joined one session's range, or one swing's
+level, to the next with a slanted stroke: a price the indicator never
+held. Each run of one level is now one flat segment across the slots of its
+bars, with a break where the level changes, as Pivot Points are drawn. While
+the opening range is still forming, each bar that widens it starts a new
+segment. The values, the legend and the crosshair readout are unchanged.
+
 ### Added — EMA Ribbon lines are named after their periods
 
 The EMA Ribbon showed one legend swatch under `EMA Ribbon`, and the
