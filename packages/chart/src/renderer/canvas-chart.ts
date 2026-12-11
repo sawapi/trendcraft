@@ -74,6 +74,7 @@ import { isFiniteOHLC, summarizeIssues } from "../core/validation";
 import { type InteractionOptionsUpdate, Viewport } from "../core/viewport";
 import { APPLY_WITH_ORIGIN, attachViewportOrigin } from "../core/viewport-origin";
 import { INDICATOR_PRESETS, type IndicatorPreset } from "../integration/indicator-presets";
+import { metaChannelLabels } from "../integration/meta-line-labels";
 import { introspect } from "../integration/series-introspector";
 import { ChartAria } from "./chart-aria";
 import type { DrawingTool } from "./drawing-tool";
@@ -822,6 +823,9 @@ export class CanvasChart implements ChartInstance {
 
     // Introspect the series
     const result = introspect(series, config);
+    // Line names the series carries in `__meta.lineLabels`, when neither the
+    // caller nor a preset names its lines.
+    result.config.channelLabels ??= metaChannelLabels(series, result.rule);
 
     // Auto-assign color if not explicitly set. Prefer the first palette entry
     // not already in use by another live series — this keeps the

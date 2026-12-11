@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — EMA Ribbon lines are named after their periods
+
+The EMA Ribbon showed one legend swatch under `EMA Ribbon`, and the
+crosshair readout listed its lines as `ema1` … `ema5`, so a reader could not
+tell which line had which period. A series' `__meta.lineLabels` now become
+its line names (`channelLabels`) when it is added to a chart, if neither the
+series nor its preset gives any and there are as many names as lines
+(`introspect()` in `@trendcraft/chart/headless` does not read them). `emaRibbon()` names its
+lines after its periods, so the legend reads
+`EMA Ribbon(8, 13, 21, 34, 55) ● EMA 8 ● EMA 13 …`, each swatch in its
+line's colour, and the readout shows `EMA 8:` and so on. Periods edited in
+the preset's new fields are named the same way.
+
 ### Changed — size limits for the next release
 
 The main entry's budget goes from 46 kB to 48 kB, and the React and Vue

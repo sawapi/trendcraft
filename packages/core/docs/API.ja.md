@@ -253,6 +253,10 @@ interface EmaRibbonValue {
 - `bullish` = 短期EMAが長期EMAより上に整列している状態
 - `expanding` = EMA間のスプレッドが拡大中（トレンド加速）
 
+結果の `__meta.label` は期間を短い順に示し（`"EMA Ribbon(8, 13, 21, 34, 55)"`）、`__meta.lineLabels` は `values` の順に各線の名前を示す（`["EMA 8", "EMA 13", ...]`）。
+
+`indicatorPresets` / `livePresets` の `emaRibbon` は、線ごとの期間 `period1` … `period5`（既定 8, 13, 21, 34, 55）を受け取り、`paramSchema` にそれぞれの入力欄がある。`periods` 配列を渡すと `period1` … `period5` より優先され（そのとき `period1` … `period5` は使われない）、期間の数は任意。
+
 ---
 
 ### トレンド
@@ -6962,6 +6966,7 @@ const myCustom = tagSeries(myData, {
 | `overlay` | `boolean` | `true` = 価格スケールを共有（メインペインに重ね描画）。`false` = 独立スケール（サブペイン）が必要。 |
 | `yRange` | `[min, max]?` | Y 軸の固定レンジ（オシレーターなら例えば `[0, 100]`）。 |
 | `referenceLines` | `number[]?` | 水平参照線の値（RSI なら `[30, 70]` など）。 |
+| `lineLabels` | `string[]?` | 値が線のリストのとき、各線の名前をリストの順に並べたもの（EMA Ribbon なら `["EMA 8", "EMA 13", ...]`）。 |
 
 レンダラーは `overlay` をペイン配置に、`yRange` を軸設定に翻訳できます。描画を行わない利用者はメタデータを無視できます。
 

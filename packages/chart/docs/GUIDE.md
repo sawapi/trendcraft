@@ -186,7 +186,7 @@ chart.addIndicator(highestLowest(candles, { period: 20 }), {
 });
 ```
 
-The legend then reads `Range 20 ● High ● Low`, each swatch in its line's colour, and the crosshair readout shows `High:` and `Low:` in place of the data keys. The ATR Stops preset names its four lines this way.
+The legend then reads `Range 20 ● High ● Low`, each swatch in its line's colour, and the crosshair readout shows `High:` and `Low:` in place of the data keys. The ATR Stops preset names its four lines this way. A series can also name its lines in `__meta.lineLabels`, which the chart reads when no `channelLabels` is given: `emaRibbon()` does, so a ribbon reads `EMA Ribbon(8, 13, 21, 34, 55) ● EMA 8 ● EMA 13 …` without any options.
 
 The keys must be ones the series is drawn with: here those of the `{ highest, lowest }` shape the chart recognises. For a shape of your own, register a rule first (see [Custom introspection rules](#custom-introspection-rules)).
 

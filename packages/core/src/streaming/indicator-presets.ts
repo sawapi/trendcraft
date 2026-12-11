@@ -162,7 +162,13 @@ import { linearRegressionChannelSeries } from "../indicators/trend/linear-regres
 import { ATR_PERCENT_META } from "../indicators/volatility/atr-filter";
 import type { NormalizedCandle, Series } from "../types";
 import type { PriceSource, SeriesMeta, TaggedSeries } from "../types/candle";
-import { cvdPresetOptions, livePresets } from "./live-presets";
+import {
+  cvdPresetOptions,
+  EMA_RIBBON_PRESET_PERIODS,
+  type EmaRibbonPresetParams,
+  emaRibbonPresetPeriods,
+  livePresets,
+} from "./live-presets";
 import type { LiveIndicatorFactory } from "./types";
 
 // ============================================
@@ -397,11 +403,23 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
         "Self-adjusting moving average that tracks price more closely than traditional MAs.",
       paramSchema: [period(14)],
     }),
-    emaRibbon: withCompute("emaRibbon", (c, p) => emaRibbon(c, { periods: p.periods }), {
-      category: "Moving Averages",
-      name: "EMA Ribbon",
-      description: "Multiple EMAs at different periods forming a visual ribbon for trend strength.",
-    }),
+    emaRibbon: withCompute<EmaRibbonPresetParams>(
+      "emaRibbon",
+      (c, p) => emaRibbon(c, { periods: emaRibbonPresetPeriods(p) }),
+      {
+        category: "Moving Averages",
+        name: "EMA Ribbon",
+        description:
+          "Multiple EMAs at different periods forming a visual ribbon for trend strength.",
+        // One field per line, `period1` … `period5`. A `periods` array passed
+        // in takes precedence over all five (see `emaRibbonPresetPeriods`).
+        paramSchema: Object.entries(EMA_RIBBON_PRESET_PERIODS).map(([key, def], i) => ({
+          ...period(def),
+          key,
+          label: `Period ${i + 1}`,
+        })),
+      },
+    ),
     dema: withCompute("dema", (c, p) => dema(c, { period: p.period ?? 20, source: p.source }), {
       category: "Moving Averages",
       name: "Double Exponential Moving Average",
