@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — Weis Wave and Gap Analysis had a faint legend and faint bars
+
+Weis Wave and Gap Analysis are read by the colour of their bars: a wave's
+direction, a gap's side. Their bars were drawn in the theme's volume
+colours, which are faint and look like the volume bars in the pane above,
+and their legend swatch, pane label and crosshair readout were in the faint
+up-volume colour, hard to read. The bars now take the theme's up and down
+candle colours (`upColor`, `downColor`), and the legend, pane label and
+readout take the up colour, so they match the bars. A `color` given to the
+series still fills every bar and colours its legend. Plain
+`type: "histogram"` series, such as volume, and one-channel histograms
+drawn by rules added with `chart.addRule` keep the volume colours.
+
 ### Added — EMA Ribbon lines are named after their periods
 
 The EMA Ribbon showed one legend swatch under `EMA Ribbon`, and the
@@ -336,9 +349,10 @@ both histograms, were drawn as lines. Now:
 - **PPO and Klinger** draw their histogram as bars behind the two lines,
   like MACD, in the preset's up and down colours.
 - **Weis Wave** draws a bar per bar of each wave, in the theme's up or down
-  volume colour by the wave's direction.
-- **Gap Analysis** draws gap-ups above zero and gap-downs below it, so the
-  two directions read apart. The info overlay shows a gap-down as negative.
+  candle colour by the wave's direction.
+- **Gap Analysis** draws gap-ups above zero and gap-downs below it, in the
+  theme's up and down candle colours, so the two directions read apart. The
+  info overlay shows a gap-down as negative.
 - Both keep zero in their pane's range, so the bars stand on it and their
   heights can be compared.
 
@@ -396,8 +410,7 @@ A series added with `type: "histogram"` and a `color` drew its bars in the
 theme's up / down volume colours, while its legend swatch showed the given
 colour. The `color` now fills every bar. Without a `color`, bars still
 follow the candle's direction in the volume colours, and the swatch takes
-the up colour instead of a palette colour that matched no bar. This also
-affects the Gap Analysis and Weis Wave presets, which draw such a histogram.
+the up colour instead of a palette colour that matched no bar.
 Multi-channel series typed as a histogram, such as MACD, keep their first
 channel colour for the swatch.
 

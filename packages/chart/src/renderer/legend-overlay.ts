@@ -186,7 +186,7 @@ export class LegendOverlay {
    */
   private _swatches(s: InternalSeries, label: string, fallback: string): string {
     const dot = (c: string) => `<span class="tc-legend-dot" style="background:${c}"></span>`;
-    const own = cssColor(seriesColor(s.config, this._theme), fallback);
+    const own = cssColor(seriesColor(s.config, this._theme, s._rule), fallback);
     const names = s.config.channelLabels ?? {};
     const keys = Object.keys(names);
     if (keys.length === 0) return `${dot(own)}${label}`;

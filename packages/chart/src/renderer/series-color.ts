@@ -1,5 +1,13 @@
+import type { IntrospectionRule } from "../core/series-registry";
 import { resolveSeriesColors, themePalette } from "../core/theme-colors";
 import type { SeriesConfig, ThemeColors } from "../core/types";
+
+/**
+ * Built-in one-channel histogram rules whose bars are read by their colour
+ * (a wave's direction, a gap's side), so they are drawn in the theme's candle
+ * colours rather than its faint volume colours.
+ */
+export const CANDLE_COLOR_HISTOGRAMS: ReadonlySet<string> = new Set(["weisWave", "gapAnalysis"]);
 
 /**
  * The colour that stands for a series in its legend swatch and labels.
@@ -11,11 +19,15 @@ import type { SeriesConfig, ThemeColors } from "../core/types";
  *
  * Colour tokens are resolved against `theme`. A series with no colour at all
  * takes the theme text colour, or, for a `type: "histogram"` series, its
- * up-volume or up-candle colour (see below).
+ * up-volume or up-candle colour (see below). `rule` is the shape the series
+ * was detected as, when known: a one-channel histogram read by the colour of
+ * its bars (Weis Wave, Gap Analysis) is drawn in the candle colours, so its
+ * swatch is too.
  */
 export function seriesColor(
   raw: Pick<SeriesConfig, "color" | "channelColors" | "type" | "histogramColorBy">,
   theme: ThemeColors,
+  rule?: Pick<IntrospectionRule, "name"> | null,
 ): string {
   const config = resolveSeriesColors(raw, theme);
   if (config.color) return config.color;
@@ -29,7 +41,10 @@ export function seriesColor(
   // A single histogram with no colour of its own is drawn in the theme's
   // up / down volume colours, or its candle colours when coloured by sign
   // or change, so its swatch takes that up colour. A multi-channel series
-  // typed "histogram" (MACD) has its channel colours.
+  // typed "histogram" (MACD) has its channel colours. A one-channel
+  // histogram read by its colours (Weis Wave, Gap Analysis) is drawn in the
+  // candle colours.
+  if (rule && CANDLE_COLOR_HISTOGRAMS.has(rule.name)) return theme.upColor;
   if (config.type === "histogram") {
     const byCandle = (config.histogramColorBy ?? "candle") === "candle";
     return byCandle ? theme.volumeUp : theme.upColor;
