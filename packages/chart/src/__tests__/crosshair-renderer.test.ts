@@ -64,6 +64,29 @@ describe("renderCrosshair", () => {
     expect(texts).toContain(label);
   });
 
+  // The volume axis reads "5.0M" but the crosshair label gave the raw number.
+  it("labels the volume pane in the volume axis format", () => {
+    const ctx = mockCtx();
+    const volumePane = makePane("volume", 100);
+    const volumeScale = makePriceScale(100, 0, 10_000_000);
+    const vs = makeViewportState({ crosshairIndex: 5, mouseY: 50, activePaneId: "volume" });
+    renderCrosshair(
+      ctx,
+      vs,
+      [volumePane],
+      new Map([["volume", volumeScale]]),
+      ts,
+      740,
+      100,
+      theme,
+      11,
+      candles,
+    );
+    const texts = vi.mocked(ctx.fillText).mock.calls.map((c) => String(c[0]));
+    expect(texts).toContain("5.0M");
+    expect(texts.some((t) => /^\d{5,}$/.test(t))).toBe(false);
+  });
+
   it("keeps the time on intraday bars", () => {
     const ctx = mockCtx();
     const zoned = Object.assign(makeTimeScale(50, 800), { timeZone: "Asia/Tokyo" });

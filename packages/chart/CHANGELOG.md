@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — the crosshair label on the volume pane gave the raw number
+
+On the volume pane the crosshair's price-axis label read `4626173` while the
+axis beside it reads `5.0M`. The label now uses the axis's K/M/B notation.
+
 ### Fixed — the Wyckoff sub-phase chip showed the raw value
 
 The chip next to the Wyckoff phase badge printed the sub-phase as the core
