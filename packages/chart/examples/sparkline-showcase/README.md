@@ -1,7 +1,7 @@
 # sparkline-showcase
 
 Catalog demo for the `@trendcraft/chart/sparkline` subpath — small inline
-canvases (32 px tall, about 100–170 px wide here) for ticker tables and dashboards.
+canvases (32 px tall, as wide as their column) for ticker tables and dashboards.
 
 ## Setup
 
@@ -33,7 +33,9 @@ pnpm dev
   (their `colors` follow the page's colour tokens). The hover tooltip follows
   too, through the `--tc-sparkline-tooltip-*` custom properties set per theme
   in `index.html`. The initial theme follows the OS setting.
-- **Regenerate** — reseeds the synthetic price series.
+- **Data** — every price series is generated; the first ten rows borrow
+  familiar ticker names, the rest are made up.
+- **Regenerate** — reseeds the synthetic price series; the ticker names stay.
 
 ## When to read this code
 
