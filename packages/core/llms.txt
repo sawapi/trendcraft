@@ -170,7 +170,7 @@ const bt = TrendCraft.from(candles)
 ### Adaptive
 - `adaptiveRsi(candles, opts?)` — RSI with volatility-adaptive period
 - `adaptiveBollinger(candles, opts?)` — Bollinger Bands with kurtosis-adaptive multiplier
-- `adaptiveMa(candles, opts?)` — MA with efficiency-ratio-adaptive smoothing
+- `adaptiveMa(candles, opts?)` — KAMA + ER: KAMA's line (at default constants) plus each bar's efficiency ratio and smoothing constant
 - `adaptiveStochastics(candles, opts?)` — Stochastics with ADX-adaptive lookback
 
 ### Other

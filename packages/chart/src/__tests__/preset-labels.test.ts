@@ -74,4 +74,31 @@ describe("preset labels", () => {
     chart.destroy();
     vi.restoreAllMocks();
   });
+
+  // Variants of one formula drawn side by side must not share a name: the
+  // legend and pane titles are all that tells them apart.
+  it("tells the Stochastics and CVD variants apart", () => {
+    el = document.createElement("div");
+    document.body.appendChild(el);
+    const chart = createChart(el, { width: 800, height: 400 });
+    registerTrendCraftPresets(chart);
+    chart.setCandles(candles);
+    const conn = connectIndicators(chart, { presets: indicatorPresets, candles });
+    conn.add("stochastics");
+    conn.add("stochastics", { slowing: 7 });
+    conn.add("fastStochastics");
+    conn.add("slowStochastics");
+    conn.add("cvd");
+    conn.add("cvdWithSignal");
+    expect(chart.getAllSeries().map((s) => s.label)).toEqual([
+      "Stoch(14, 3, 3)",
+      "Stoch(14, 3, 7)",
+      "Fast Stoch(14, 3)",
+      "Slow Stoch(14, 3)",
+      "CVD",
+      "CVD + EMA(9)",
+    ]);
+    conn.disconnect();
+    chart.destroy();
+  });
 });

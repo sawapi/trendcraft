@@ -1,9 +1,10 @@
 /**
- * Adaptive Moving Average indicator
+ * Adaptive Moving Average indicator (KAMA + ER)
  *
- * An MA that adjusts its smoothing speed based on the Efficiency Ratio (ER).
- * Similar to KAMA but additionally exposes the efficiency ratio and
- * smoothing constant for analysis.
+ * Kaufman's adaptive moving average: it adjusts its smoothing speed based on
+ * the Efficiency Ratio (ER). With the default constants its line is KAMA's;
+ * it additionally returns the efficiency ratio and smoothing constant of
+ * each bar for analysis.
  *
  * - Trending market (ER close to 1) -> fast smoothing (follows price closely)
  * - Choppy market (ER close to 0) -> slow smoothing (filters noise)
@@ -48,8 +49,10 @@ export type AdaptiveMaValue = {
  * 2. SC = (ER * (fastConstant - slowConstant) + slowConstant)^2
  * 3. AMA = AMA[prev] + SC * (Price - AMA[prev])
  *
- * The computation is similar to KAMA, but this function also exposes the
- * efficiency ratio and smoothing constant at each bar for analysis.
+ * With the default constants the line is the same as `kama` with
+ * `period: erPeriod`; this function also exposes the efficiency ratio and
+ * smoothing constant at each bar for analysis. The series label is
+ * `KAMA + ER(erPeriod)`.
  *
  * @param candles - OHLCV candle data
  * @param options - Adaptive MA configuration

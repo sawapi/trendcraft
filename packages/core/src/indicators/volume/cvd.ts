@@ -22,10 +22,10 @@
 
 import { containingCandleIndices } from "../../core/mtf-context";
 import { ensureNormalized } from "../../core/normalize";
-import { tagSeries } from "../../core/tag-series";
+import { tagSeries, withLabelParams } from "../../core/tag-series";
 import type { Candle, NormalizedCandle, Series } from "../../types";
 import { assertPeriod } from "../../utils/validate-period";
-import { CVD_META } from "../indicator-meta";
+import { CVD_META, CVD_SIGNAL_META } from "../indicator-meta";
 import type { SessionDefinition } from "../session/session-definition";
 import { type CvdAnchor, cvdPeriodKey, isUpVolume, resolveCvdAnchor } from "./volume-delta";
 
@@ -263,6 +263,9 @@ export function cvd(
 /**
  * Calculate CVD with an optional smoothing EMA and a signal line
  *
+ * The series label names the signal line, `CVD + EMA(signalPeriod)` (e.g.
+ * `CVD + EMA(9)`), so it is not taken for a plain `cvd()` series.
+ *
  * @param candles - Array of candles (raw or normalized)
  * @param options - Smoothing and signal period options
  * @returns Series of CVD + signal values
@@ -307,5 +310,5 @@ export function cvdWithSignal(
       signal: signalValues[i],
     },
   }));
-  return tagSeries(result, { kind: "cvdWithSignal", overlay: false, label: "CVD" });
+  return tagSeries(result, withLabelParams(CVD_SIGNAL_META, [signalPeriod]));
 }

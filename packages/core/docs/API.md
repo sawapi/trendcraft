@@ -484,6 +484,8 @@ interface StochasticsValue {
 }
 ```
 
+The series label names all three periods, `Stoch(kPeriod, dPeriod, slowing)` (`"Stoch(14, 3, 3)"` by default). `fastStochastics` and `slowStochastics` are named after themselves with the two periods they take: `"Fast Stoch(14, 3)"` and `"Slow Stoch(14, 3)"`.
+
 ---
 
 #### `dmi(candles, options)`
@@ -1349,6 +1351,8 @@ interface CvdWithSignalValue {
   signal: number | null;    // Signal line (EMA of CVD), null during warmup
 }
 ```
+
+The series label names the signal line, `CVD + EMA(signalPeriod)` (`"CVD + EMA(9)"` by default), so it is not taken for plain `cvd`, which is `"CVD"`.
 
 ---
 
@@ -6626,7 +6630,7 @@ const result = adaptiveBollinger(candles, { period: 20, baseStdDev: 2 });
 
 ### `adaptiveMa(candles, options?)`
 
-Moving average that adjusts smoothing speed based on the Efficiency Ratio (ER). Trending markets get fast smoothing; choppy markets get slow smoothing.
+Kaufman's adaptive moving average: it adjusts smoothing speed based on the Efficiency Ratio (ER). Trending markets get fast smoothing; choppy markets get slow smoothing. With the default constants the line is the same as `kama` with `period: erPeriod`; this function also returns the ER and smoothing constant of each bar. The series label is `KAMA + ER(erPeriod)`, so it is not taken for plain `kama`, which is `KAMA(period)`.
 
 ```typescript
 const result = adaptiveMa(candles, { erPeriod: 10 });

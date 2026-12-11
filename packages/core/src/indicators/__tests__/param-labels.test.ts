@@ -87,7 +87,7 @@ describe("indicator labels carry their parameters", () => {
     ["ewmaVol", "EWMA Vol(0.94)"],
     // Untagged until now, so the chart fell back to the preset's fixed name.
     ["adaptiveRsi", "Adaptive RSI(14, 6, 28)"],
-    ["adaptiveMa", "Adaptive MA(10)"],
+    ["adaptiveMa", "KAMA + ER(10)"],
     ["adaptiveBollinger", "Adaptive BB(20, 2)"],
     ["adaptiveStochastics", "Adaptive Stoch(14)"],
     ["volatilityRegime", "Vol Regime(14, 100)"],
