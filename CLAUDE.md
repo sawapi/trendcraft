@@ -26,6 +26,7 @@ Package-level commands:
 - **core:** `pnpm test:crossval` runs the TA-Lib cross-validation, `pnpm bench` the benchmarks, and `pnpm exec size-limit` the bundle size check.
 - **chart:**
   - `pnpm test:e2e` runs the Playwright browser tests (see `e2e/README.md`).
+  - `pnpm test:perf` runs the timing tests alone. CI runs them in their own step and skips them in `pnpm test` with `SKIP_PERF_TESTS=1`.
   - `pnpm size-check` checks the bundle sizes.
   - `pnpm gen:llms` regenerates `llms-full.txt` after doc changes. CI fails on drift.
 

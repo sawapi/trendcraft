@@ -1,6 +1,7 @@
 /// <reference types="vitest/config" />
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
+import { configDefaults } from "vitest/config";
 import dts from "vite-plugin-dts";
 import { dualFormatDts } from "../../scripts/dts-dual-format";
 
@@ -49,5 +50,11 @@ export default defineConfig({
       "react/**/*.test.{ts,tsx}",
       "vue/**/*.test.{ts,tsx}",
     ],
+    // CI runs the timing tests alone in their own step (`pnpm test:perf`),
+    // away from the other test files that share the runner's CPUs.
+    exclude:
+      process.env.SKIP_PERF_TESTS === "1"
+        ? [...configDefaults.exclude, "src/__tests__/performance.test.ts"]
+        : configDefaults.exclude,
   },
 });
