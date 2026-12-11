@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — head-and-shoulders necklines missed the troughs, and unconfirmed patterns looked confirmed
+
+`connectPricePatterns()` drew a head-and-shoulders neckline from the left
+shoulder to the right shoulder at the two trough prices, so with a sloped
+neckline one trough sat above the line and the other below it. The neckline
+now runs through the two troughs (the two peaks, for the inverse pattern),
+from the left shoulder to the right shoulder, and on to the breakout bar
+once price has broken it; such a pattern stays drawn while only that
+extension is in view. The measured-move projector starts on the
+neckline, at the breakout bar or under the right shoulder, where it used to
+start from the right shoulder's peak, and the body shading closes along the
+neckline instead of along a flat line at its last price.
+
+A pattern whose `confirmed` is `false` is now drawn with its lines and
+shading at half opacity; its labels stay at full strength, and its zigzag
+stays solid so it is not mistaken for the dashed neckline.
+`PricePatternSignal` takes the detector's `confirmed` and `breakoutTime`,
+both optional; a signal without `confirmed` is drawn as confirmed, as
+before. Double tops and bottoms are drawn as before, apart from that fading.
+
+`chart.addPatterns()` drew a sloped neckline from the pattern's start price
+at its first bar to its end price ten bars past its last, so it missed the
+troughs it was measured from. It now follows the neckline's slope through
+them, from the first bar to ten bars past the last.
+
 ### Added — EMA Ribbon lines are named after their periods
 
 The EMA Ribbon showed one legend swatch under `EMA Ribbon`, and the
