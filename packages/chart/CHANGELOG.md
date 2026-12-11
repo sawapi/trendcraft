@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 `addBacktest()` drew an exit by signal, the default exit reason, in the
 same blue as the entry marker, so the two ends of a trade could not be told
 apart. A signal exit is now magenta (`#e040fb`), and every exit marker is
-a square, so an exit differs from the round entry marker in shape as well
+a diamond, so an exit differs from the round entry marker in shape as well
 as in colour. The other exit reasons keep their colours.
 
 ### Changed — Volatility Regime plots the percentile its regime is classified by
