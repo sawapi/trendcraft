@@ -133,7 +133,24 @@ describe("createWyckoffPhase", () => {
     const plugin = createWyckoffPhase(phases);
     const ctx = mockCtx();
     plugin.render(makeCtx(ctx, mockTs(0, 1)), plugin.defaultState);
-    expect(ctx.fillText).toHaveBeenCalledWith("phase_B", expect.any(Number), expect.any(Number));
+    expect(ctx.fillText).toHaveBeenCalledWith("Phase B", expect.any(Number), expect.any(Number));
+  });
+
+  // The chip showed the core value "phase_C" as it is.
+  it("names a schematic phase in words and leaves other sub-phase text as it is", () => {
+    const render = (subPhase: string) => {
+      const plugin = createWyckoffPhase([
+        { time: 1000, value: { phase: "accumulation", confidence: 65, subPhase } },
+      ]);
+      const ctx = mockCtx();
+      plugin.render(makeCtx(ctx, mockTs(0, 1)), plugin.defaultState);
+      return (ctx.fillText as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0]);
+    };
+    expect(render("phase_C")).toContain("Phase C");
+    expect(render("phase_C")).not.toContain("phase_C");
+    expect(render("phase_d")).toContain("Phase D");
+    expect(render("Spring")).toContain("Spring");
+    expect(render("phase_foo")).toContain("phase_foo");
   });
 
   it("does not render the subPhase chip when subPhase is missing or empty", () => {
