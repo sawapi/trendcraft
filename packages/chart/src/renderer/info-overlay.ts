@@ -242,16 +242,16 @@ export class InfoOverlay {
     const label = escapeHtml(s.config.label ?? "?");
     const color = cssColor(seriesColor(s.config, this._theme, s._rule), cssColor(this._theme.text));
 
-    // Check custom renderer formatValue first
-    if (this._rendererRegistry) {
-      const custom = this._rendererRegistry.getRenderer(s.type);
-      if (custom?.formatValue) {
-        const formatted = custom.formatValue(s, index);
-        if (formatted !== null) return escapeHtml(formatted);
-      }
-    }
+    const rule = s._rule !== undefined ? s._rule : defaultRegistry.detect(s.data);
 
-    const rule = defaultRegistry.detect(s.data);
+    // A custom renderer's readout comes first: the renderer the series is
+    // drawn by, found by series type or rule name as when it is drawn.
+    const registry = this._rendererRegistry;
+    const custom = registry?.getRenderer(s.type) ?? (rule && registry?.getRenderer(rule.name));
+    if (custom?.formatValue) {
+      const formatted = custom.formatValue(s, index);
+      if (formatted !== null) return escapeHtml(formatted);
+    }
 
     const fmtP = (n: number) => escapeHtml(fmt(n));
 

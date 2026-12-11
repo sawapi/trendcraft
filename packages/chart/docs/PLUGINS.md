@@ -103,6 +103,8 @@ chart.addIndicator(renkoData, { type: 'renko', pane: 'main' });
 | `init` | `() => void` | No | Called once when `registerRenderer` registers it (not again for the same object). Rarely needed. |
 | `destroy` | `() => void` | No | Called on `chart.unregisterRenderer(type)`, when another renderer of the same `type` replaces it, or on `chart.destroy()`. Release any external resources here. |
 
+A renderer draws a series whose `type` is its `type`, or a series detected by an introspection rule (`chart.addRule`) whose `name` is its `type`. Either way the same renderer also gives the series' price range and crosshair readout.
+
 ### Implementation tips
 
 - **Use `DrawHelper` methods.** `draw.rect`, `draw.line`, `draw.circle`, `draw.text` handle coordinate conversion and look good across zoom levels. Drop to raw `ctx` only when you need effects the helper doesn't expose.

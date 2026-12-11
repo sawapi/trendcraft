@@ -7,6 +7,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — Volatility Regime plots the percentile its regime is classified by
+
+With `registerTrendCraftPresets()`, Volatility Regime was drawn as its ATR
+percentile, which often disagreed with the regime on the same bar: the
+regime is classified by the average of the ATR and Bollinger bandwidth
+percentiles. The line is now that average, so its value differs from
+before on most bars. Its channel key is `percentile` (it was `value`), and
+the crosshair readout gives the regime with it, `high · 81.5` in place of
+`value: 0.5000`. The legend names the line `Percentile`.
+
+### Fixed — Volume Anomaly, Volume Trend, VSA and Volatility Regime hid their states
+
+With `registerTrendCraftPresets()`, these four indicators were each drawn as
+one or two plain lines, and the state they report for each bar was not
+shown: a bar flagged as an anomaly looked like any other, a confirmed trend
+like a divergent one, and a VSA bar type or a volatility regime appeared
+nowhere. Each now shows its state on the bar.
+
+- **Volume Anomaly** draws volume over its average as bars. A flagged bar
+  takes the colour of its level (amber for `high`, crimson for `extreme`)
+  and the rest are faint, with a line at 2, the default `highThreshold`.
+  The warm-up bars, which reported a ratio of 1 that was never measured,
+  are left out.
+- **Volume Trend** draws its confidence as bars above zero in a price
+  uptrend and below zero in a downtrend, from -100 to 100: in the candle
+  colours where volume confirms the trend, in the neutral colour where it
+  diverges. Two opposite states no longer look alike.
+- **VSA** draws volume over its average as bars coloured by the side the
+  bar type points to (strength, weakness, or a climax or absorption), with
+  the spread as a line over them; the legend names the spread line and the
+  three sides, each in its own colour. The warm-up bars, which reported a
+  volume and spread of 1 that were never measured, are left out.
+- **Volatility Regime** shades the background by regime: blue for `low`,
+  amber for `high`, crimson for `extreme`, clear for `normal`, under its
+  line from 0 to 100 with lines at the thresholds 25, 75 and 95.
+
+The crosshair readout gives each bar's state with its value, for example
+`1.85× average · z 2.40 · high` or `high · 81.5`. The colours are channel
+colours that a series' `channelColors` can override; see the API docs for
+the keys. A key the series' `channelColors` leaves out keeps its default
+colour, so a partial map recolours only the states it names.
+
+### Fixed — a renderer found by rule name now gives the crosshair readout
+
+A custom series renderer registered under the name of an introspection rule
+drew the series and gave its price range, but the crosshair readout looked
+the renderer up by the series' `type` only, so its `formatValue` was never
+called. The readout now finds the renderer the same way the drawing does.
+
 ### Fixed — Weis Wave and Gap Analysis had a faint legend and faint bars
 
 Weis Wave and Gap Analysis are read by the colour of their bars: a wave's

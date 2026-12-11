@@ -64,8 +64,12 @@ const candles = (() => {
   });
 })();
 
-/** Presets drawn by their own renderer, in colours that carry a meaning. */
-const OWN_COLOURS = new Set(["fractals", "fvg", "heikinAshi", "orderBlock"]);
+/**
+ * Presets drawn by their own renderer, in colours that carry a meaning.
+ * Volume Anomaly's own colour goes to its flagged bars, and this data has
+ * none.
+ */
+const OWN_COLOURS = new Set(["fractals", "fvg", "heikinAshi", "orderBlock", "volumeAnomaly"]);
 
 function mount() {
   const el = document.createElement("div");
