@@ -5,14 +5,20 @@
  * histogram, were drawn as lines. Weis Wave bars take the wave's direction,
  * gap-downs stand below zero, and a one-channel histogram keeps zero in its
  * range so the bars can be compared.
+ *
+ * Weis Wave and Gap Analysis are read by the colour of their bars, so the
+ * bars take the theme's candle colours, not the faint volume colours, and
+ * their legend and pane label take the up colour the bars are drawn in.
  */
 
 import { beforeAll, describe, expect, it } from "vitest";
 import type { DataLayer, InternalSeries } from "../core/data-layer";
+import { defaultRegistry, type IntrospectionRule } from "../core/series-registry";
 import { DARK_THEME } from "../core/types";
 import { createChart } from "../index";
 import { registerTrendCraftPresets } from "../presets";
 import { computeSeriesRange } from "../renderer/range-calculator";
+import { seriesColor } from "../renderer/series-color";
 import { dispatchSeries } from "../renderer/series-dispatcher";
 import { makePriceScale, makeTimeScale, mockCtx } from "./helpers/mock-ctx";
 
@@ -93,7 +99,7 @@ describe("histogram series are drawn as bars", () => {
       { waveVolume: 7, direction: "down" },
     ]);
     const drawn = bars(s);
-    expect(drawn.map((b) => b.color)).toEqual([DARK_THEME.volumeUp, DARK_THEME.volumeDown]);
+    expect(drawn.map((b) => b.color)).toEqual([DARK_THEME.upColor, DARK_THEME.downColor]);
     for (const b of drawn) expect(b.y + b.h).toBeCloseTo(zeroY);
   });
 
@@ -104,9 +110,55 @@ describe("histogram series are drawn as bars", () => {
     ]);
     const [up, down] = bars(s);
     expect(up.y + up.h).toBeCloseTo(zeroY);
-    expect(up.color).toBe(DARK_THEME.volumeUp);
+    expect(up.color).toBe(DARK_THEME.upColor);
     expect(down.y).toBeCloseTo(zeroY);
-    expect(down.color).toBe(DARK_THEME.volumeDown);
+    expect(down.color).toBe(DARK_THEME.downColor);
+  });
+
+  it("fills every Weis Wave bar with an explicit color", () => {
+    const s = series([
+      { waveVolume: 5, direction: "up" },
+      { waveVolume: 7, direction: "down" },
+    ]);
+    s.config.color = "#123456";
+    expect(bars(s).map((b) => b.color)).toEqual(["#123456", "#123456"]);
+  });
+
+  it.each([
+    ["Weis Wave", { waveVolume: 5, direction: "up" }],
+    ["Gap Analysis", { type: "up", gapPercent: 2, classification: "full", filled: false }],
+  ])("gives %s's legend the up colour its bars are drawn in", (_name, value) => {
+    const rule = defaultRegistry.detect([{ time: 1, value }]);
+    expect(rule?.seriesType).toBe("histogram");
+    expect(seriesColor({ type: "histogram" }, DARK_THEME, rule)).toBe(DARK_THEME.upColor);
+    expect(seriesColor({ type: "histogram", color: "#123456" }, DARK_THEME, rule)).toBe("#123456");
+  });
+
+  it("keeps the volume colour for a plain number histogram's legend", () => {
+    const rule = defaultRegistry.detect([{ time: 1, value: 5 }]);
+    expect(seriesColor({ type: "histogram" }, DARK_THEME, rule)).toBe(DARK_THEME.volumeUp);
+  });
+
+  it("keeps the volume colour for MACD's legend without channel colours", () => {
+    const rule = defaultRegistry.detect([
+      { time: 1, value: { macd: 1, signal: 0.5, histogram: 0.5 } },
+    ]);
+    expect(rule?.name).toBe("macd");
+    expect(seriesColor({ type: "histogram" }, DARK_THEME, rule)).toBe(DARK_THEME.volumeUp);
+  });
+
+  it("keeps the volume colours for a user rule's one-channel histogram", () => {
+    const rule: IntrospectionRule = {
+      name: "myWave",
+      test: (v) => typeof v === "object" && v !== null && "size" in v,
+      seriesType: "histogram",
+      defaultPane: "sub",
+      decompose: (v) => ({ value: (v as { size: number }).size }),
+    };
+    const s = series([{ size: 5 }, { size: -3 }]);
+    s._rule = rule;
+    expect(bars(s).map((b) => b.color)).toEqual([DARK_THEME.volumeUp, DARK_THEME.volumeDown]);
+    expect(seriesColor({ type: "histogram" }, DARK_THEME, rule)).toBe(DARK_THEME.volumeUp);
   });
 
   it("keeps zero in a one-channel histogram's range", () => {

@@ -233,3 +233,22 @@ describe("ATR Stops legend", () => {
     chart.destroy();
   });
 });
+
+describe("Weis Wave and Gap Analysis legend", () => {
+  it.each(["weisWave", "gapAnalysis"])(
+    "gives %s's swatch the up candle colour its bars are drawn in",
+    (id) => {
+      el = document.createElement("div");
+      document.body.appendChild(el);
+      const chart = createChart(el, { width: 800, height: 400, legend: true });
+      registerTrendCraftPresets(chart);
+      chart.setCandles(candles);
+      const conn = connectIndicators(chart, { presets: indicatorPresets, candles });
+      conn.add(id);
+      expect(swatches(el)).toContain(`background:${DARK_THEME.upColor.toLowerCase()}`);
+      expect(swatches(el)).not.toContain(`background:${DARK_THEME.volumeUp.toLowerCase()}`);
+      conn.disconnect();
+      chart.destroy();
+    },
+  );
+});

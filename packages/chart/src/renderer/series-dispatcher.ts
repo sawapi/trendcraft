@@ -21,7 +21,7 @@ import { renderHeatmap } from "../series/heatmap";
 import { BarBatch, renderHistogram } from "../series/histogram";
 import { renderChannelLevels, renderChannelLine, renderLine } from "../series/line";
 import { renderMarkers } from "../series/marker";
-import { plainChannelColors } from "./series-color";
+import { CANDLE_COLOR_HISTOGRAMS, plainChannelColors } from "./series-color";
 
 /** Cached DrawHelper for custom plugin renderers — avoids per-frame allocation */
 let _pluginDrawHelper: DrawHelper | null = null;
@@ -321,16 +321,20 @@ export function dispatchSeries(
     }
     if (channels.size === 1) {
       // An explicit `color` fills every bar, as for a plain histogram;
-      // otherwise bars take the theme's up / down volume colours.
+      // otherwise bars take the theme's up / down volume colours. Weis Wave
+      // and Gap Analysis take the candle colours: their colour carries the
+      // reading (a wave's direction, a gap's side), so it stays as distinct
+      // as the candles' and apart from the faint volume bars.
       const own = config.color;
+      const byCandle = CANDLE_COLOR_HISTOGRAMS.has(rule.name);
       const [values] = channels.values();
       const direction =
         rule.name === "weisWave"
           ? (i: number) => (s.data[i]?.value as { direction?: string } | null)?.direction === "down"
           : undefined;
       renderHistogram(ctx, values, timeScale, priceScale, {
-        upColor: own ?? theme?.volumeUp ?? color,
-        downColor: own ?? theme?.volumeDown ?? color,
+        upColor: own ?? (byCandle ? theme?.upColor : theme?.volumeUp) ?? color,
+        downColor: own ?? (byCandle ? theme?.downColor : theme?.volumeDown) ?? color,
         isDown: direction,
       });
       return;

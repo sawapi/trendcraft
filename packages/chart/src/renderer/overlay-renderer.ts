@@ -271,7 +271,7 @@ export function renderPaneTitles(
     for (const s of paneSeries) {
       const label = s.config.label;
       if (!label) continue;
-      ctx.fillStyle = seriesColor(s.config, theme);
+      ctx.fillStyle = seriesColor(s.config, theme, s._rule);
       ctx.fillText(label, x, y);
       x += ctx.measureText(label).width + GAP;
     }
