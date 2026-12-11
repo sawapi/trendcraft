@@ -83,6 +83,34 @@ type ChannelLineParams = {
   rightBars: number;
 };
 
+/**
+ * Create an incremental Channel Line indicator.
+ *
+ * Builds a price channel from the last two confirmed swing highs and lows. A
+ * rising pair of swing lows defines an up channel: the lower line runs
+ * through the two lows, and the upper line runs parallel to it through the
+ * swing high between them that sits furthest above that line. With no swing
+ * high above the line, `upper` equals `lower`. A falling pair of swing highs
+ * defines a down channel the same way, mirrored. When both are valid, the channel whose
+ * second swing is more recent wins. `middle` is the average of `upper` and
+ * `lower`.
+ *
+ * All values are `null` until a channel is defined, and the channel holds
+ * until a new valid one replaces it. A swing is confirmed only `rightBars`
+ * bars after its own bar, so a new channel appears `rightBars` bars later
+ * than in the batch `channelLine`, which can look ahead.
+ *
+ * @example
+ * ```ts
+ * const channel = createChannelLine({ leftBars: 10, rightBars: 10 });
+ * for (const candle of stream) {
+ *   const { value } = channel.next(candle);
+ *   if (value.direction === "up" && value.lower !== null && candle.low <= value.lower) {
+ *     console.log(`Touched the lower line of an up channel at ${candle.time}`);
+ *   }
+ * }
+ * ```
+ */
 export function createChannelLine(
   options: ChannelLineOptions = {},
   warmUpOptions?: {

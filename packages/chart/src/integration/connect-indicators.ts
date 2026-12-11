@@ -319,6 +319,15 @@ type ActiveEntry = {
   stream?: { instance?: ReturnType<LiveIndicatorFactoryFn> };
 };
 
+/**
+ * The colour a mounted series holds now. A theme switch to a palette of
+ * another length can move a series to another `"@palette.N"` slot, so this
+ * reads the live config, falling back to the colour at creation.
+ */
+function colorSpecOf(entry: ActiveEntry): string | undefined {
+  return entry.series.config?.color ?? entry.color;
+}
+
 // ============================================
 // Main Function
 // ============================================
@@ -334,15 +343,6 @@ type ActiveEntry = {
  * @param options - Presets, candle data, and optional live source
  * @returns An IndicatorConnection for managing the lifecycle
  */
-/**
- * The colour a mounted series holds now. A theme switch to a palette of
- * another length can move a series to another `"@palette.N"` slot, so this
- * reads the live config, falling back to the colour at creation.
- */
-function colorSpecOf(entry: ActiveEntry): string | undefined {
-  return entry.series.config?.color ?? entry.color;
-}
-
 export function connectIndicators(
   chart: ChartInstance,
   options: ConnectIndicatorsOptions,

@@ -125,6 +125,33 @@ type LiquiditySweepParams = {
   minSweepDepth: number;
 };
 
+/**
+ * Create an incremental Liquidity Sweep detector.
+ *
+ * A sweep is a bar that trades below the most recent confirmed swing low
+ * (bullish) or above the most recent confirmed swing high (bearish) by at
+ * least `minSweepDepth` percent. It recovers when a close comes back inside
+ * the level, on the sweep bar itself or within `maxRecoveryBars` bars after
+ * it; an unrecovered sweep is dropped once that window has passed. Each
+ * level is swept at most once.
+ *
+ * `sweep` reports a sweep detected on this step, `recoveredThisBar` the
+ * sweeps that recovered on this bar (the usual entry trigger), and
+ * `recentSweeps` up to the last `maxTrackedSweeps` tracked sweeps. A swing is
+ * confirmed only `swingPeriod` bars after its own bar, so a level can be
+ * swept only once it is confirmed.
+ *
+ * @example
+ * ```ts
+ * const sweeps = createLiquiditySweep({ swingPeriod: 5, maxRecoveryBars: 3 });
+ * for (const candle of stream) {
+ *   const { value } = sweeps.next(candle);
+ *   for (const sweep of value.recoveredThisBar) {
+ *     console.log(`${sweep.type} sweep of ${sweep.sweptLevel} recovered at ${candle.time}`);
+ *   }
+ * }
+ * ```
+ */
 export function createLiquiditySweep(
   options: LiquiditySweepOptions = {},
   warmUpOptions?: {

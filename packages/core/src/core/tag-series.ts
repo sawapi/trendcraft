@@ -1,19 +1,25 @@
+import type { Series, SeriesMeta, TaggedSeries } from "../types/candle";
+
 /**
  * Tag a Series with chart rendering metadata.
- * Non-destructive: mutates the array object by adding a non-enumerable
- * __meta property.
+ *
+ * Returns the same array, not a copy: the metadata is attached as a
+ * non-enumerable `__meta` property, so the values, `Object.keys` and JSON
+ * output are unchanged. Tagging an already-tagged series replaces its
+ * metadata. An empty series is returned untagged.
+ *
+ * @param series - Series to tag
+ * @param meta - Rendering metadata (overlay flag, label, y-range, …)
+ * @returns The input series, typed as a `TaggedSeries`
  *
  * @example
  * ```ts
- * import { tagSeries } from './tag-series';
+ * import { sma, tagSeries } from "trendcraft";
  *
  * const result = sma(candles, { period: 20 });
- * const tagged = tagSeries(result, { overlay: true, label: 'SMA(20)' });
+ * const tagged = tagSeries(result, { overlay: true, label: "SMA(20)" });
  * ```
  */
-
-import type { Series, SeriesMeta, TaggedSeries } from "../types/candle";
-
 export function tagSeries<T>(series: Series<T>, meta: SeriesMeta): TaggedSeries<T> {
   // Skip tagging empty arrays to preserve toEqual([]) in tests
   if (series.length === 0) return series as TaggedSeries<T>;
