@@ -98,17 +98,19 @@ export const TREND_MANIFESTS: IndicatorManifest[] = [
     displayName: "Linear Regression",
     category: "trend",
     oneLiner:
-      "Least-squares regression line over a rolling window — emits regression value, slope, intercept, and R-squared.",
+      "Least-squares regression line over a rolling window — emits the line's end value, slope, intercept, R-squared, residual standard deviation and a band stdDev residual standard deviations either side.",
     whenToUse: [
       "Quantifying trend direction (slope sign) and strength (R²) statistically",
       "Replacing visual trend lines with an objective best-fit line",
       "Building block for regression-channel strategies and statistical arbitrage",
+      "Spotting moves unusually far from the fitted trend (price outside upper/lower)",
     ],
     signals: [
       "slope > 0 = uptrend; slope < 0 = downtrend",
       "Steeper slope = stronger trend (compare relative slope, not absolute)",
       "R² close to 1 = trend is statistically clean / linear",
       "R² close to 0 = chop / noisy price action",
+      "Close above upper / below lower = price is more than stdDev residual standard deviations from the fitted line",
       "Some practitioners use ~0.7 as a heuristic for a relatively clean linear trend — not a standard statistical cutoff",
     ],
     pitfalls: [
@@ -117,12 +119,15 @@ export const TREND_MANIFESTS: IndicatorManifest[] = [
       "Slope is in price-units-per-bar, not directly comparable across instruments without normalization",
       "Linear regression assumes a linear relationship — useless on highly cyclical or mean-reverting series",
       "Sensitive to outliers (least-squares minimizes squared error, amplifying outlier influence)",
+      "Each bar's upper/lower come from that bar's own fit, so joining them gives a curved band, not a channel; for a straight channel over the last N bars use the last bar's intercept, slope and residualStdDev (the linearRegressionChannel preset draws it)",
+      "residualStdDev divides by the number of bars, so it is slightly smaller than a sample standard deviation (√(period / (period − 1)), 0.5% at period 100)",
     ],
     synergy: ["ADX or Choppiness Index for cross-confirmation of trend strength"],
     marketRegime: ["trending"],
     timeframe: ["intraday", "swing", "position"],
     paramHints: {
-      period: "14 default rolling window",
+      period: "14 default rolling window; 20 in the band preset, 100 in the channel preset",
+      stdDev: "2 default — residual standard deviations between the line and upper/lower",
     },
   },
 ];

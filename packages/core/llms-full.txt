@@ -99,6 +99,11 @@ Returns `Series<{ sar, direction: 1 | -1 | 0, isReversal: boolean, af, ep }>`.
 ### `vortex(candles, { period })`
 Vortex Indicator. Returns `Series<{ viPlus, viMinus }>`.
 
+### `linearRegression(candles, { period?, stdDev?, source? })`
+Rolling least-squares line. Options: `period` (14), `stdDev` (2), `source` ('close').
+
+Returns `Series<{ value, upper, lower, slope, intercept, rSquared, residualStdDev } | null>`. `value` is the line at the current bar; `residualStdDev` is `√(Σ residual² / period)`; `upper` / `lower` are `value ± stdDev × residualStdDev`. Joined bar by bar this is a curved band (preset `linearRegression`, "Linear Regression Band", period 20). For a straight channel over the last N bars use the last bar's fit: line `intercept + slope × t` (t = 0..period-1), lines `± stdDev × residualStdDev` (preset `linearRegressionChannel`, period 100).
+
 ## Indicators — Momentum
 
 ### `rsi(candles, { period?, source? })`
@@ -1578,7 +1583,7 @@ const indicator = factory(undefined); // no prior state
 
 Each preset: `{ meta: SeriesMeta, defaultParams, snapshotName: (p) => string, createFactory: (p) => LiveIndicatorFactory }`.
 
-### indicatorPresets (104 entries)
+### indicatorPresets (105 entries)
 
 Extends `livePresets` with a batch `compute` function, giving one registry that works in both static and streaming modes.
 
@@ -1596,7 +1601,7 @@ const series = preset.compute!(candles, { period: 14 });
 const factory = preset.createFactory?.({ period: 14 });
 ```
 
-Additional per-entry fields: `compute?(candles, params) -> Series<T>`, `createFactory?` (absent on the 25 batch-only entries such as `zigzag`, `heikinAshi`, `dpo`), `category?` (grouping hint), `paramSchema?` (for form/UI generation).
+Additional per-entry fields: `compute?(candles, params) -> Series<T>`, `createFactory?` (absent on the 26 batch-only entries such as `zigzag`, `heikinAshi`, `dpo`), `category?` (grouping hint), `paramSchema?` (for form/UI generation).
 
 ## Result Type
 

@@ -140,6 +140,7 @@ import {
   EWMA_VOL_META,
   FAST_STOCH_META,
   HEIKIN_ASHI_META,
+  LINEAR_REG_CHANNEL_META,
   LINEAR_REG_META,
   ORDER_BLOCK_META,
   SESSION_BREAKOUT_META,
@@ -157,6 +158,7 @@ import {
 } from "../indicators/price/median-price";
 import type { PivotPointsOptions } from "../indicators/price/pivot-points";
 import { CUMULATIVE_RETURNS_META } from "../indicators/price/returns";
+import { linearRegressionChannelSeries } from "../indicators/trend/linear-regression";
 import { ATR_PERCENT_META } from "../indicators/volatility/atr-filter";
 import type { NormalizedCandle, Series } from "../types";
 import type { PriceSource, SeriesMeta, TaggedSeries } from "../types/candle";
@@ -256,6 +258,17 @@ const EWMA_SEED_RETURNS = 10;
 /** How to set `barsPerYear`, shared by the volatility descriptions. */
 const BARS_PER_YEAR_HINT =
   "Bars per Year: 252 for daily stock bars, 365 for daily 24/7 markets; for intraday bars, multiply by the bars in one day.";
+
+/** Residual standard-deviation multiplier of the linear regression band and channel */
+const regressionStdDev: ParamSchema = {
+  key: "stdDev",
+  label: "Std Dev",
+  type: "number",
+  default: 2,
+  min: 0.5,
+  max: 5,
+  step: 0.5,
+};
 
 /** Type-only helper for bare `compute:` properties on manually-assembled entries
  *  (ones that don't go through `withCompute`). Lets the author declare a
@@ -1887,42 +1900,40 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
     // ============================================
     linearRegression: {
       meta: LINEAR_REG_META,
-      defaultParams: { period: 20 },
+      defaultParams: { period: 20, stdDev: 2 },
       snapshotName: "linReg",
-      compute: typedCompute<{ period?: number }>((c, p) => {
-        const raw = linearRegression(c, { period: p.period ?? 20 });
-        // Convert to band format: regression line ± standard deviation
-        const per = p.period ?? 20;
-        // Calculate residual stdDev for channel bands
-        const values: (number | null)[] = raw.map((d) => d.value?.value ?? null);
-        const closes = c.map((bar) => bar.close);
-        // Keep the regression's label, which the band rebuild would drop.
+      compute: typedCompute<{ period?: number; stdDev?: number }>((c, p) => {
+        const raw = linearRegression(c, { period: p.period ?? 20, stdDev: p.stdDev ?? 2 });
+        // Rebuild as a band, keeping the regression's label.
         const meta = (raw as TaggedSeries<unknown>).__meta ?? LINEAR_REG_META;
-        type Band = { upper: number | null; middle: number | null; lower: number | null };
-        const bands = raw.map((d, i): { time: number; value: Band } => {
-          const v = d.value?.value;
-          if (v == null || i < per - 1)
-            return { time: d.time, value: { upper: null, middle: null, lower: null } };
-          // Compute residual stddev over the regression window
-          let sumSq = 0;
-          let count = 0;
-          for (let j = Math.max(0, i - per + 1); j <= i; j++) {
-            const rv = values[j];
-            if (rv != null) {
-              const residual = closes[j] - rv;
-              sumSq += residual * residual;
-              count++;
-            }
-          }
-          const stdDev = count > 0 ? Math.sqrt(sumSq / count) : 0;
-          return { time: d.time, value: { upper: v + stdDev, middle: v, lower: v - stdDev } };
-        });
+        const bands = raw.map((d) => ({
+          time: d.time,
+          value: {
+            upper: d.value?.upper ?? null,
+            middle: d.value?.value ?? null,
+            lower: d.value?.lower ?? null,
+          },
+        }));
         return tagSeries(bands, meta);
       }),
       category: "Trend",
+      name: "Linear Regression Band",
+      description:
+        "Rolling regression end point with bands at a multiple of the residual standard deviation.",
+      paramSchema: [period(20), regressionStdDev],
+    },
+    linearRegressionChannel: {
+      meta: LINEAR_REG_CHANNEL_META,
+      defaultParams: { period: 100, stdDev: 2 },
+      snapshotName: "linRegChannel",
+      compute: typedCompute<{ period?: number; stdDev?: number }>((c, p) =>
+        linearRegressionChannelSeries(c, { period: p.period ?? 100, stdDev: p.stdDev ?? 2 }),
+      ),
+      category: "Trend",
       name: "Linear Regression Channel",
-      description: "Regression line with standard deviation channel bands.",
-      paramSchema: [period(20)],
+      description:
+        "Straight regression line over the last N bars with parallel lines at a multiple of the residual standard deviation.",
+      paramSchema: [period(100, 2, 1000), regressionStdDev],
     },
 
     // ============================================

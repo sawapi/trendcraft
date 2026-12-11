@@ -365,6 +365,42 @@ interface ParabolicSarValue {
 
 ---
 
+#### `linearRegression(candles, options)`
+
+Least-squares line over a rolling window, with a band at a multiple of the residual standard deviation.
+
+```typescript
+const lr = linearRegression(candles);                          // period 14, stdDev 2
+const custom = linearRegression(candles, { period: 20, stdDev: 1.5 });
+```
+
+**Options:**
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `period` | `number` | `14` | Bars in each fit (at least 2) |
+| `stdDev` | `number` | `2` | Residual standard deviations between the line and `upper` / `lower` |
+| `source` | `PriceSource` | `'close'` | Price source |
+
+**Returns:** `Series<LinearRegressionValue | null>` (null for the first `period − 1` bars)
+
+```typescript
+interface LinearRegressionValue {
+  value: number;          // The line fitted over the last `period` bars, at this bar (matches TA-Lib LINEARREG)
+  upper: number;          // value + stdDev × residualStdDev
+  lower: number;          // value − stdDev × residualStdDev
+  slope: number;          // Price per bar
+  intercept: number;      // The line at the first bar of the window
+  rSquared: number;       // Coefficient of determination (0-1)
+  residualStdDev: number; // √(Σ residual² / period): spread of the prices about the line
+}
+```
+
+Each bar has its own fit, so joining `value`, `upper` and `lower` across bars gives a curved band that follows the price (the `linearRegression` preset, "Linear Regression Band"). A regression channel is one straight line instead: take the last bar's fit, put the line at `intercept + slope × t` for bar `t = 0 … period − 1` of the window, and the channel lines `stdDev × residualStdDev` above and below it. The `linearRegressionChannel` preset ("Linear Regression Channel", period 100) draws that over the last `period` bars.
+
+The incremental `createLinearRegression({ period, stdDev, source })` gives the same values bar by bar.
+
+---
+
 ### Momentum
 
 #### `rsi(candles, options)`
@@ -6929,7 +6965,7 @@ const rsiIndicator = factory(undefined); // no prior state
 
 ### `indicatorPresets`
 
-Extends `livePresets` with batch `compute(candles, params)` functions, giving a single registry that supports both static (snapshot-at-a-time) and streaming (bar-by-bar) modes. 104 entries.
+Extends `livePresets` with batch `compute(candles, params)` functions, giving a single registry that supports both static (snapshot-at-a-time) and streaming (bar-by-bar) modes. 105 entries.
 
 ```typescript
 import { indicatorPresets } from "trendcraft";
@@ -6955,7 +6991,7 @@ const factory = rsi.createFactory?.({ period: 14 });
 | `category` | `IndicatorCategory?` | Grouping hint for UI. Values are capitalized: `"Moving Averages"`, `"Momentum"`, `"Volatility"`, `"Trend"`, `"Volume"`, `"Price"`, `"Wyckoff"`, `"Adaptive"`, `"Session"`, `"SMC"`, `"Filter"`. |
 | `paramSchema` | `ParamSchema[]?` | Array of per-parameter schemas for automatic UI form generation. |
 
-At least one of `compute` or `createFactory` is always defined. All 104 entries have `compute`; 25 batch-only entries (e.g. `zigzag`, `heikinAshi`, `swingPoints`, `orderBlock`, `dpo`, `adaptiveRsi`) have no `createFactory` — check for its presence before using streaming mode.
+At least one of `compute` or `createFactory` is always defined. All 105 entries have `compute`; 26 batch-only entries (e.g. `zigzag`, `heikinAshi`, `swingPoints`, `orderBlock`, `dpo`, `adaptiveRsi`) have no `createFactory` — check for its presence before using streaming mode.
 
 ### `tagSeries` / `SeriesMeta`
 

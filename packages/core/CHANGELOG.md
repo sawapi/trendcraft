@@ -129,6 +129,36 @@ version is now 2: a snapshot taken before this release throws
 as `cvd()` (a `session` given alone anchors to it), and their descriptions
 say the values are estimated from each bar's direction.
 
+### Breaking — Linear Regression: a band and a channel
+
+The `linearRegression` entry of `indicatorPresets` was named "Linear
+Regression Channel" but drew a curved band: each bar's regression end point,
+with bands one standard deviation of the closes about the earlier bars' end
+points, which is not the spread of any one fit. The width could not be set.
+
+- **`linearRegression()` and `createLinearRegression()`** take a `stdDev`
+  option (default 2) and add three fields to each value: `residualStdDev`,
+  the standard deviation of the prices about that bar's line
+  (`√(Σ residual² / period)`), and `upper` / `lower`, `stdDev` of those
+  either side of `value`. `value`, `slope`, `intercept` and `rSquared` are
+  unchanged. The label now includes the multiplier: "LinReg(14, 2)" instead
+  of "LinReg(14)". A streaming snapshot saved without `stdDev` resumes at 2,
+  and `stdDev` can change on resume.
+- **The `linearRegression` preset** is now named "Linear Regression Band". It
+  draws the same middle line, with bands at `stdDev` (default 2) residual
+  standard deviations of each bar's own fit, so the bands sit at a different
+  place from before. Its `paramSchema` gains `stdDev`; its `defaultParams`
+  are `{ period: 20, stdDev: 2 }`.
+- **A new `linearRegressionChannel` preset**, "Linear Regression Channel",
+  fits one straight line over the last `period` bars (default 100) and draws
+  it with parallel lines `stdDev` (default 2) residual standard deviations
+  above and below, across those bars only. Earlier bars are null, and every
+  bar is null when there are fewer than `period` bars. It is recomputed as
+  new bars arrive, so the whole channel moves with the last bar.
+
+Code that drew the old preset and wants the same middle line keeps it; to get
+the straight channel, add `linearRegressionChannel` instead.
+
 ### Changed — reference lines in the series metadata
 
 The reference lines in `__meta.referenceLines`, which charts draw across an

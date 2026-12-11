@@ -91,7 +91,8 @@ describe("indicator labels carry their parameters", () => {
     ["adaptiveBollinger", "Adaptive BB(20, 2)"],
     ["adaptiveStochastics", "Adaptive Stoch(14)"],
     ["volatilityRegime", "Vol Regime(14, 100)"],
-    ["linearRegression", "LinReg(20)"],
+    ["linearRegression", "LinReg(20, 2)"],
+    ["linearRegressionChannel", "LinReg Channel(100, 2)"],
     ["heikinAshi", "Heikin-Ashi"],
     // Tagged without the parameters they take.
     ["highestLowest", "HiLo(20)"],
