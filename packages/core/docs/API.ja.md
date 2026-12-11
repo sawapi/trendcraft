@@ -363,6 +363,42 @@ interface ParabolicSarValue {
 
 ---
 
+#### `linearRegression(candles, options)`
+
+ローリングウィンドウの最小二乗直線と、残差標準偏差の倍数で引いたバンド。
+
+```typescript
+const lr = linearRegression(candles);                          // period 14, stdDev 2
+const custom = linearRegression(candles, { period: 20, stdDev: 1.5 });
+```
+
+**オプション:**
+| オプション | 型 | デフォルト | 説明 |
+|------------|------|---------|------|
+| `period` | `number` | `14` | 1 回の回帰に使う本数（2 以上） |
+| `stdDev` | `number` | `2` | 回帰線から `upper` / `lower` までの残差標準偏差の倍数 |
+| `source` | `PriceSource` | `'close'` | 価格ソース |
+
+**戻り値:** `Series<LinearRegressionValue | null>`（最初の `period − 1` 本は null）
+
+```typescript
+interface LinearRegressionValue {
+  value: number;          // 直近 `period` 本に当てはめた直線の、この足での値（TA-Lib LINEARREG と一致）
+  upper: number;          // value + stdDev × residualStdDev
+  lower: number;          // value − stdDev × residualStdDev
+  slope: number;          // 1 本あたりの価格変化
+  intercept: number;      // ウィンドウ先頭の足での直線の値
+  rSquared: number;       // 決定係数（0〜1）
+  residualStdDev: number; // √(Σ 残差² / period)：直線まわりの価格のばらつき
+}
+```
+
+足ごとに別々の回帰なので、`value`・`upper`・`lower` を足ごとにつなぐと価格に沿って曲がる帯になります（`linearRegression` プリセット「Linear Regression Band」）。回帰チャネルは 1 本の直線です。最後の足の回帰を使い、ウィンドウ内の足 `t = 0 … period − 1` に `intercept + slope × t` の直線を、その上下 `stdDev × residualStdDev` にチャネル線を引きます。`linearRegressionChannel` プリセット（「Linear Regression Channel」、period 100）は、これを直近 `period` 本に描きます。
+
+インクリメンタル版 `createLinearRegression({ period, stdDev, source })` も足ごとに同じ値を返します。
+
+---
+
 ### モメンタム
 
 #### `rsi(candles, options)`
@@ -6842,7 +6878,7 @@ const rsiIndicator = factory(undefined); // 既存 state なし
 
 ### `indicatorPresets`
 
-`livePresets` に `compute(candles, params)` バッチ関数を加えた拡張版。104 エントリー。単一のレジストリで静的（一括計算）と ストリーミング（バーごと）の両モードに対応します。
+`livePresets` に `compute(candles, params)` バッチ関数を加えた拡張版。105 エントリー。単一のレジストリで静的（一括計算）と ストリーミング（バーごと）の両モードに対応します。
 
 ```typescript
 import { indicatorPresets } from "trendcraft";
@@ -6857,7 +6893,7 @@ const series = rsi.compute!(candles, { period: 14 });
 const factory = rsi.createFactory?.({ period: 14 });
 ```
 
-**エントリー形式 (`IndicatorPreset`):** LivePreset と同形の `meta` / `defaultParams` / `snapshotName` を持つ独立型。`compute?` と `createFactory?` はともにオプショナル（少なくとも一方は定義。インクリメンタル未対応の指標は `compute` のみで、104 エントリー中 25 個は `createFactory` を持たない）。
+**エントリー形式 (`IndicatorPreset`):** LivePreset と同形の `meta` / `defaultParams` / `snapshotName` を持つ独立型。`compute?` と `createFactory?` はともにオプショナル（少なくとも一方は定義。インクリメンタル未対応の指標は `compute` のみで、105 エントリー中 26 個は `createFactory` を持たない）。
 
 | フィールド | 型 | 説明 |
 |---|---|---|

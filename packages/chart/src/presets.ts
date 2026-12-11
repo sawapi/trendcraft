@@ -515,6 +515,10 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
 
   // Additional Trend
   ["linearRegression", { color: "#ff5722" }],
+  // The straight channel is often drawn beside the band, so it takes a blue
+  // well apart from the band's orange and from the candles, with 3:1
+  // contrast on both built-in themes.
+  ["linearRegressionChannel", { color: "#2962FF" }],
 
   // Additional Volume
   ["volumeMa", { color: "#26a69a" }],

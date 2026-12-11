@@ -466,6 +466,12 @@ export const LINEAR_REG_META: SeriesMeta = {
   label: "LinReg",
 };
 
+export const LINEAR_REG_CHANNEL_META: SeriesMeta = {
+  kind: "linearRegressionChannel",
+  overlay: true,
+  label: "LinReg Channel",
+};
+
 // ============================================
 // Price-derived
 // ============================================

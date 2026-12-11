@@ -205,6 +205,17 @@ wrappers, which include main, from 38 kB to 40 kB. The indicator display
 fixes in this release (the cloud ahead, period pivots, named lines and the
 fixes still to come) need the room. The other entries keep their limits.
 
+### Added — a colour for the Linear Regression Channel
+
+`registerTrendCraftPresets()` gives the new `linearRegressionChannel`
+indicator preset a fixed blue, `#2962FF`, for its three lines and fill,
+instead of the next palette colour. The channel is often drawn beside the
+Linear Regression Band (`linearRegression`, orange), and a palette colour
+could land close to it; the blue stays apart from the band and from the
+candle colours, with 3:1 contrast with the background in both built-in
+themes. In live mode the channel is recomputed on each completed bar, so it
+moves onto the latest bars as they arrive.
+
 ### Added — `channelLabels` names the lines of a multi-line series
 
 A multi-line series showed one legend swatch, the colour of its first line,

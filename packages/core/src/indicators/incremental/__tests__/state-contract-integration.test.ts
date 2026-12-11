@@ -1676,21 +1676,27 @@ describeContract<number | null, HistoricalVolatilityState>({
     ).map((s) => s.value),
 });
 
-// Linear Regression — Windowed (warmup gated on buffer.isFull).
+// Linear Regression — Windowed (warmup gated on buffer.isFull). `stdDev`
+// only scales the band, so it is resume-invariant.
 describeContract<LinearRegressionValue | null, LinearRegressionState>({
   name: "linearRegression",
   create: (opts, warmUp) =>
-    createLinearRegression(opts as { period?: number; source?: PriceSource }, warmUp),
+    createLinearRegression(
+      opts as { period?: number; stdDev?: number; source?: PriceSource },
+      warmUp,
+    ),
   category: "windowed",
   version: 2,
-  defaultParams: { period: 14, source: "close" },
+  defaultParams: { period: 14, stdDev: 2, source: "close" },
   reconfigParams: [{ period: 10 }, { period: 20 }],
+  resumeInvariantReconfig: [{ stdDev: 3 }, { stdDev: 1.5 }],
   makeCandles,
   streamLength: 100,
   batchCompute: (opts, candles) =>
-    linearRegression(candles, opts as { period?: number; source?: PriceSource }).map(
-      (s) => s.value,
-    ),
+    linearRegression(
+      candles,
+      opts as { period?: number; stdDev?: number; source?: PriceSource },
+    ).map((s) => s.value),
 });
 
 // Parabolic SAR — Recursive. `step` / `max` feed the recursive
