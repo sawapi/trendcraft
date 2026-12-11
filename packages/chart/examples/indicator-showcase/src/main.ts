@@ -8,7 +8,9 @@
  *
  * A Daily / 1H timeframe toggle swaps between the bundled daily sample data and
  * a synthetic intraday dataset (see `data-intraday.ts`) so intraday-only plugins
- * such as Session Zones can be demo'd meaningfully.
+ * such as Session Zones can be demo'd meaningfully. Items that need intraday
+ * data are tagged in the sidebar, and a notice above the chart offers the
+ * switch when one is on with the daily data (see `timeframe-notes.ts`).
  */
 
 import { connectIndicators, createChart, type IndicatorConnection } from "@trendcraft/chart";
@@ -32,6 +34,7 @@ import type { SidebarEntry } from "./sidebar";
 import { createSidebar } from "./sidebar";
 import { createSignalsPanel, type RsiPaneProvider, type SignalsPanelHandle } from "./signals-panel";
 import { createSmaLineProvider } from "./sma-lines";
+import { buildNotice, intradayTag, renderNotice } from "./timeframe-notes";
 
 type Timeframe = "daily" | "intraday";
 
@@ -56,6 +59,7 @@ for (const [id, preset] of Object.entries(indicatorPresets)) {
     category: preset.category,
     overlay: preset.meta.overlay,
     params: preset.paramSchema ?? [],
+    tag: intradayTag(id) ?? undefined,
   };
   // The anchor is a bar the user picks: a field, the pill, "+" and a chart
   // click set it (see anchored-vwap.ts).
@@ -74,6 +78,7 @@ for (const [id, preset] of Object.entries(indicatorPresets)) {
 
 const chartEl = document.getElementById("chart") as HTMLElement;
 const sidebarEl = document.getElementById("sidebar") as HTMLElement;
+const noticeEl = document.getElementById("chart-notice") as HTMLElement;
 // index.html sets data-theme from prefers-color-scheme before first paint.
 const initialTheme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
 const chart = createChart(chartEl, { theme: initialTheme });
@@ -131,6 +136,7 @@ const sidebarAPI = createSidebar(sidebarEl, catalog, {
     if (id === "rsi") rsiAddedBySignal = false;
     if (!active) {
       conn.remove(id);
+      updateNotice();
       return true;
     }
     // Force the primary's snapshotName = presetId so editing params
@@ -158,6 +164,7 @@ const sidebarAPI = createSidebar(sidebarEl, catalog, {
     // A manual change to a signal's SMA line hands it back to the user.
     smaLines.forget(snapshotName);
     conn.remove(snapshotName);
+    updateNotice();
   },
   onChangeExtraParams({ presetId, snapshotName, params }) {
     smaLines.forget(snapshotName);
@@ -178,6 +185,8 @@ function tryAdd(presetId: string, overrides: Record<string, unknown>): boolean {
     conn.remove(overrides.snapshotName as string);
     console.warn(`${presetId}: these params could not be applied`, err);
     return false;
+  } finally {
+    updateNotice();
   }
 }
 
@@ -309,6 +318,7 @@ function mount(timeframe: Timeframe, mode: Mode, selection: Selection = EMPTY_SE
   pluginsPanel = createPluginsPanel(scrollSlot, currentCandles, chart, {
     live: simulator?.live,
     initialActive: selection.plugins,
+    onChange: updateNotice,
   });
   signalsPanel = createSignalsPanel(scrollSlot, currentCandles, chart, {
     initialActive: selection.signals,
@@ -321,6 +331,7 @@ function mount(timeframe: Timeframe, mode: Mode, selection: Selection = EMPTY_SE
   chart.fitContent();
   // The anchor date shown under the Anchored VWAP settings follows the data.
   sidebarAPI.refresh();
+  updateNotice();
 }
 
 function unmount(): void {
@@ -338,6 +349,28 @@ function remount(timeframe: Timeframe, mode: Mode): void {
   const selection = captureSelection();
   unmount();
   mount(timeframe, mode, selection);
+}
+
+/**
+ * Show or hide the notice above the chart for the items that are on: those
+ * that need intraday data while the daily data is loaded, and those with a
+ * note about the sample data.
+ */
+function updateNotice(): void {
+  const active: [string, string][] = [];
+  for (const h of conn?.list() ?? []) {
+    active.push([h.presetId, indicatorPresets[h.presetId]?.meta.label ?? h.presetId]);
+  }
+  for (const id of pluginsPanel?.getActiveIds() ?? []) {
+    active.push([id, pluginsPanel.getLabel(id)]);
+  }
+  renderNotice(noticeEl, buildNotice(currentTimeframe, active), () => setTimeframe("intraday"));
+}
+
+/** Switch the data to daily or 1H bars, keeping the selection. */
+function setTimeframe(next: Timeframe): void {
+  if (next !== currentTimeframe) remount(next, currentMode);
+  timeframeBtn.textContent = `Timeframe: ${next === "daily" ? "Daily" : "1H"}`;
 }
 
 /**
@@ -366,9 +399,7 @@ mount("daily", "static");
 // Timeframe toggle
 const timeframeBtn = document.getElementById("btn-timeframe") as HTMLElement;
 timeframeBtn.addEventListener("click", () => {
-  const next: Timeframe = currentTimeframe === "daily" ? "intraday" : "daily";
-  remount(next, currentMode);
-  timeframeBtn.textContent = `Timeframe: ${next === "daily" ? "Daily" : "1H"}`;
+  setTimeframe(currentTimeframe === "daily" ? "intraday" : "daily");
 });
 
 // Toolbar toggles are labelled "Name: current state".
@@ -504,9 +535,11 @@ window.__showcase = {
     // Without this, connectIndicators rejects the duplicate snapshotName.
     conn.remove(id);
     conn.add(id, { ...resolveParams(id, params), snapshotName: id });
+    updateNotice();
   },
   remove(id) {
     conn?.remove(id);
+    updateNotice();
   },
   list() {
     return conn ? conn.list().map((c) => c.snapshotName) : [];
