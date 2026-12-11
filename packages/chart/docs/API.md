@@ -200,7 +200,7 @@ Matching uses `KeyboardEvent.code`, so Option+letter on macOS resolves correctly
 ```typescript
 setCandles(candles: CandleData[]): void
 ```
-Replace all price data. Rebuilds internal caches.
+Replace all price data. Rebuilds internal caches. Primitives are kept; when the new data is unrelated (another symbol or timeframe), call `removeAllPrimitives()` first (see [Recipe 14](./COOKBOOK.md#recipe-14-swapping-the-candle-dataset-symbol--timeframe-change)). That also removes the primitive `registerTrendCraftPresets` adds, so call it again afterwards if you use it.
 
 ```typescript
 updateCandle(candle: CandleData): void
@@ -927,5 +927,7 @@ Four of these indicators report a state for each bar, and the bundle draws the s
 | `volatilityRegime` | The percentile the regime is classified by (the average of the ATR and bandwidth percentiles) as a line from 0 to 100, over a background shaded by regime (`normal` is left clear), with lines at the default thresholds 25, 75 and 95. | `percentile`, `low`, `high`, `extreme` |
 
 The legend names the states, and the crosshair readout gives the bar's state with its value (`1.85× average · z 2.40 · high`, `down · divergence · 32`, `stopping volume · spread 0.82 · volume 1.90`, `high · 81.5`). `normal` colours the bars in no state of note, which are otherwise drawn in the theme's secondary text colour at 40% opacity. A key a series' `channelColors` leaves out keeps its default colour, so `{ divergence: '#ffffff' }` recolours only the divergent bars.
+
+It also registers a primitive named `gapAnalysisZones` that draws the gaps of every visible Gap Analysis series on the price chart: each gap's price range, from the close before it to the open of the gap bar, as a zone that runs right until the gap is filled (to the right edge while it is still open). Only gaps that cross the visible bars are drawn, and of the open ones only the latest 20. Gaps up take the theme's `upColor` and gaps down its `downColor`, fainter once filled. A Gap Analysis series with no gap shows "No gaps found" in its pane. `chart.removeAllPrimitives()` removes this primitive too; call `registerTrendCraftPresets(chart)` again to bring it back.
 
 Generic shapes (band, MACD-like oscillators, plain numbers, etc.) are handled by the chart core, so this call is only needed when you feed it TrendCraft-specific indicator output. Without it those shapes fall through to generic rendering and may show no visible series. Call it once, right after `createChart`, before adding the affected indicators.

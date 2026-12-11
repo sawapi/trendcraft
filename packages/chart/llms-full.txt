@@ -267,6 +267,29 @@ called. The readout now finds the renderer the same way the drawing does.
   `fairValueGap(candles, { minGapAtr })` from `trendcraft`, which now sizes
   gaps against ATR.
 
+### Fixed — Gap Analysis did not show its gaps on the price chart
+
+Gap Analysis plotted each gap's size in its own pane only, so a gap could
+not be seen against the candles it opened between, nor whether price had
+come back to close it. With `registerTrendCraftPresets(chart)`, each gap is
+now also drawn on the price chart, under the candles: a zone over the price
+range from the close before the gap to the open of the gap bar, starting at
+the bar before the gap and running right until the gap is filled (by the
+same rule as `gapAnalysis`: a low back at that close for a gap up, a high
+for a gap down), or to the right edge while it is still open. Gaps up take
+the theme's `upColor`, gaps down its `downColor`, and filled gaps are
+fainter than open ones. Only gaps that cross the visible bars are drawn,
+and of the open ones only the latest 20, so that on data where nearly every
+bar gaps they do not pile up at the right edge. The zones follow live
+updates and the series' visibility; they are found in one pass over the
+candles and kept between updates, so a live tick only takes in the new
+bars. A Gap Analysis series that finds no gap, as on data without
+overnight gaps, now shows "No gaps found" in its pane instead of a flat line
+with nothing to explain it. The zones are drawn by a primitive named
+`gapAnalysisZones`, so `chart.removeAllPrimitives()` removes them as well
+(as before a `setCandles` with unrelated data); call
+`registerTrendCraftPresets(chart)` again to bring them back.
+
 ### Fixed — Weis Wave and Gap Analysis had a faint legend and faint bars
 
 Weis Wave and Gap Analysis are read by the colour of their bars: a wave's
@@ -3321,7 +3344,7 @@ Matching uses `KeyboardEvent.code`, so Option+letter on macOS resolves correctly
 ```typescript
 setCandles(candles: CandleData[]): void
 ```
-Replace all price data. Rebuilds internal caches.
+Replace all price data. Rebuilds internal caches. Primitives are kept; when the new data is unrelated (another symbol or timeframe), call `removeAllPrimitives()` first (see [Recipe 14](https://github.com/sawapi/trendcraft/blob/main/packages/chart/docs/COOKBOOK.md#recipe-14-swapping-the-candle-dataset-symbol--timeframe-change)). That also removes the primitive `registerTrendCraftPresets` adds, so call it again afterwards if you use it.
 
 ```typescript
 updateCandle(candle: CandleData): void
@@ -4048,6 +4071,8 @@ Four of these indicators report a state for each bar, and the bundle draws the s
 | `volatilityRegime` | The percentile the regime is classified by (the average of the ATR and bandwidth percentiles) as a line from 0 to 100, over a background shaded by regime (`normal` is left clear), with lines at the default thresholds 25, 75 and 95. | `percentile`, `low`, `high`, `extreme` |
 
 The legend names the states, and the crosshair readout gives the bar's state with its value (`1.85× average · z 2.40 · high`, `down · divergence · 32`, `stopping volume · spread 0.82 · volume 1.90`, `high · 81.5`). `normal` colours the bars in no state of note, which are otherwise drawn in the theme's secondary text colour at 40% opacity. A key a series' `channelColors` leaves out keeps its default colour, so `{ divergence: '#ffffff' }` recolours only the divergent bars.
+
+It also registers a primitive named `gapAnalysisZones` that draws the gaps of every visible Gap Analysis series on the price chart: each gap's price range, from the close before it to the open of the gap bar, as a zone that runs right until the gap is filled (to the right edge while it is still open). Only gaps that cross the visible bars are drawn, and of the open ones only the latest 20. Gaps up take the theme's `upColor` and gaps down its `downColor`, fainter once filled. A Gap Analysis series with no gap shows "No gaps found" in its pane. `chart.removeAllPrimitives()` removes this primitive too; call `registerTrendCraftPresets(chart)` again to bring it back.
 
 Generic shapes (band, MACD-like oscillators, plain numbers, etc.) are handled by the chart core, so this call is only needed when you feed it TrendCraft-specific indicator output. Without it those shapes fall through to generic rendering and may show no visible series. Call it once, right after `createChart`, before adding the affected indicators.
 
@@ -5287,7 +5312,9 @@ function loadDataset(next: CandleData[]) {
   chart.setCandles(next);
 
   // Re-register any primitives that should follow the new data,
-  // recomputed from the fresh candles.
+  // recomputed from the fresh candles. registerTrendCraftPresets adds a
+  // primitive too (the Gap Analysis zones), so call it again if you use it.
+  registerTrendCraftPresets(chart);
   if (showPatterns) {
     connectPricePatterns(chart, [
       ...doubleBottom(next),

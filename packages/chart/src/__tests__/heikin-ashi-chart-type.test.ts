@@ -286,6 +286,7 @@ describe("Heikin-Ashi overlay deprecation", () => {
       addRule: () => {},
       addPreset: () => {},
       registerRenderer: (r: { type: string; render: (rc: unknown) => void }) => added.push(r),
+      registerPrimitive: () => {},
     } as never);
     const renderer = added.find((r) => r.type === "heikinAshi");
     expect(renderer).toBeDefined();

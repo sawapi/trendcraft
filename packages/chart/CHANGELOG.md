@@ -76,6 +76,29 @@ called. The readout now finds the renderer the same way the drawing does.
   `fairValueGap(candles, { minGapAtr })` from `trendcraft`, which now sizes
   gaps against ATR.
 
+### Fixed — Gap Analysis did not show its gaps on the price chart
+
+Gap Analysis plotted each gap's size in its own pane only, so a gap could
+not be seen against the candles it opened between, nor whether price had
+come back to close it. With `registerTrendCraftPresets(chart)`, each gap is
+now also drawn on the price chart, under the candles: a zone over the price
+range from the close before the gap to the open of the gap bar, starting at
+the bar before the gap and running right until the gap is filled (by the
+same rule as `gapAnalysis`: a low back at that close for a gap up, a high
+for a gap down), or to the right edge while it is still open. Gaps up take
+the theme's `upColor`, gaps down its `downColor`, and filled gaps are
+fainter than open ones. Only gaps that cross the visible bars are drawn,
+and of the open ones only the latest 20, so that on data where nearly every
+bar gaps they do not pile up at the right edge. The zones follow live
+updates and the series' visibility; they are found in one pass over the
+candles and kept between updates, so a live tick only takes in the new
+bars. A Gap Analysis series that finds no gap, as on data without
+overnight gaps, now shows "No gaps found" in its pane instead of a flat line
+with nothing to explain it. The zones are drawn by a primitive named
+`gapAnalysisZones`, so `chart.removeAllPrimitives()` removes them as well
+(as before a `setCandles` with unrelated data); call
+`registerTrendCraftPresets(chart)` again to bring them back.
+
 ### Fixed — Weis Wave and Gap Analysis had a faint legend and faint bars
 
 Weis Wave and Gap Analysis are read by the colour of their bars: a wave's

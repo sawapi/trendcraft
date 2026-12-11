@@ -22,6 +22,7 @@ import type { IntrospectionRule } from "./core/series-registry";
 import type { ChartInstance } from "./core/types";
 import type { IndicatorPreset } from "./integration/indicator-presets";
 import { regimePercentile, STATE_COLORS, STATE_RENDERERS } from "./integration/state-renderers";
+import { createGapZones } from "./plugins/gap-zones";
 
 // ============================================
 // Helpers
@@ -649,6 +650,9 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
  * Without this, the chart still renders generic shapes (band, macd, oscillator,
  * number, etc.) but TrendCraft-specific shapes (klinger, connorsRsi, vsa, etc.)
  * won't be auto-detected.
+ *
+ * It also registers the `gapAnalysisZones` primitive, which draws the gaps
+ * of every visible Gap Analysis series on the price chart.
  */
 export function registerTrendCraftPresets(chart: ChartInstance): void {
   for (const rule of TRENDCRAFT_RULES) {
@@ -661,6 +665,9 @@ export function registerTrendCraftPresets(chart: ChartInstance): void {
   for (const renderer of [...TRENDCRAFT_RENDERERS, ...STATE_RENDERERS]) {
     chart.registerRenderer(renderer);
   }
+  // Gap Analysis plots its gaps in its own pane; their price ranges are
+  // drawn on the price chart as well.
+  chart.registerPrimitive(createGapZones());
 }
 
 // ============================================
