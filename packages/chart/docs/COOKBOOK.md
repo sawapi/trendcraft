@@ -403,7 +403,9 @@ function loadDataset(next: CandleData[]) {
   chart.setCandles(next);
 
   // Re-register any primitives that should follow the new data,
-  // recomputed from the fresh candles.
+  // recomputed from the fresh candles. registerTrendCraftPresets adds a
+  // primitive too (the Gap Analysis zones), so call it again if you use it.
+  registerTrendCraftPresets(chart);
   if (showPatterns) {
     connectPricePatterns(chart, [
       ...doubleBottom(next),

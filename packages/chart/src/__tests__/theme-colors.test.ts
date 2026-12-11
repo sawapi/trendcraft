@@ -273,6 +273,7 @@ function allPresets(): Map<string, IndicatorPreset> {
     addRule() {},
     addPreset: (name: string, preset: IndicatorPreset) => presets.set(name, preset),
     registerRenderer() {},
+    registerPrimitive() {},
   } as never);
   return presets;
 }

@@ -31,6 +31,9 @@ export type ChartInstance = {
    * When the new data is unrelated to the previous (different symbol,
    * timeframe, etc.), call `removeAllPrimitives()` first so primitives
    * built from the previous data don't bleed into the new view.
+   * That also removes the primitives `registerTrendCraftPresets` adds
+   * (the Gap Analysis zones); call it again after `setCandles` to bring
+   * them back.
    *
    * Series, indicators, drawings, and the chart's own overlays are
    * managed independently and update automatically.
@@ -179,7 +182,9 @@ export type ChartInstance = {
    * coordinates at build time and don't auto-invalidate, so they would
    * otherwise keep rendering at coordinates from the previous data.
    *
-   * Renderers, series, drawings, and indicators are not affected.
+   * Renderers, series, drawings, and indicators are not affected. The
+   * primitives `registerTrendCraftPresets` adds are removed too; call it
+   * again to bring them back.
    */
   removeAllPrimitives(): void;
 

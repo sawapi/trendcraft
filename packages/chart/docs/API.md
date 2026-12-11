@@ -200,7 +200,7 @@ Matching uses `KeyboardEvent.code`, so Option+letter on macOS resolves correctly
 ```typescript
 setCandles(candles: CandleData[]): void
 ```
-Replace all price data. Rebuilds internal caches.
+Replace all price data. Rebuilds internal caches. Primitives are kept; when the new data is unrelated (another symbol or timeframe), call `removeAllPrimitives()` first (see [Recipe 14](./COOKBOOK.md#recipe-14-swapping-the-candle-dataset-symbol--timeframe-change)). That also removes the primitive `registerTrendCraftPresets` adds, so call it again afterwards if you use it.
 
 ```typescript
 updateCandle(candle: CandleData): void
@@ -916,5 +916,7 @@ registerTrendCraftPresets(chart);
 ```
 
 `registerTrendCraftPresets(chart)` is an opt-in helper that registers introspection rules **and** visual presets for TrendCraft-specific indicator output shapes — e.g. `klinger` `{ kvo, signal, histogram }`, `connorsRsi` `{ crsi, ... }`, `adaptiveRsi` `{ rsi, effectivePeriod, volatilityPercentile }`, `vsa`, `emaRibbon`, `fairValueGap` / `orderBlock` box zones, `fractals`, `heikinAshi`, and more. It also registers the custom renderers those shapes need (FVG / order-block zones, fractal markers, and the Heikin-Ashi overlay, which is deprecated in favour of [`chartType: 'heikinAshi'`](#heikin-ashi)).
+
+It also registers a primitive named `gapAnalysisZones` that draws the gaps of every visible Gap Analysis series on the price chart: each gap's price range, from the close before it to the open of the gap bar, as a zone that runs right until the gap is filled (to the right edge while it is still open). Only gaps that cross the visible bars are drawn, and of the open ones only the latest 20. Gaps up take the theme's `upColor` and gaps down its `downColor`, fainter once filled. A Gap Analysis series with no gap shows "No gaps found" in its pane. `chart.removeAllPrimitives()` removes this primitive too; call `registerTrendCraftPresets(chart)` again to bring it back.
 
 Generic shapes (band, MACD-like oscillators, plain numbers, etc.) are handled by the chart core, so this call is only needed when you feed it TrendCraft-specific indicator output. Without it those shapes fall through to generic rendering and may show no visible series. Call it once, right after `createChart`, before adding the affected indicators.
