@@ -211,7 +211,10 @@ This changes every value of `cvd()`, `cvdWithSignal()`, the `cvd` and
   direction. Both series must be stamped at the open of each bar's period.
   A lower-timeframe candle counts only inside its chart bar's interval,
   which runs until the next bar starts and no longer than the median gap
-  between chart bars (the last bar's interval is that gap long), so data
+  between chart bars (the last bar's interval is that gap long; bars four
+  weeks or more apart run up to the next bar, and the last of them ends
+  where the next period's bar would be when they are clearly calendar
+  months, so a monthly bar covers its whole month), so data
   newer than the chart or in a gap between bars (after-hours data under
   regular-hours bars) is ignored. Lower-timeframe candles out of time order
   or sharing a time throw. Bars with no lower-timeframe candle inside them

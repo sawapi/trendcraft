@@ -47,12 +47,19 @@ export type CvdOptions = {
    * A bar's interval runs from its time until the next bar starts, but no
    * longer than the bar spacing: the median gap between consecutive bars
    * (e.g. one hour for an hourly chart, one day for a daily chart with
-   * weekend gaps). The last bar's interval is that spacing long. A
-   * lower-timeframe bar outside every interval is ignored: one before the
-   * first bar, one after the last bar's interval (data newer than the chart),
-   * or one in a gap between bars (e.g. after-hours and pre-market data under
-   * regular-hours bars). With a single bar there is no spacing to measure and
-   * every later lower-timeframe bar counts toward it.
+   * weekend gaps). The last bar's interval is that spacing long. Bars four
+   * weeks or more apart (months, quarters, years) run up to the next bar
+   * unless the gap is more than 1.25 times the spacing, since months differ
+   * in length, and the last of them ends where the next period's bar would
+   * be when the bars are clearly calendar periods: stamped near month
+   * starts (the 1st, a fixed day, the month's first trading day, or local
+   * midnight) with gaps that vary as months do, or yearly. Bars a fixed
+   * number of days apart keep the spacing. A lower-timeframe bar outside every
+   * interval is ignored: one before the first bar, one after the last bar's
+   * interval (data newer than the chart), or one in a gap between bars (e.g.
+   * after-hours and pre-market data under regular-hours bars). With a single
+   * bar there is no spacing to measure and every later lower-timeframe bar
+   * counts toward it.
    *
    * The side of a lower-timeframe bar whose close equals its open is decided
    * against the previous lower-timeframe bar, also across bar boundaries and
@@ -141,6 +148,115 @@ function barSpacing(bars: NormalizedCandle[]): number {
   return gaps[Math.floor((gaps.length - 1) / 2)];
 }
 
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+/** Average length of a calendar month (365.2425 / 12 days). */
+const AVERAGE_MONTH_MS = (365.2425 / 12) * DAY_MS;
+
+/** The UTC month start nearest to `time`. */
+function nearestMonthStart(time: number): number {
+  const d = new Date(time);
+  const start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+  const next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+  return next - time < time - start ? next : start;
+}
+
+/** Months since year 0 of a UTC month start. */
+function monthIndex(monthStart: number): number {
+  const d = new Date(monthStart);
+  return d.getUTCFullYear() * 12 + d.getUTCMonth();
+}
+
+/**
+ * How the bars are stamped, if they are calendar months, quarters or years
+ * `months` apart. Every bar must sit at a month start (on it, up to a week
+ * after it on the month's first trading day, or less than a day before it
+ * at local midnight east of UTC), in consecutive periods. Then:
+ *
+ * - "sameDay": every bar at the same offset from its month start (the 1st,
+ *   a fixed day such as the 5th, or local midnight), with gaps that vary
+ *   as months do, or yearly bars, whose gaps are equal in most years.
+ * - "localMidnight": every bar within 14 hours of its month start, at
+ *   offsets at most an hour apart as daylight saving time shifts local
+ *   midnight, with gaps that vary.
+ * - "monthStart": the offsets differ otherwise, as first trading days do,
+ *   and the gaps vary (three bars or more).
+ * - "none": anything else. Bars a fixed number of days apart have equal
+ *   gaps, and ones shifted by a holiday drift through the month and leave
+ *   the window, except in short runs that happen to match months.
+ */
+function calendarStamping(
+  bars: NormalizedCandle[],
+  months: number,
+): "none" | "monthStart" | "sameDay" | "localMidnight" {
+  const starts = bars.map((b) => nearestMonthStart(b.time));
+  let gapsVary = false;
+  for (let i = 0; i < bars.length; i++) {
+    const offset = bars[i].time - starts[i];
+    if (offset <= -DAY_MS || offset > 7 * DAY_MS) return "none";
+    if (i === 0) continue;
+    if (monthIndex(starts[i]) - monthIndex(starts[i - 1]) !== months) return "none";
+    if (i >= 2 && bars[i].time - bars[i - 1].time !== bars[1].time - bars[0].time) gapsVary = true;
+  }
+  // Stamped at the same offset from each month start (the 1st, a fixed day
+  // such as the 5th, or local midnight): the next bar would be at that
+  // offset too. Equal gaps alone could also be bars a fixed number of days
+  // apart, except for years, which are 365 days apart three times in four.
+  const offset0 = bars[0].time - starts[0];
+  const sameOffset = bars.every((b, i) => b.time - starts[i] === offset0);
+  if (sameOffset && (gapsVary || months >= 12)) return "sameDay";
+  if (!gapsVary) return "none";
+  // Local midnight whose UTC offset changes with daylight saving time: every
+  // offset within a time zone's reach of the month start (14 hours) and at
+  // most an hour apart. First trading days at local midnight (the 1st and
+  // the 2nd) are a day apart and are not.
+  const offsets = bars.map((b, i) => b.time - starts[i]);
+  const localMidnight =
+    offsets.every((o) => Math.abs(o) <= 14 * HOUR_MS) &&
+    Math.max(...offsets) - Math.min(...offsets) <= HOUR_MS;
+  return localMidnight ? "localMidnight" : "monthStart";
+}
+
+/**
+ * Where each bar's interval ends, for bars `spacing` apart (the median
+ * gap). A bar's interval is cut where the next bar starts anyway, so the end
+ * matters only before a gap and for the last bar.
+ *
+ * - Up to four weeks apart, each interval is `spacing` long, so a gap
+ *   between bars (after-hours under regular-hours bars) is left out.
+ * - Four weeks or more apart (months, quarters, years), a bar runs up to
+ *   the next one unless the gap is more than 1.25 times the spacing (a
+ *   missing month): months differ in length and their bars may be stamped
+ *   on the first trading day, so the gaps vary by a few days. When the
+ *   bars are calendar periods (`calendarStamping`), the last bar ends where
+ *   the next period's bar would be: at its own offset from the next month
+ *   start for bars at one offset or at local midnight, otherwise (first
+ *   trading days) at the next UTC month start, or earlier at local
+ *   midnight east of UTC. So it covers its whole period and no data newer
+ *   than the chart. Otherwise it is `spacing` long.
+ */
+function intervalEnds(bars: NormalizedCandle[], spacing: number): number[] {
+  const ends = bars.map((b) => b.time + spacing);
+  if (!Number.isFinite(spacing) || spacing < 27 * DAY_MS) return ends;
+  for (let i = 0; i < bars.length - 1; i++) {
+    if (bars[i + 1].time - bars[i].time <= 1.25 * spacing) ends[i] = bars[i + 1].time;
+  }
+  const months = Math.max(1, Math.round(spacing / AVERAGE_MONTH_MS));
+  const stamping = calendarStamping(bars, months);
+  if (stamping !== "none") {
+    const last = bars[bars.length - 1].time;
+    const start = nearestMonthStart(last);
+    const d = new Date(start);
+    const end = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months, 1);
+    // At the same offset, or at local midnight, the next bar would be at
+    // (about) the last bar's offset too; first trading days end at the month
+    // start.
+    const offset = last - start;
+    ends[bars.length - 1] = end + (stamping === "monthStart" ? Math.min(offset, 0) : offset);
+  }
+  return ends;
+}
+
 /**
  * Each bar's volume delta, from the lower-timeframe candles inside it where
  * there are any and from the bar's own direction otherwise.
@@ -169,6 +285,7 @@ function barDeltas(
 
     const containing = containingCandleIndices(intrabars, bars);
     const spacing = barSpacing(bars);
+    const ends = intervalEnds(bars, spacing);
     let prevClose: number | null = null;
     let lastUp = true;
     for (let j = 0; j < intrabars.length; j++) {
@@ -180,7 +297,7 @@ function barDeltas(
       const barIdx = containing[j];
       // Outside every bar's interval: before the first bar, or past the end
       // of the bar it follows (a gap between bars, or after the last bar).
-      if (barIdx < 0 || intrabars[j].time >= bars[barIdx].time + spacing) continue;
+      if (barIdx < 0 || intrabars[j].time >= ends[barIdx]) continue;
       deltas[barIdx] += lastUp ? volume : -volume;
       covered[barIdx] = true;
     }
