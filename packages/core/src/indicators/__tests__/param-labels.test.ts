@@ -87,11 +87,12 @@ describe("indicator labels carry their parameters", () => {
     ["ewmaVol", "EWMA Vol(0.94)"],
     // Untagged until now, so the chart fell back to the preset's fixed name.
     ["adaptiveRsi", "Adaptive RSI(14, 6, 28)"],
-    ["adaptiveMa", "Adaptive MA(10)"],
+    ["adaptiveMa", "KAMA + ER(10)"],
     ["adaptiveBollinger", "Adaptive BB(20, 2)"],
     ["adaptiveStochastics", "Adaptive Stoch(14)"],
     ["volatilityRegime", "Vol Regime(14, 100)"],
-    ["linearRegression", "LinReg(20)"],
+    ["linearRegression", "LinReg(20, 2)"],
+    ["linearRegressionChannel", "LinReg Channel(100, 2)"],
     ["heikinAshi", "Heikin-Ashi"],
     // Tagged without the parameters they take.
     ["highestLowest", "HiLo(20)"],
@@ -104,7 +105,7 @@ describe("indicator labels carry their parameters", () => {
     ["vsa", "VSA(20, 14)"],
     ["gapAnalysis", "Gap(0.5%)"],
     ["returns", "Returns(1)"],
-    ["pivotPoints", "Pivot"],
+    ["pivotPoints", "Pivot(monthly)"],
   ] as const)("preset %s keeps the label through compute", (id, expected) => {
     const preset = indicatorPresets[id];
     expect(label(presetCompute(id)(candles, preset?.defaultParams ?? {}))).toBe(expected);
@@ -122,8 +123,9 @@ describe("indicator labels carry their parameters", () => {
       "Returns(5, log)",
     );
     expect(label(presetCompute("pivotPoints")(candles, { method: "fibonacci" }))).toBe(
-      "Pivot(fibonacci)",
+      "Pivot(fibonacci, monthly)",
     );
+    expect(label(presetCompute("pivotPoints")(candles, { period: "bar" }))).toBe("Pivot");
     expect(label(presetCompute("standardDeviation")(candles, { period: 50 }))).toBe("StdDev(50)");
   });
 

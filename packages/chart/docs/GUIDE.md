@@ -128,6 +128,15 @@ chart.setLayout({
 
 Panes auto-remove when their last series is removed (except `main` and `volume`, which are sticky).
 
+A series can also be drawn over the volume bars, on the volume scale, with `pane: 'volume'`. With `registerTrendCraftPresets(chart)`, Volume MA goes there, so each bar can be read against its average:
+
+```typescript
+conn.add('volumeMa', { period: 20 }); // a line over the volume bars
+chart.addIndicator(mySeries, { pane: 'volume' }); // any series on the volume scale
+```
+
+On a chart created with `volume: false`, such a series gets a pane of its own instead. Hiding volume later (`setShowVolume(false)`) hides the series with the bars, and showing volume brings both back.
+
 For dual-scale panes (overlaying two series with incompatible ranges in the same pane), set `leftScale`:
 
 ```typescript
@@ -173,6 +182,22 @@ With `type: 'histogram'`, a `color` fills every bar. Leave it out and `histogram
 - `'change'`: up when the value is higher than the previous bar's, down when lower, in the theme's candle colours. An equal value keeps the previous bar's colour.
 
 The legend swatch takes the up colour the bars are drawn in. The value range always includes zero, because the bars stand on it.
+
+A multi-line series shows one legend swatch, the colour of its first line. To name each line in the legend, pass `channelLabels`, keyed like `channelColors`:
+
+```typescript
+import { highestLowest } from 'trendcraft';
+
+chart.addIndicator(highestLowest(candles, { period: 20 }), {
+  label: 'Range 20',
+  channelColors: { highest: '@profit', lowest: '@loss' },
+  channelLabels: { highest: 'High', lowest: 'Low' },
+});
+```
+
+The legend then reads `Range 20 ● High ● Low`, each swatch in its line's colour, and the crosshair readout shows `High:` and `Low:` in place of the data keys. The ATR Stops preset names its four lines this way. A series can also name its lines in `__meta.lineLabels`, which the chart reads when no `channelLabels` is given: `emaRibbon()` does, so a ribbon reads `EMA Ribbon(8, 13, 21, 34, 55) ● EMA 8 ● EMA 13 …` without any options.
+
+The keys must be ones the series is drawn with: here those of the `{ highest, lowest }` shape the chart recognises. For a shape of your own, register a rule first (see [Custom introspection rules](#custom-introspection-rules)).
 
 `'sub'` mints a new auto-generated sub-pane on every call; any other string is a literal pane id — indicators passing the same id share that pane.
 
@@ -290,7 +315,7 @@ A colour can also name a theme colour instead of giving one. `color` and `channe
 
 | Token | Colour |
 |---|---|
-| `'@up'`, `'@down'` | The theme's `upColor` / `downColor`, for lines that mean what the candles mean |
+| `'@up'`, `'@down'` | The theme's `upColor` / `downColor`, for lines and marks that mean what the candles mean (the Fractals preset's triangles) |
 | `'@profit'`, `'@profitSoft'`, `'@loss'`, `'@lossSoft'` | Profit-side and loss-side lines (take-profit and stop levels); the soft shade is a second line of the same meaning |
 | `'@neutral'` | A state that is neither (a sideways regime) |
 | `'@palette.N'` | Entry `N` of the theme palette, wrapping at its length |
@@ -327,6 +352,8 @@ To keep a permanent margin between the last candle and the price axis, set
 maintained while following the live edge and honored by `scrollToEnd`-style
 navigation (keyboard End included), `fitContent()`, and duration presets. It
 can be changed at runtime via `applyOptions({ timeScale: { rightOffset } })`.
+A visible Ichimoku series widens the margin to the 26 bars its cloud reaches
+ahead of the last candle.
 
 ### Keyboard
 

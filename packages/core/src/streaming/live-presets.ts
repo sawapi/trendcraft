@@ -102,7 +102,14 @@ import {
   createZlema,
   restoreState,
 } from "../indicators/incremental";
+import type {
+  PivotMethod,
+  PivotPeriod,
+  PivotPointsState,
+} from "../indicators/incremental/price/pivot-points";
+import type { IndicatorSnapshot } from "../indicators/incremental/state-contract";
 import type { WarmUpOptions } from "../indicators/incremental/types";
+import type { CvdOptions } from "../indicators/incremental/volume/cvd";
 import {
   ADL_META,
   ADXR_META,
@@ -248,6 +255,64 @@ function factory<TParams extends Record<string, unknown> = Record<string, unknow
 }
 
 /**
+ * CVD options from preset params: `anchor` and `session`, passed on as given
+ * so the defaults are those of `cvd()`: `"session"` when only `session` is
+ * given, otherwise `"none"`. Shared by the live and the batch preset so both
+ * read the params the same way. The presets list no `anchor` in their
+ * `defaultParams` for the same reason: a default merged in would turn a
+ * `session` given alone into a session combined with `anchor: "none"`.
+ */
+export function cvdPresetOptions(p: Partial<CvdOptions>): CvdOptions {
+  const options: CvdOptions = {};
+  if (p.anchor !== undefined) options.anchor = p.anchor;
+  if (p.session !== undefined) options.session = p.session;
+  return options;
+}
+
+/** EMA periods of the EMA Ribbon presets: one parameter per line. */
+export const EMA_RIBBON_PRESET_PERIODS = {
+  period1: 8,
+  period2: 13,
+  period3: 21,
+  period4: 34,
+  period5: 55,
+} as const;
+
+/** Params of the EMA Ribbon presets: a period per line, or a `periods` list. */
+export type EmaRibbonPresetParams = {
+  /**
+   * Every period, in any number. When given, it takes precedence over
+   * `period1` … `period5`, which are then ignored.
+   */
+  periods?: number[];
+  period1?: number;
+  period2?: number;
+  period3?: number;
+  period4?: number;
+  period5?: number;
+};
+
+/**
+ * EMA periods from EMA Ribbon preset params. The presets take one number per
+ * line (`period1` … `period5`), so each period can be set on its own field
+ * of a parameter form, which holds numbers only. A `periods` array, when
+ * given, takes precedence over `period1` … `period5` and may hold any
+ * number of periods. Shared by the live and the batch preset so both read
+ * the params the same way.
+ */
+export function emaRibbonPresetPeriods(p: EmaRibbonPresetParams): number[] {
+  if (p.periods !== undefined) return p.periods;
+  const d = EMA_RIBBON_PRESET_PERIODS;
+  return [
+    p.period1 ?? d.period1,
+    p.period2 ?? d.period2,
+    p.period3 ?? d.period3,
+    p.period4 ?? d.period4,
+    p.period5 ?? d.period5,
+  ];
+}
+
+/**
  * Pre-built live presets for all indicators with incremental support.
  *
  * @example
@@ -326,10 +391,10 @@ function buildLivePresets(): Record<string, LivePreset> {
     },
     emaRibbon: {
       meta: EMA_RIBBON_META,
-      defaultParams: { periods: [8, 13, 21, 34, 55] },
+      defaultParams: { ...EMA_RIBBON_PRESET_PERIODS },
       snapshotName: "emaRibbon",
-      createFactory: factory<{ periods?: number[] }>()(createEmaRibbon, (p) => ({
-        periods: p.periods,
+      createFactory: factory<EmaRibbonPresetParams>()(createEmaRibbon, (p) => ({
+        periods: emaRibbonPresetPeriods(p),
       })),
     },
     dema: {
@@ -688,7 +753,7 @@ function buildLivePresets(): Record<string, LivePreset> {
     },
     keltner: {
       meta: KELTNER_META,
-      defaultParams: { emaPeriod: 20, atrPeriod: 10, multiplier: 1.5 },
+      defaultParams: { emaPeriod: 20, atrPeriod: 10, multiplier: 2 },
       snapshotName: "keltner",
       createFactory: factory<{ emaPeriod?: number; atrPeriod?: number; multiplier?: number }>()(
         createKeltnerChannel,
@@ -722,19 +787,26 @@ function buildLivePresets(): Record<string, LivePreset> {
     ewmaVol: {
       meta: EWMA_VOL_META,
       defaultParams: { lambda: 0.94 },
-      snapshotName: (p) => `ewma${p.lambda}`,
-      createFactory: factory<{ source?: PriceSource; lambda?: number }>()(
+      // The bars per year join the name only when they are not the daily
+      // default, so existing names stay and two copies that differ only in
+      // it do not collide.
+      snapshotName: (p) =>
+        `ewma${p.lambda}${p.annualFactor === undefined || p.annualFactor === 252 ? "" : `_${p.annualFactor}`}`,
+      createFactory: factory<{ source?: PriceSource; lambda?: number; annualFactor?: number }>()(
         createEwmaVolatility,
         (p) => ({
           lambda: p.lambda ?? 0.94,
           source: p.source,
+          periodsPerYear: p.annualFactor ?? 252,
         }),
       ),
     },
     garmanKlass: {
       meta: GARMAN_KLASS_META,
       defaultParams: { period: 20 },
-      snapshotName: (p) => `gk${p.period}`,
+      // As for ewmaVol: the bars per year join the name only off the default.
+      snapshotName: (p) =>
+        `gk${p.period}${p.annualFactor === undefined || p.annualFactor === 252 ? "" : `_${p.annualFactor}`}`,
       createFactory: factory<{ period?: number; annualFactor?: number }>()(
         createGarmanKlass,
         (p) => ({
@@ -928,7 +1000,7 @@ function buildLivePresets(): Record<string, LivePreset> {
       meta: CVD_META,
       defaultParams: {},
       snapshotName: "cvd",
-      createFactory: factory()(createCvd, () => ({})),
+      createFactory: factory<CvdOptions>()(createCvd, cvdPresetOptions),
     },
     weisWave: {
       meta: WEIS_WAVE_META,
@@ -1015,11 +1087,22 @@ function buildLivePresets(): Record<string, LivePreset> {
     },
     pivotPoints: {
       meta: PIVOT_POINTS_META,
-      defaultParams: { method: "standard" },
-      snapshotName: (p) => `pivot_${p.method}`,
-      createFactory: factory<{ method?: "standard" }>()(createPivotPoints, (p) => ({
-        method: p.method ?? "standard",
-      })),
+      // Levels per period, as they are read on a chart: "auto" picks a day,
+      // week or month from the bar spacing.
+      defaultParams: { method: "standard", period: "auto" },
+      snapshotName: (p) =>
+        `pivot_${p.method ?? "standard"}${p.period === undefined || p.period === "auto" ? "" : `_${p.period}`}`,
+      // Not the shared `factory()` helper: "auto" is settled from the
+      // history the instance is about to be fed, as `pivotPoints()` settles
+      // it from the whole series.
+      createFactory: (p) => (state, history) =>
+        createPivotPoints(
+          {
+            method: (p.method as PivotMethod | undefined) ?? "standard",
+            period: (p.period as PivotPeriod | undefined) ?? "auto",
+          },
+          { ...restoreState<IndicatorSnapshot<PivotPointsState>>(state), periodFrom: history },
+        ),
     },
     fractals: {
       meta: FRACTALS_META,
@@ -1051,14 +1134,18 @@ function buildLivePresets(): Record<string, LivePreset> {
     },
     fvg: {
       meta: FVG_META,
-      defaultParams: { minGapPercent: 0, maxActiveFvgs: 10 },
+      defaultParams: { minGapPercent: 0, minGapAtr: 0, atrPeriod: 14, maxActiveFvgs: 10 },
       snapshotName: "fvg",
       createFactory: factory<{
         minGapPercent?: number;
+        minGapAtr?: number;
+        atrPeriod?: number;
         maxActiveFvgs?: number;
         partialFill?: boolean;
       }>()(createFairValueGap, (p) => ({
         minGapPercent: p.minGapPercent ?? 0,
+        minGapAtr: p.minGapAtr ?? 0,
+        atrPeriod: p.atrPeriod ?? 14,
         maxActiveFvgs: p.maxActiveFvgs ?? 10,
         partialFill: p.partialFill ?? true,
       })),

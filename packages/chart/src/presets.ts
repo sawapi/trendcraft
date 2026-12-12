@@ -21,6 +21,8 @@
 import type { IntrospectionRule } from "./core/series-registry";
 import type { ChartInstance } from "./core/types";
 import type { IndicatorPreset } from "./integration/indicator-presets";
+import { regimePercentile, STATE_COLORS, STATE_RENDERERS } from "./integration/state-renderers";
+import { createGapZones } from "./plugins/gap-zones";
 
 // ============================================
 // Helpers
@@ -171,7 +173,8 @@ const TRENDCRAFT_RULES: IntrospectionRule[] = [
     decompose: () => ({}),
   },
 
-  // VSA (spread + volume relative analysis)
+  // VSA (spread + volume relative analysis). Drawn by its own renderer:
+  // volume bars coloured by bar type, spread as a line.
   {
     name: "vsa",
     test: (v) => hasKeys(v, ["barType", "spreadRelative", "volumeRelative"]),
@@ -198,13 +201,18 @@ const TRENDCRAFT_RULES: IntrospectionRule[] = [
     decompose: (v) => ({ kvo: v.kvo, signal: v.signal, histogram: v.histogram }),
   },
 
-  // Volume Anomaly (ratio, isAnomaly, zScore)
+  // Volume Anomaly (ratio, isAnomaly, zScore). Drawn by its own renderer:
+  // ratio bars, a flagged bar in the colour of its level. The warm-up bars
+  // (no level yet) report a ratio of 1 that was never measured, so they
+  // carry none.
   {
     name: "volumeAnomaly",
     test: (v) => hasKeys(v, ["ratio", "isAnomaly"]),
-    seriesType: "line",
+    seriesType: "histogram",
     defaultPane: "sub",
-    decompose: (v) => ({ value: v.ratio }),
+    decompose: (v) => ({
+      ratio: (v as Record<string, unknown>).level == null ? null : v.ratio,
+    }),
   },
 
   // Weis Wave (waveVolume + direction)
@@ -216,13 +224,18 @@ const TRENDCRAFT_RULES: IntrospectionRule[] = [
     decompose: (v) => ({ value: v.waveVolume }),
   },
 
-  // Volume Trend (confidence score)
+  // Volume Trend (confidence score). Drawn by its own renderer: confidence
+  // above zero in a price uptrend and below it in a downtrend, coloured by
+  // whether volume confirms or diverges.
   {
     name: "volumeTrend",
     test: (v) => hasKeys(v, ["isConfirmed", "hasDivergence", "confidence"]),
-    seriesType: "line",
+    seriesType: "histogram",
     defaultPane: "sub",
-    decompose: (v) => ({ value: v.confidence }),
+    decompose: (v) => ({
+      confidence:
+        (v as Record<string, unknown>).priceTrend === "down" ? -(v.confidence ?? 0) : v.confidence,
+    }),
   },
 
   // Single VWAP (anchored VWAP with no bands)
@@ -319,13 +332,17 @@ const TRENDCRAFT_RULES: IntrospectionRule[] = [
     }),
   },
 
-  // Volatility Regime ({regime, atrPercentile, bandwidthPercentile})
+  // Volatility Regime ({regime, atrPercentile, bandwidthPercentile}). The
+  // regime is classified by the average of the two percentiles, so that is
+  // the line; its own renderer shades the pane by regime under it.
   {
     name: "volatilityRegime",
     test: (v) => hasKeys(v, ["regime", "atrPercentile", "bandwidthPercentile"]),
     seriesType: "line",
     defaultPane: "sub",
-    decompose: (v) => ({ value: v.atrPercentile }),
+    decompose: (v) => ({
+      percentile: regimePercentile(v as Parameters<typeof regimePercentile>[0]),
+    }),
   },
 ];
 
@@ -339,11 +356,21 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
     {
       pane: "main",
       label: "ATR Stops",
+      // Stops are loss-side levels and targets profit-side ones, on either
+      // side of the trade; the long side takes the full shade and the short
+      // side the soft one. Semantic colours stay apart from the candles and
+      // follow the theme.
       channelColors: {
-        longStop: "#ef5350",
-        shortStop: "#26a69a",
-        longTP: "#66bb6a",
-        shortTP: "#ffa726",
+        longStop: "@loss",
+        shortStop: "@lossSoft",
+        longTP: "@profit",
+        shortTP: "@profitSoft",
+      },
+      channelLabels: {
+        longStop: "Long stop",
+        shortStop: "Short stop",
+        longTP: "Long target",
+        shortTP: "Short target",
       },
       lineWidth: 1,
     },
@@ -353,7 +380,13 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
     {
       pane: "main",
       label: "Fractals",
-      channelColors: { upPrice: "#ef5350", downPrice: "#26a69a" },
+      // An up fractal (a swing high) is an up-pointing triangle above the
+      // bar in the up-candle colour, a down fractal (a swing low) a
+      // down-pointing triangle below it in the down-candle colour, so shape,
+      // place and colour all say the same thing. Theme tokens, so the
+      // triangles follow the theme's candle colours. The legend names both.
+      channelColors: { upPrice: "@up", downPrice: "@down" },
+      channelLabels: { upPrice: "Up fractal", downPrice: "Down fractal" },
     },
   ],
   [
@@ -361,8 +394,65 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
     {
       pane: "sub",
       label: "VSA",
-      channelColors: { spread: "#2196F3", volume: "#FF9800" },
+      // Volume bars take the side their bar type points to: signs of
+      // strength in the up-candle colour, signs of weakness in the
+      // down-candle colour, a climax or absorption (high effort, side still
+      // open) in the neutral colour; a normal bar stays faint. Spread is the
+      // line over them. 1 is the average of both.
+      channelColors: { ...STATE_COLORS.vsa },
+      channelLabels: {
+        spread: "Spread",
+        strength: "Strength",
+        weakness: "Weakness",
+        climax: "Climax / absorption",
+      },
       referenceLines: [1],
+    },
+  ],
+  [
+    "volumeAnomaly",
+    {
+      pane: "sub",
+      label: "Volume Anomaly",
+      // Volume over its average as bars, a flagged bar in the colour of its
+      // level and the rest faint. The line at 2 is the default "high"
+      // threshold; a bar may also be flagged by its z-score below it.
+      channelColors: { ...STATE_COLORS.volumeAnomaly },
+      channelLabels: { high: "High", extreme: "Extreme" },
+      referenceLines: [2],
+    },
+  ],
+  [
+    "volumeTrend",
+    {
+      pane: "sub",
+      label: "Volume Trend",
+      // Confidence above zero in a price uptrend, below it in a downtrend:
+      // in the candle colours where volume confirms the trend, in the
+      // neutral colour where it diverges.
+      channelColors: { ...STATE_COLORS.volumeTrend },
+      channelLabels: { up: "Confirmed up", down: "Confirmed down", divergence: "Divergence" },
+      yRange: [-100, 100],
+      referenceLines: [0],
+    },
+  ],
+  [
+    "volatilityRegime",
+    {
+      pane: "sub",
+      label: "Volatility Regime",
+      // The percentile the regime is classified by, over a background
+      // shaded by regime ("normal" left clear), with the default
+      // thresholds: low at 25 or below, high from 75, extreme from 95.
+      channelColors: { ...STATE_COLORS.volatilityRegime },
+      channelLabels: {
+        percentile: "Percentile",
+        low: "Low",
+        high: "High",
+        extreme: "Extreme",
+      },
+      yRange: [0, 100],
+      referenceLines: [25, 75, 95],
     },
   ],
   [
@@ -501,13 +591,19 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
   // Additional Volatility
   ["standardDeviation", { color: "#795548" }],
   ["ewmaVol", { color: "#607d8b" }],
-  ["volatilityRegime", { color: "#9c27b0" }],
 
   // Additional Trend
   ["linearRegression", { color: "#ff5722" }],
+  // The straight channel is often drawn beside the band, so it takes a blue
+  // well apart from the band's orange and from the candles, with 3:1
+  // contrast on both built-in themes.
+  ["linearRegressionChannel", { color: "#2962FF" }],
 
   // Additional Volume
-  ["volumeMa", { color: "#26a69a" }],
+  // Drawn over the volume bars, on their scale, so each bar can be read
+  // against its average. Blue, so the line stands apart from the up / down
+  // colours of the bars it is drawn on.
+  ["volumeMa", { pane: "volume", color: "#2196F3" }],
   ["cvdWithSignal", { channelColors: { cvd: "#2196F3", signal: "#FF9800" } }],
   // Additional Momentum
   ["fastStochastics", { color: "#2196F3" }],
@@ -554,6 +650,9 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
  * Without this, the chart still renders generic shapes (band, macd, oscillator,
  * number, etc.) but TrendCraft-specific shapes (klinger, connorsRsi, vsa, etc.)
  * won't be auto-detected.
+ *
+ * It also registers the `gapAnalysisZones` primitive, which draws the gaps
+ * of every visible Gap Analysis series on the price chart.
  */
 export function registerTrendCraftPresets(chart: ChartInstance): void {
   for (const rule of TRENDCRAFT_RULES) {
@@ -563,9 +662,12 @@ export function registerTrendCraftPresets(chart: ChartInstance): void {
     chart.addPreset(name, preset);
   }
   // Register custom renderers for TrendCraft-specific visualizations
-  for (const renderer of TRENDCRAFT_RENDERERS) {
+  for (const renderer of [...TRENDCRAFT_RENDERERS, ...STATE_RENDERERS]) {
     chart.registerRenderer(renderer);
   }
+  // Gap Analysis plots its gaps in its own pane; their price ranges are
+  // drawn on the price chart as well.
+  chart.registerPrimitive(createGapZones());
 }
 
 // ============================================
@@ -574,6 +676,8 @@ export function registerTrendCraftPresets(chart: ChartInstance): void {
 
 import type { SeriesRenderContext, SeriesRendererPlugin } from "./core/plugin-types";
 import { defineSeriesRenderer } from "./core/plugin-types";
+
+let haOverlayWarned = false;
 
 const TRENDCRAFT_RENDERERS: SeriesRendererPlugin[] = [
   // FVG Zone Renderer
@@ -658,48 +762,54 @@ const TRENDCRAFT_RENDERERS: SeriesRendererPlugin[] = [
     priceRange: () => [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY],
   }),
 
-  // Fractal ▲▼ Markers
+  // Fractal ▲▼ Markers: ▲ above an up fractal's high, ▼ below a down
+  // fractal's low, in the series' channel colours.
   defineSeriesRenderer({
     type: "fractals",
-    render: ({ ctx, series, timeScale, priceScale }: SeriesRenderContext) => {
+    render: ({ ctx, series, timeScale, priceScale, theme }: SeriesRenderContext, config) => {
       const data = series.data as { value: unknown }[];
+      const colors = (config as { channelColors?: Record<string, string> }).channelColors;
+      const upColor = colors?.upPrice ?? theme.upColor;
+      const downColor = colors?.downPrice ?? theme.downColor;
       const start = timeScale.startIndex;
       const end = timeScale.endIndex;
       const size = 5;
       const offset = 8;
+      // `dir` -1 points the apex up, 1 points it down.
+      const triangle = (x: number, y: number, dir: number, color: string) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(x, y + dir * size);
+        ctx.lineTo(x - size, y - dir * size);
+        ctx.lineTo(x + size, y - dir * size);
+        ctx.closePath();
+        ctx.fill();
+      };
       for (let i = start; i < end && i < data.length; i++) {
         const v = data[i]?.value as { upPrice?: number | null; downPrice?: number | null } | null;
         if (!v) continue;
         const x = timeScale.indexToX(i);
-        if (v.upPrice != null) {
-          const y = priceScale.priceToY(v.upPrice) - offset;
-          ctx.fillStyle = "#ef5350";
-          ctx.beginPath();
-          ctx.moveTo(x, y + size);
-          ctx.lineTo(x - size, y - size);
-          ctx.lineTo(x + size, y - size);
-          ctx.closePath();
-          ctx.fill();
-        }
+        if (v.upPrice != null) triangle(x, priceScale.priceToY(v.upPrice) - offset, -1, upColor);
         if (v.downPrice != null) {
-          const y = priceScale.priceToY(v.downPrice) + offset;
-          ctx.fillStyle = "#26a69a";
-          ctx.beginPath();
-          ctx.moveTo(x, y - size);
-          ctx.lineTo(x - size, y + size);
-          ctx.lineTo(x + size, y + size);
-          ctx.closePath();
-          ctx.fill();
+          triangle(x, priceScale.priceToY(v.downPrice) + offset, 1, downColor);
         }
       }
     },
     priceRange: () => [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY],
   }),
 
-  // Heikin-Ashi Candle Overlay
+  // Heikin-Ashi Candle Overlay — deprecated, to be removed in 0.9.0. Drawn
+  // over the candles it hid half of them and mixed their colours; the
+  // `"heikinAshi"` chart type draws the bars in place of the candles.
   defineSeriesRenderer({
     type: "heikinAshi",
     render: ({ ctx, series, timeScale, priceScale, theme }: SeriesRenderContext) => {
+      if (!haOverlayWarned && typeof console !== "undefined") {
+        haOverlayWarned = true;
+        console.warn(
+          '[@trendcraft/chart] The Heikin-Ashi overlay is deprecated and will be removed in 0.9.0. Use the chart type instead: chartType: "heikinAshi" or chart.setChartType("heikinAshi").',
+        );
+      }
       const data = series.data as { value: unknown }[];
       const start = timeScale.startIndex;
       const end = timeScale.endIndex;

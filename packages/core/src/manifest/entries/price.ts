@@ -33,29 +33,34 @@ export const PRICE_MANIFESTS: IndicatorManifest[] = [
     displayName: "Pivot Points",
     category: "price",
     oneLiner:
-      "Daily-pivot support/resistance levels; supports five calculation methods. trendcraft's `standard`/`fibonacci`/`camarilla` use prior H/L/C; `woodie`/`demark` also incorporate the current bar's open.",
+      "Support/resistance levels from the previous period's high, low and close; five calculation methods. `period` sets the period: `bar` (the function's default: each bar from the bar before), or `day`/`week`/`month`, where the levels hold flat for a whole UTC period. `auto` (the preset default) picks the period from the bar spacing.",
     whenToUse: [
-      "Intraday (1m, 5m, 15m) support/resistance reference for day traders",
-      "Pre-market planning: levels are known before the session begins",
+      "Intraday (1m, 5m, 15m) support/resistance reference for day traders, with daily pivots",
+      "Swing reference on hourly bars (weekly pivots) or daily bars (monthly pivots)",
+      "Pre-market planning: levels are known before the period begins",
       "Quick context for entry/exit and stop placement around objective levels",
     ],
     signals: [
-      "Price holding above pivot = bullish bias for the session",
+      "Price holding above pivot = bullish bias for the period",
       "Price holding below pivot = bearish bias",
       "R1/R2/R3 act as resistance on rallies; S1/S2/S3 as support on declines",
-      "Method choice tunes the levels: standard (mainstream HLC), woodie (uses current open: (H+L+2*open)/4), camarilla (tight reversals by Nick Scott), demark (open/close emphasis), fibonacci (38.2/61.8 ratio levels)",
+      "Method choice tunes the levels: standard (mainstream HLC), woodie (weights the current period's open: (H+L+2*open)/4), camarilla (tight reversals by Nick Scott), demark (weights the previous period's high or low by whether it closed above or below its own open), fibonacci (38.2/61.8 ratio levels)",
     ],
     pitfalls: [
-      "Calculated from PREVIOUS session — first bar of new session must wait for prior bar",
+      "Calculated from the PREVIOUS period — the first period in the data has no levels, and when the data begins mid-period (a Wednesday for weekly levels) the next period has none either",
+      "The function's default `period: 'bar'` recomputes every bar; pass `period: 'day'` (or `'auto'`) for the session levels traders read",
+      "Period boundaries are UTC as in resample() (day from 00:00, week from Monday, calendar month); a market whose session crosses midnight UTC gets levels split at midnight, and bars stamped at local midnight east of UTC (00:00 JST = 15:00 UTC) shift the boundaries by a bar",
+      "`auto` judges by the median gap between bars: a day up to 15-minute bars, a week above that and below daily bars, a month from daily bars up. A LiveCandle stream settles it the same way from its history",
       "Different methods produce materially different levels — don't compare across methods",
       "Levels are reference, not signals — confluence with other indicators improves quality",
-      "Less useful on multi-day timeframes (pivots reset daily by definition)",
     ],
     marketRegime: ["trending", "ranging"],
-    timeframe: ["intraday"],
+    timeframe: ["intraday", "swing"],
     paramHints: {
       method:
-        "'standard' default. 'fibonacci' (38.2/61.8 ratios), 'woodie' (uses current bar open in pivot calc), 'camarilla' (tighter levels by Nick Scott), 'demark' (uses current bar open + prev close)",
+        "'standard' default. 'fibonacci' (38.2/61.8 ratios), 'woodie' (weights the current period's open), 'camarilla' (tighter levels by Nick Scott), 'demark' (previous period's close vs its own open picks the formula; R1/S1 only)",
+      period:
+        "'bar' default for the function (per-bar levels); 'auto' default for the presets. 'day' | 'week' | 'month' hold the previous UTC period's levels flat; 'auto' picks day (bars up to 15m), week (wider intraday) or month (daily and up)",
     },
   },
   {
@@ -185,7 +190,10 @@ export const PRICE_MANIFESTS: IndicatorManifest[] = [
     ],
     marketRegime: ["trending"],
     timeframe: ["intraday", "swing"],
-    paramHints: {},
+    paramHints: {
+      minGapAtr:
+        "0 default (off) — minimum gap height in ATRs (ATR period `atrPeriod`, 14); scales with volatility, so one value drops hairline gaps on any symbol",
+    },
   },
   {
     kind: "swingPoints",

@@ -3,6 +3,7 @@
  */
 
 import type { DataLayer } from "../core/data-layer";
+import { DEFAULT_FIB_EXTENSION_LEVELS } from "../core/fib-levels";
 import { canvasFont, DEFAULT_FONT_FAMILY } from "../core/font";
 import { autoFormatPrice, measureTextWidth } from "../core/format";
 import type { PriceScale, TimeScale } from "../core/scale";
@@ -24,15 +25,22 @@ import type {
 } from "../core/types";
 
 const DEFAULT_FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
-const FIB_COLORS = [
-  "#787b86", // 0
+/** Grey for the 0 and 1 anchors of both Fibonacci drawings. */
+const FIB_GREY = "#787b86";
+/** One hue per Fibonacci ratio, in the order of `FIB_EXT_RATIOS`. */
+const FIB_HUES = [
   "#f44336", // 0.236
   "#ff9800", // 0.382
   "#4caf50", // 0.5
   "#2196f3", // 0.618
   "#9c27b0", // 0.786
-  "#787b86", // 1
+  "#e91e63", // 1.272
+  "#00bcd4", // 1.618
+  "#ff5722", // 2
+  "#3f51b5", // 2.618
 ];
+/** Retracement colors, by level index: 0, 0.236 … 0.786, 1. */
+const FIB_COLORS = [FIB_GREY, ...FIB_HUES.slice(0, 5), FIB_GREY];
 
 interface DrawCtx {
   pane: PaneRect;
@@ -195,9 +203,10 @@ function renderTrendLine(
 /**
  * Shared renderer for Fibonacci retracement and extension drawings. Both draw
  * the same idiom — a horizontal line per level, light shading between adjacent
- * levels, and a `pct% (price)` label — and differ only in how a level maps to
- * a price (`priceAt`) and in the color table. Solid line for the 0 and 1
- * anchors, dashed for the rest.
+ * levels, and a `pct% (price)` label — and differ in how a level maps to a
+ * price (`priceAt`), in the colors, and in where the lines start (`fromX`):
+ * the retracement spans the pane, the extension starts at its point C. Solid
+ * line for the 0 and 1 anchors, dashed for the rest.
  */
 function renderFibLevels(
   ctx: CanvasRenderingContext2D,
@@ -207,8 +216,12 @@ function renderFibLevels(
   colors: readonly string[],
   priceAt: (level: number) => number,
   fontFamily: string,
+  fromX: number,
 ): void {
   const { pane } = c;
+  const right = pane.x + pane.width;
+  const x0 = Math.max(pane.x, fromX);
+  if (x0 >= right) return;
 
   ctx.font = canvasFont(fontSize, fontFamily);
   ctx.textAlign = "left";
@@ -226,8 +239,8 @@ function renderFibLevels(
     ctx.setLineDash(level === 0 || level === 1 ? [] : [4, 3]);
     ctx.globalAlpha = 0.7;
     ctx.beginPath();
-    ctx.moveTo(pane.x, Math.round(y) + 0.5);
-    ctx.lineTo(pane.x + pane.width, Math.round(y) + 0.5);
+    ctx.moveTo(x0, Math.round(y) + 0.5);
+    ctx.lineTo(right, Math.round(y) + 0.5);
     ctx.stroke();
 
     // Fill between levels
@@ -235,7 +248,7 @@ function renderFibLevels(
       const nextY = toScreenY(priceAt(levels[i + 1]), c);
       ctx.fillStyle = color;
       ctx.globalAlpha = 0.04;
-      ctx.fillRect(pane.x, Math.min(y, nextY), pane.width, Math.abs(nextY - y));
+      ctx.fillRect(x0, Math.min(y, nextY), right - x0, Math.abs(nextY - y));
     }
 
     ctx.globalAlpha = 1;
@@ -245,7 +258,9 @@ function renderFibLevels(
     const pct = (level * 100).toFixed(1);
     const label = `${pct}% (${autoFormatPrice(price)})`;
     ctx.fillStyle = color;
-    ctx.fillText(label, pane.x + 4, y);
+    // Starts at the lines' left end, but never runs past the pane into the
+    // price axis (an extension's C is often the latest swing, near the edge).
+    ctx.fillText(label, Math.min(x0 + 4, right - measureTextWidth(ctx, label) - 4), y);
   }
 }
 
@@ -265,6 +280,7 @@ function renderFibRetracement(
     FIB_COLORS,
     (level) => drawing.endPrice - priceRange * level,
     fontFamily,
+    c.pane.x,
   );
 }
 
@@ -421,21 +437,31 @@ function renderChannel(ctx: CanvasRenderingContext2D, drawing: ChannelDrawing, c
   ctx.stroke();
 }
 
-const DEFAULT_FIB_EXT_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618, 2, 2.618];
-const FIB_EXT_COLORS = [
-  "#787b86", // 0
-  "#f44336", // 0.236
-  "#ff9800", // 0.382
-  "#4caf50", // 0.5
-  "#2196f3", // 0.618
-  "#9c27b0", // 0.786
-  "#787b86", // 1
-  "#e91e63", // 1.272
-  "#00bcd4", // 1.618
-  "#ff5722", // 2
-  "#3f51b5", // 2.618
-];
+/** Extension ratios with a fixed hue, in the order of `FIB_HUES`. */
+const FIB_EXT_RATIOS = [0.236, 0.382, 0.5, 0.618, 0.786, 1.272, 1.618, 2, 2.618];
 
+/**
+ * Extension colors, by level index. A listed ratio keeps its own color
+ * whatever else is drawn; any other ratio takes a hue that no listed ratio in
+ * the drawing uses, so two levels share a color only once the hues run out.
+ */
+function fibExtColors(levels: readonly number[]): string[] {
+  const fixed: (string | undefined)[] = levels.map((l) =>
+    l === 0 || l === 1 ? FIB_GREY : FIB_HUES[FIB_EXT_RATIOS.indexOf(l)],
+  );
+  const free = FIB_HUES.filter((h) => !fixed.includes(h));
+  const pool = free.length ? free : FIB_HUES;
+  let k = 0;
+  return fixed.map((color) => color ?? pool[k++ % pool.length]);
+}
+
+/**
+ * Fibonacci extension: A (start) → B (end) is the impulse and C (`pointC`,
+ * A when not given) the end of the pullback. Each level sits at
+ * `C + ratio × (B − A)` and runs from C to the right edge, so the targets are
+ * read off where price can still reach them. A thin dashed A → B → C path
+ * shows which points the levels come from.
+ */
 function renderFibExtension(
   ctx: CanvasRenderingContext2D,
   drawing: FibExtensionDrawing,
@@ -443,15 +469,40 @@ function renderFibExtension(
   fontSize: number,
   fontFamily: string,
 ): void {
-  const priceRange = drawing.endPrice - drawing.startPrice;
+  const { pointCTime, pointCPrice } = drawing;
+  const hasC = pointCTime != null && pointCPrice != null;
+  const cTime = hasC ? pointCTime : drawing.startTime;
+  const cPrice = hasC ? pointCPrice : drawing.startPrice;
+  const move = drawing.endPrice - drawing.startPrice;
+  const levels = drawing.levels ?? DEFAULT_FIB_EXTENSION_LEVELS;
+
+  // Anchor path A → B (→ C).
+  const a = toScreenXY(drawing.startTime, drawing.startPrice, c);
+  const b = toScreenXY(drawing.endTime, drawing.endPrice, c);
+  ctx.strokeStyle = drawing.color ?? c.theme.textSecondary;
+  ctx.lineWidth = drawing.lineWidth ?? 1;
+  ctx.setLineDash([4, 4]);
+  ctx.globalAlpha = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(a.x, a.y);
+  ctx.lineTo(b.x, b.y);
+  if (hasC) {
+    const p = toScreenXY(cTime, cPrice, c);
+    ctx.lineTo(p.x, p.y);
+  }
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.setLineDash([]);
+
   renderFibLevels(
     ctx,
     c,
     fontSize,
-    drawing.levels ?? DEFAULT_FIB_EXT_LEVELS,
-    FIB_EXT_COLORS,
-    (level) => drawing.startPrice + priceRange * level,
+    levels,
+    fibExtColors(levels),
+    (level) => cPrice + move * level,
     fontFamily,
+    toScreenX(cTime, c),
   );
 }
 

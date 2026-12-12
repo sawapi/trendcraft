@@ -253,6 +253,10 @@ interface EmaRibbonValue {
 - **Expanding**: Trend is strengthening
 - **Contracting**: Trend is weakening or reversing
 
+The result's `__meta.label` names the periods, shortest first (`"EMA Ribbon(8, 13, 21, 34, 55)"`), and `__meta.lineLabels` names each line in the order of `values` (`["EMA 8", "EMA 13", ...]`).
+
+The `emaRibbon` entry of `indicatorPresets` / `livePresets` takes one period per line, `period1` … `period5` (defaults 8, 13, 21, 34, 55), each with a field in `paramSchema`. A `periods` array passed in takes precedence over `period1` … `period5` (they are then ignored) and may hold any number of periods.
+
 ---
 
 ### Trend
@@ -274,7 +278,7 @@ const custom = ichimoku(candles, { tenkanPeriod: 7, kijunPeriod: 22, senkouBPeri
 | `senkouBPeriod` | `number` | `52` | Senkou Span B period |
 | `displacement` | `number` | `26` | Displacement period for Kumo and Chikou |
 
-**Returns:** `Series<IchimokuValue>`
+**Returns:** `IchimokuSeries` — a `Series<IchimokuValue>`, one row per candle, plus `future`
 
 ```typescript
 interface IchimokuValue {
@@ -285,6 +289,26 @@ interface IchimokuValue {
   chikou: number | null;   // Lagging Span (遅行スパン)
 }
 ```
+
+The Senkou spans are plotted `displacement` bars ahead, so the last candles
+already fix the cloud for the next `displacement` bars. Those bars have no
+candle yet, so the rows stop at the last candle and the cloud ahead is in
+`result.future`:
+
+```typescript
+const ichi = ichimoku(candles);
+ichi.future.length;  // 26 (displacement); empty without candles
+ichi.future[0];      // { senkouA, senkouB } one bar after the last candle
+ichi.future[25];     // 26 bars after it
+```
+
+`future` is non-enumerable, like `__meta`: the rows compare and serialize as
+before, and a copy of the array (`slice`, `map`, JSON) leaves it out. The
+series label is `Ichimoku(9, 26, 52)`, with the periods used, and names the
+displacement when it is not 26 (`Ichimoku(9, 26, 52, 22)`). The incremental
+`createIchimoku()` returns the same values from its `future()` method;
+`future(candle)` gives the cloud ahead of a bar still forming without
+changing the state, as `peek()` does.
 
 ---
 
@@ -342,6 +366,42 @@ interface ParabolicSarValue {
   ep: number | null;        // Extreme Point (highest high or lowest low)
 }
 ```
+
+---
+
+#### `linearRegression(candles, options)`
+
+Least-squares line over a rolling window, with a band at a multiple of the residual standard deviation.
+
+```typescript
+const lr = linearRegression(candles);                          // period 14, stdDev 2
+const custom = linearRegression(candles, { period: 20, stdDev: 1.5 });
+```
+
+**Options:**
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `period` | `number` | `14` | Bars in each fit (at least 2) |
+| `stdDev` | `number` | `2` | Residual standard deviations between the line and `upper` / `lower` |
+| `source` | `PriceSource` | `'close'` | Price source |
+
+**Returns:** `Series<LinearRegressionValue | null>` (null for the first `period − 1` bars)
+
+```typescript
+interface LinearRegressionValue {
+  value: number;          // The line fitted over the last `period` bars, at this bar (matches TA-Lib LINEARREG)
+  upper: number;          // value + stdDev × residualStdDev
+  lower: number;          // value − stdDev × residualStdDev
+  slope: number;          // Price per bar
+  intercept: number;      // The line at the first bar of the window
+  rSquared: number;       // Coefficient of determination (0-1)
+  residualStdDev: number; // √(Σ residual² / period): spread of the prices about the line
+}
+```
+
+Each bar has its own fit, so joining `value`, `upper` and `lower` across bars gives a curved band that follows the price (the `linearRegression` preset, "Linear Regression Band"). A regression channel is one straight line instead: take the last bar's fit, put the line at `intercept + slope × t` for bar `t = 0 … period − 1` of the window, and the channel lines `stdDev × residualStdDev` above and below it. The `linearRegressionChannel` preset ("Linear Regression Channel", period 100) draws that over the last `period` bars.
+
+The incremental `createLinearRegression({ period, stdDev, source })` gives the same values bar by bar.
 
 ---
 
@@ -423,6 +483,8 @@ interface StochasticsValue {
   d: number | null;  // %D line
 }
 ```
+
+The series label names all three periods, `Stoch(kPeriod, dPeriod, slowing)` (`"Stoch(14, 3, 3)"` by default). `fastStochastics` and `slowStochastics` are named after themselves with the two periods they take: `"Fast Stoch(14, 3)"` and `"Slow Stoch(14, 3)"`.
 
 ---
 
@@ -1208,34 +1270,55 @@ interface MarketProfileValue {
 
 ---
 
-#### `cvd(candles)`
+#### `cvd(candles, options?)`
 
-Cumulative Volume Delta — estimates buying vs selling pressure by measuring where the close falls within each bar's range, then accumulates the delta.
+Cumulative Volume Delta — the running total of each bar's buying (up) volume minus selling (down) volume. With `lowerTimeframeCandles`, each bar's delta is built from the lower-timeframe bars inside it; without them, from the bar's own direction. `anchor` sets when the total starts again from zero.
 
 ```typescript
-const cvdData = cvd(candles);
+// Daily chart, each day's delta from its intraday (e.g. 5-minute) bars
+const cvdData = cvd(dailyCandles, { lowerTimeframeCandles: intradayCandles });
+
+// Hourly chart from its own bars, starting again every UTC day
+const intraday = cvd(hourlyCandles, { anchor: "day" });
+
 const current = cvdData[cvdData.length - 1].value;
 const previous = cvdData[cvdData.length - 2].value;
 
 // CVD increasing = net buying pressure
-if (current !== null && previous !== null && current > previous) {
+if (current > previous) {
   // Buying pressure dominant
 }
 ```
 
+**Options:**
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `lowerTimeframeCandles` | `Candle[] \| NormalizedCandle[]` | — | Lower-timeframe candles over the same period, in ascending time order with no repeated time, stamped at their open like `candles` |
+| `anchor` | `"none" \| "session" \| "day" \| "week" \| "month" \| "year"` | `"session"` with `session`, else `"none"` | When the running total starts again from zero. Calendar periods are UTC; weeks start on Monday |
+| `session` | `SessionDefinition` | — | Session for the `"session"` anchor: the total starts again at each session's first bar, in the session's timezone. Bars outside the session window keep adding to the current total. Cannot be combined with another anchor |
+
 **Calculation:**
-- `buyVolume = volume × (close - low) / (high - low)`
-- `sellVolume = volume - buyVolume`
-- `delta = buyVolume - sellVolume`
-- `CVD = running sum of delta`
+- Each bar (a lower-timeframe bar when `lowerTimeframeCandles` is given, else the chart bar) counts its whole volume as up when `close > open` and as down when `close < open`.
+- When `close == open`: up if the close is above the previous bar's close, down if below, and the previous bar's side if equal. The first bar, with no previous bar, counts as up. Lower-timeframe bars are compared with the previous lower-timeframe bar, also across chart bar boundaries.
+- `delta = up volume - down volume` of each chart bar
+- `CVD = running sum of delta`, restarted at each `anchor` period
+
+Both `candles` and `lowerTimeframeCandles` must be stamped at the open of their period (an hourly bar for 10:00–11:00 at 10:00). With bars stamped at their close, each chart bar picks up the lower-timeframe bars of the period after it.
+
+A lower-timeframe candle counts toward the chart bar whose interval contains its time. A chart bar's interval runs from its time until the next bar starts, but no longer than the bar spacing, the median gap between consecutive chart bars (one hour for an hourly chart, one day for a daily chart with weekend gaps); the last bar's interval is that spacing long. A lower-timeframe candle outside every interval is ignored: one before the first bar, one after the last bar's interval (data newer than the chart), or one in a gap between bars (such as after-hours and pre-market data under regular-hours bars). With a single chart bar there is no spacing to measure, and every later lower-timeframe candle counts toward it. A chart bar with no lower-timeframe candle inside it (e.g. older than the lower-timeframe history) uses its own direction.
+
+Without lower-timeframe candles each bar's delta is `+volume` or `-volume`: a coarse estimate, since a bar that closed up may have traded mostly down. Lower-timeframe candles narrow that down; neither form sees which side of the book each trade hit, which needs tick data.
 
 **Returns:** `Series<number>`
+
+**Throws:** if `anchor` is unknown, `"session"` is given without `session`, `session` is combined with another anchor, or `lowerTimeframeCandles` is not in ascending time order or has two candles at the same time.
 
 **Interpretation:**
 - Rising CVD: Net buying pressure (accumulation)
 - Falling CVD: Net selling pressure (distribution)
 - CVD diverging from price signals potential reversal
-- Doji (range = 0): delta = 0
+
+**Streaming:** `incremental.createCvd({ anchor?, session? })` gives the same values bar by bar. To build deltas from lower-timeframe bars, feed it the lower-timeframe bars: its value after a chart bar's last lower-timeframe bar equals the batch value for that chart bar, as long as every chart bar has lower-timeframe bars inside it, none falls outside the chart bars' intervals, and each anchor period starts at a chart bar.
 
 ---
 
@@ -1258,6 +1341,7 @@ if (last.cvd > last.signal!) {
 |--------|------|---------|-------------|
 | `smoothing` | `number` | `1` | EMA smoothing period for CVD (1 = no smoothing) |
 | `signalPeriod` | `number` | `9` | EMA period for the signal line |
+| `lowerTimeframeCandles`, `anchor`, `session` | | | As for [`cvd`](#cvdcandles-options) |
 
 **Returns:** `Series<CvdWithSignalValue>`
 
@@ -1267,6 +1351,8 @@ interface CvdWithSignalValue {
   signal: number | null;    // Signal line (EMA of CVD), null during warmup
 }
 ```
+
+The series label names the signal line, `CVD + EMA(signalPeriod)` (`"CVD + EMA(9)"` by default), so it is not taken for plain `cvd`, which is `"CVD"`.
 
 ---
 
@@ -1485,12 +1571,44 @@ Pivot Points for support and resistance levels.
 ```typescript
 const result = pivotPoints(candles);
 const fib = pivotPoints(candles, { method: 'fibonacci' });
+// Daily levels on intraday bars, flat for each UTC day
+const daily = pivotPoints(intradayCandles, { period: 'day' });
 ```
 
 **Options:**
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `method` | `'standard' \| 'fibonacci' \| 'woodie' \| 'camarilla' \| 'demark'` | `'standard'` | Calculation method |
+| `period` | `'auto' \| 'day' \| 'week' \| 'month' \| 'bar'` | `'bar'` | The period whose high, low and close set the levels (see below) |
+
+Each bar gets the levels of the previous period. With `'bar'` that is the
+previous bar. With `'day'`, `'week'` or `'month'` it is the previous
+completed period, so the levels stay the same for the whole period and step
+at its boundary; the first period has none. A period counts only when the
+data covers it from its start, so when the first bar is not at the start of
+its period (data from a Wednesday with `'week'`), the next period has no
+levels either.
+
+Boundaries are in UTC, as in `resample()`: a day starts at 00:00 UTC, a week
+on Monday 00:00 UTC, a month on the 1st. Bars stamped at local midnight east
+of UTC (00:00 JST is 15:00 UTC the day before) fall in the previous UTC day,
+so the periods start a bar early or late.
+
+`'auto'` picks the period from the median gap between bars: `'day'` up to
+15 minutes, `'week'` above that and below a day, `'month'` from a day up.
+The `pivotPoints` entries in `indicatorPresets` and `livePresets` default to
+`'auto'`. `createPivotPoints` takes the same option and settles `'auto'`
+the same way from the candles in its `periodFrom` (or `warmUp`) option
+before any bar is fed; the live preset gets them from the `LiveCandle`
+history. Fed bar by bar with neither, it decides from the gap between its
+first two bars.
+
+Woodie weights the open of the current period: `(H + L + 2 × open) / 4`.
+DeMark weights the previous period's high or low by whether that period
+closed above or below its own open, and gives only R1 and S1.
+
+The series label names a method other than `'standard'` and the period
+used, e.g. `"Pivot(fibonacci, weekly)"`.
 
 **Returns:** `Series<PivotPointsValue>`
 
@@ -1910,6 +2028,8 @@ interface LiquiditySweepValue {
 interface LiquiditySweep {
   type: "bullish" | "bearish";
   sweptLevel: number;                      // The swing level that was swept
+  sweptLevelIndex?: number;                // Index of the swing bar that set sweptLevel
+  sweptLevelTime?: number;                 // Time of the swing bar that set sweptLevel
   sweepExtreme: number;                    // Extreme price during sweep
   sweepIndex: number;                      // Index of sweep
   sweepTime: number;                       // Time of sweep
@@ -1919,6 +2039,8 @@ interface LiquiditySweep {
   sweepDepthPercent: number;               // How far past swing level (%)
 }
 ```
+
+`liquiditySweep()` always sets `sweptLevelIndex` and `sweptLevelTime`. With the streaming `createLiquiditySweep()`, `sweptLevelIndex` counts from the first bar the instance saw (0-based, continuing across a restored state), like `sweepIndex`. A sweep restored from a `getState()` snapshot made by an earlier version has neither field. A swing level restored from such a snapshot keeps its index but has no time, so a later sweep of that level has `sweptLevelIndex` but no `sweptLevelTime`.
 
 ---
 
@@ -1955,6 +2077,31 @@ if (hasRecentSweepSignal(candles, "bullish")) {
 | `options` | `LiquiditySweepOptions` | `{}` | Liquidity Sweep options |
 
 **Returns:** `boolean`
+
+---
+
+#### `fairValueGap(candles, options)`
+
+Detect Fair Value Gaps (FVG): three-bar gaps where the first bar's high stays below the third bar's low (bullish) or its low stays above the third bar's high (bearish). Price often comes back to fill them.
+
+```typescript
+const fvg = fairValueGap(candles, { minGapAtr: 0.5 });
+const lastFvg = fvg[fvg.length - 1].value;
+if (lastFvg.newFvg) {
+  console.log(`New ${lastFvg.newFvg.type} FVG at ${lastFvg.newFvg.low}-${lastFvg.newFvg.high}`);
+}
+```
+
+**Options:**
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `minGapPercent` | `number` | `0` | Minimum gap height as a percentage of price |
+| `minGapAtr` | `number` | `0` | Minimum gap height as a multiple of the ATR on the bar that completes the gap (`0` = off). No gap is recorded while that ATR is still warming up |
+| `atrPeriod` | `number` | `14` | ATR period for `minGapAtr` (only used when `minGapAtr` is above 0) |
+| `maxActiveFvgs` | `number` | `10` | Maximum active gaps tracked per side |
+| `partialFill` | `boolean` | `true` | Count a gap as filled once price enters it (`false`: only when price crosses the whole gap) |
+
+**Returns:** `Series<FvgValue>` with `newBullishFvg`, `newBearishFvg`, `newFvg`, `activeBullishFvgs`, `activeBearishFvgs` and `filledFvgs`. Each gap is an `FvgGap`: `{ type, high, low, startIndex, startTime, filled, filledIndex, filledTime }`. The helpers `getUnfilledFvgs(candles, options)` and `getNearestFvg(candles, options)` take the same options.
 
 ---
 
@@ -6512,7 +6659,7 @@ const result = adaptiveBollinger(candles, { period: 20, baseStdDev: 2 });
 
 ### `adaptiveMa(candles, options?)`
 
-Moving average that adjusts smoothing speed based on the Efficiency Ratio (ER). Trending markets get fast smoothing; choppy markets get slow smoothing.
+Kaufman's adaptive moving average: it adjusts smoothing speed based on the Efficiency Ratio (ER). Trending markets get fast smoothing; choppy markets get slow smoothing. With the default constants the line is the same as `kama` with `period: erPeriod`; this function also returns the ER and smoothing constant of each bar. The series label is `KAMA + ER(erPeriod)`, so it is not taken for plain `kama`, which is `KAMA(period)`.
 
 ```typescript
 const result = adaptiveMa(candles, { erPeriod: 10 });
@@ -6804,7 +6951,7 @@ live.addCandle(partialCandle, { partial: true });
 |---|---|---|
 | `intervalMs` | `number?` | Candle interval in ms. Required for tick mode; omit for candle mode. |
 | `indicators` | `{ name: string; create: LiveIndicatorFactory; state?: unknown }[]?` | Initial indicators to register (can also add dynamically via `addIndicator`). |
-| `history` | `NormalizedCandle[]?` | Historical candles used only for context (not emitted). |
+| `history` | `NormalizedCandle[]?` | Historical candles used only for context (not emitted). A new indicator is warmed up with them and the completed candles; its factory is called as `create(undefined, candles)` first, so an indicator can settle a setting from them (Pivot Points' `period: 'auto'`). |
 | `maxHistory` | `number?` | Cap on the number of completed candles kept in memory. |
 
 **Methods:**
@@ -6855,7 +7002,7 @@ const rsiIndicator = factory(undefined); // no prior state
 
 ### `indicatorPresets`
 
-Extends `livePresets` with batch `compute(candles, params)` functions, giving a single registry that supports both static (snapshot-at-a-time) and streaming (bar-by-bar) modes. 104 entries.
+Extends `livePresets` with batch `compute(candles, params)` functions, giving a single registry that supports both static (snapshot-at-a-time) and streaming (bar-by-bar) modes. 105 entries.
 
 ```typescript
 import { indicatorPresets } from "trendcraft";
@@ -6881,7 +7028,7 @@ const factory = rsi.createFactory?.({ period: 14 });
 | `category` | `IndicatorCategory?` | Grouping hint for UI. Values are capitalized: `"Moving Averages"`, `"Momentum"`, `"Volatility"`, `"Trend"`, `"Volume"`, `"Price"`, `"Wyckoff"`, `"Adaptive"`, `"Session"`, `"SMC"`, `"Filter"`. |
 | `paramSchema` | `ParamSchema[]?` | Array of per-parameter schemas for automatic UI form generation. |
 
-At least one of `compute` or `createFactory` is always defined. All 104 entries have `compute`; 25 batch-only entries (e.g. `zigzag`, `heikinAshi`, `swingPoints`, `orderBlock`, `dpo`, `adaptiveRsi`) have no `createFactory` — check for its presence before using streaming mode.
+At least one of `compute` or `createFactory` is always defined. All 105 entries have `compute`; 26 batch-only entries (e.g. `zigzag`, `heikinAshi`, `swingPoints`, `orderBlock`, `dpo`, `adaptiveRsi`) have no `createFactory` — check for its presence before using streaming mode.
 
 ### `tagSeries` / `SeriesMeta`
 
@@ -6919,6 +7066,7 @@ const myCustom = tagSeries(myData, {
 | `overlay` | `boolean` | `true` = share the price scale (overlay on main pane). `false` = needs its own scale (sub-pane). |
 | `yRange` | `[min, max]?` | Fixed Y-axis range (e.g. `[0, 100]` for oscillators). |
 | `referenceLines` | `number[]?` | Horizontal reference line values (e.g. `[30, 70]` for RSI). |
+| `lineLabels` | `string[]?` | Names of the lines of a value that is a list of lines, in the list's order (EMA Ribbon: `["EMA 8", "EMA 13", ...]`). |
 
 A renderer may translate `overlay` to pane placement and `yRange` to an axis config; non-rendering consumers can ignore the metadata entirely.
 
@@ -7098,6 +7246,7 @@ const last = phases[phases.length - 1].value;
 | `swingPeriod` | `5` | Swing point detection period |
 | `minRangeBars` | `20` | Minimum bars for a trading range |
 | `atrPeriod` | `14` | ATR period |
+| `rangeBreakBars` | `5` | Consecutive closes outside the range that end it |
 | `volumeMaPeriod` | `20` | Volume MA period |
 | `rangeTolerance` | `0.5` | ATR multiplier for range boundary tolerance |
 
@@ -7384,10 +7533,13 @@ const phases = wyckoffPhases(candles, {
 | `atrPeriod` | `14` | ATR period for range tolerance |
 | `volumeMaPeriod` | `20` | Volume MA period |
 | `rangeTolerance` | `0.5` | Range boundary tolerance (ATR multiplier) |
+| `rangeBreakBars` | `5` | Consecutive closes outside an accumulation or distribution range that end it |
 
 **Phases:** `accumulation`, `markup`, `distribution`, `markdown`, `unknown`.
 
 **Events:** `PS` (Preliminary Supply/Support), `SC` (Selling Climax), `AR` (Automatic Rally), `ST` (Secondary Test), `spring`, `test`, `SOS` (Sign of Strength), `LPS` (Last Point of Support), `BU` (Back-Up), `PSY` (Preliminary Supply), `BC` (Buying Climax), `SOW` (Sign of Weakness), `LPSY`, `UT` (Upthrust), `UTAD`.
+
+A `test` can come after a `spring`: once price has rallied off the spring (a close above the spring bar's high), a later bar that returns toward the range low, holds above the spring low and trades less volume than the spring. A spring comes back into the range quickly; when price instead closes below an accumulation range (or above a distribution range) for `rangeBreakBars` bars in a row, the range is treated as broken and the phase returns to `unknown`.
 
 Returns `Series<WyckoffValue>`.
 

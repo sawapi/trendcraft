@@ -65,6 +65,7 @@ const bt = TrendCraft.from(candles)
 - `supertrend(candles, { period, multiplier })` — Supertrend with trend direction
 - `parabolicSar(candles, opts?)` — Parabolic SAR
 - `vortex(candles, { period })` — Vortex Indicator (VI+, VI-)
+- `linearRegression(candles, { period, stdDev })` — Rolling regression line with slope, R², residual std dev and ±stdDev band (presets: `linearRegression` band, `linearRegressionChannel` straight channel over the last N bars)
 
 ### Momentum
 - `rsi(candles, { period })` — Relative Strength Index (Wilder's smoothing)
@@ -108,8 +109,8 @@ const bt = TrendCraft.from(candles)
 - `volumeTrend(candles)` — Volume trend confirmation
 - `adl(candles)` — Accumulation/Distribution Line
 - `anchoredVwap(candles, { anchorTime, bands? })` — Anchored VWAP from specific timestamp
-- `cvd(candles)` — Cumulative Volume Delta (order flow approximation from OHLCV)
-- `cvdWithSignal(candles, opts?)` — CVD with signal line and histogram
+- `cvd(candles, opts?)` — Cumulative Volume Delta from lower-timeframe candles or each bar's direction, with `anchor` resets
+- `cvdWithSignal(candles, opts?)` — CVD with an EMA signal line
 - `elderForceIndex(candles, { period })` — Elder's Force Index
 - `easeOfMovement(candles, { period })` — Ease of Movement (EMV)
 - `klinger(candles, opts?)` — Klinger Volume Oscillator (KVO, signal, histogram)
@@ -169,7 +170,7 @@ const bt = TrendCraft.from(candles)
 ### Adaptive
 - `adaptiveRsi(candles, opts?)` — RSI with volatility-adaptive period
 - `adaptiveBollinger(candles, opts?)` — Bollinger Bands with kurtosis-adaptive multiplier
-- `adaptiveMa(candles, opts?)` — MA with efficiency-ratio-adaptive smoothing
+- `adaptiveMa(candles, opts?)` — KAMA + ER: KAMA's line (at default constants) plus each bar's efficiency ratio and smoothing constant
 - `adaptiveStochastics(candles, opts?)` — Stochastics with ADX-adaptive lookback
 
 ### Other
@@ -629,7 +630,7 @@ const rsiSeries = allSeries.filter((s) => s.__meta?.kind === 'rsi');
 const custom = tagSeries(myData, { label: 'Custom Score', overlay: false, yRange: [0, 1] });
 
 // livePresets: 84 incremental indicator presets (factory + metadata + default params + snapshot-name)
-// indicatorPresets: 104 unified presets; all have batch compute, 25 batch-only ones lack createFactory
+// indicatorPresets: 105 unified presets; all have batch compute, 26 batch-only ones lack createFactory
 const smaPreset = livePresets.sma;    // { meta, defaultParams, snapshotName, createFactory }
 const rsiP = indicatorPresets.rsi;    // adds .compute(candles, params) for static mode
 const rsiFactory = rsiP.createFactory?.({ period: 14 }); // optional: absent on batch-only entries

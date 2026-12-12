@@ -91,9 +91,12 @@ export const CUMULATIVE_RETURNS_META: SeriesMeta = {
 /**
  * Calculate cumulative returns from a starting point
  *
+ * Each value is the return since the first candle's close, as a fraction:
+ * the series starts at 0, and a 1% gain since the start is 0.01.
+ *
  * @param candles - Array of candles
  * @param type - Return type ('simple' or 'log')
- * @returns Series of cumulative return values
+ * @returns Series of cumulative returns as fractions starting at 0
  */
 export function cumulativeReturns(
   candles: Candle[] | NormalizedCandle[],

@@ -376,6 +376,16 @@ describe("keyword option validation", () => {
       () => incremental.createPivotPoints({ method: "wodie" as never }),
     ],
     [
+      "pivotPoints period",
+      'pivotPoints period must be one of "auto", "day", "week", "month", "bar", got "hour"',
+      () => pivotPoints(none, { period: "hour" as never }),
+    ],
+    [
+      "createPivotPoints period",
+      'pivotPoints period must be one of "auto", "day", "week", "month", "bar", got "hour"',
+      () => incremental.createPivotPoints({ period: "hour" as never }),
+    ],
+    [
       "resample timeframe unit",
       'timeframe unit must be one of "minute", "hour", "day", "week", "month", got "year"',
       () => resample(none, { value: 1, unit: "year" as never }),
@@ -442,6 +452,10 @@ describe("keyword option validation", () => {
     for (const method of ["standard", "fibonacci", "woodie", "camarilla", "demark"] as const) {
       expect(() => pivotPoints(bars, { method })).not.toThrow();
       expect(() => incremental.createPivotPoints({ method }).next(candle)).not.toThrow();
+    }
+    for (const period of ["auto", "day", "week", "month", "bar"] as const) {
+      expect(() => pivotPoints(bars, { period })).not.toThrow();
+      expect(() => incremental.createPivotPoints({ period }).next(candle)).not.toThrow();
     }
     for (const unit of ["minute", "hour", "day", "week", "month"] as const) {
       expect(() => resample(bars, { value: 1, unit })).not.toThrow();

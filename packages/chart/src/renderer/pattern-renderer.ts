@@ -124,15 +124,16 @@ export function renderPatterns(
       ctx.fillText(kp.label, x, y + (direction === "bearish" ? 6 : -6));
     }
 
-    // Neckline
+    // Neckline: the line through the two troughs (peaks), whose price at
+    // the pattern's end bar is `currentPrice`, extended a few bars past it.
     if (signal.pattern.neckline) {
       const nl = signal.pattern.neckline;
       const startIdx = dataLayer.indexAtTime(signal.pattern.startTime);
       const endIdx = dataLayer.indexAtTime(signal.pattern.endTime);
       const x1 = timeScale.indexToX(startIdx);
       const x2 = timeScale.indexToX(endIdx + 10); // Extend a bit
-      const y1 = ps.priceToY(nl.startPrice) + mainPane.y;
-      const y2 = ps.priceToY(nl.endPrice) + mainPane.y;
+      const y1 = ps.priceToY(nl.currentPrice + nl.slope * (startIdx - endIdx)) + mainPane.y;
+      const y2 = ps.priceToY(nl.currentPrice + nl.slope * 10) + mainPane.y;
 
       ctx.strokeStyle = color;
       ctx.lineWidth = 1;

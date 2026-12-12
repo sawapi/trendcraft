@@ -55,7 +55,7 @@ import {
   elderForceIndex,
   ema,
   emaRibbon,
-  ewmaVolatility,
+  ewmaVolatilityFromCandles,
   fairValueGap,
   fastStochastics,
   fractals,
@@ -129,6 +129,7 @@ import {
 } from "../indicators";
 import { ROOFING_FILTER_META } from "../indicators/filter/roofing-filter";
 import { SUPER_SMOOTHER_META } from "../indicators/filter/super-smoother";
+import type { CvdOptions } from "../indicators/incremental/volume/cvd";
 import {
   ADAPTIVE_BB_META,
   ADAPTIVE_MA_META,
@@ -139,6 +140,7 @@ import {
   EWMA_VOL_META,
   FAST_STOCH_META,
   HEIKIN_ASHI_META,
+  LINEAR_REG_CHANNEL_META,
   LINEAR_REG_META,
   ORDER_BLOCK_META,
   SESSION_BREAKOUT_META,
@@ -154,11 +156,19 @@ import {
   TYPICAL_PRICE_META,
   WEIGHTED_CLOSE_META,
 } from "../indicators/price/median-price";
+import type { PivotPointsOptions } from "../indicators/price/pivot-points";
 import { CUMULATIVE_RETURNS_META } from "../indicators/price/returns";
+import { linearRegressionChannelSeries } from "../indicators/trend/linear-regression";
 import { ATR_PERCENT_META } from "../indicators/volatility/atr-filter";
 import type { NormalizedCandle, Series } from "../types";
 import type { PriceSource, SeriesMeta, TaggedSeries } from "../types/candle";
-import { livePresets } from "./live-presets";
+import {
+  cvdPresetOptions,
+  EMA_RIBBON_PRESET_PERIODS,
+  type EmaRibbonPresetParams,
+  emaRibbonPresetPeriods,
+  livePresets,
+} from "./live-presets";
 import type { LiveIndicatorFactory } from "./types";
 
 // ============================================
@@ -233,6 +243,38 @@ const period = (def = 14, min = 2, max = 200): ParamSchema => ({
   max,
   step: 1,
 });
+
+/** Bars per year used to annualize a volatility. The default suits daily
+ *  bars; intraday bars need the count for their interval, which runs into
+ *  the hundreds of thousands for one-minute bars around the clock. */
+const barsPerYear = (): ParamSchema => ({
+  key: "annualFactor",
+  label: "Bars per Year",
+  type: "number",
+  default: 252,
+  min: 1,
+  max: 525_600,
+  step: 1,
+});
+
+/** Returns that seed the EWMA variance: the default `seedSize` of
+ *  `createEwmaVolatility`, which emits nothing until it has them. */
+const EWMA_SEED_RETURNS = 10;
+
+/** How to set `barsPerYear`, shared by the volatility descriptions. */
+const BARS_PER_YEAR_HINT =
+  "Bars per Year: 252 for daily stock bars, 365 for daily 24/7 markets; for intraday bars, multiply by the bars in one day.";
+
+/** Residual standard-deviation multiplier of the linear regression band and channel */
+const regressionStdDev: ParamSchema = {
+  key: "stdDev",
+  label: "Std Dev",
+  type: "number",
+  default: 2,
+  min: 0.5,
+  max: 5,
+  step: 0.5,
+};
 
 /** Type-only helper for bare `compute:` properties on manually-assembled entries
  *  (ones that don't go through `withCompute`). Lets the author declare a
@@ -361,11 +403,23 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
         "Self-adjusting moving average that tracks price more closely than traditional MAs.",
       paramSchema: [period(14)],
     }),
-    emaRibbon: withCompute("emaRibbon", (c, p) => emaRibbon(c, { periods: p.periods }), {
-      category: "Moving Averages",
-      name: "EMA Ribbon",
-      description: "Multiple EMAs at different periods forming a visual ribbon for trend strength.",
-    }),
+    emaRibbon: withCompute<EmaRibbonPresetParams>(
+      "emaRibbon",
+      (c, p) => emaRibbon(c, { periods: emaRibbonPresetPeriods(p) }),
+      {
+        category: "Moving Averages",
+        name: "EMA Ribbon",
+        description:
+          "Multiple EMAs at different periods forming a visual ribbon for trend strength.",
+        // One field per line, `period1` … `period5`. A `periods` array passed
+        // in takes precedence over all five (see `emaRibbonPresetPeriods`).
+        paramSchema: Object.entries(EMA_RIBBON_PRESET_PERIODS).map(([key, def], i) => ({
+          ...period(def),
+          key,
+          label: `Period ${i + 1}`,
+        })),
+      },
+    ),
     dema: withCompute("dema", (c, p) => dema(c, { period: p.period ?? 20, source: p.source }), {
       category: "Moving Averages",
       name: "Double Exponential Moving Average",
@@ -642,7 +696,7 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
     imi: withCompute("imi", (c, p) => imi(c, { period: p.period ?? 14 }), {
       category: "Momentum",
       name: "Intraday Momentum Index",
-      description: "Volume-weighted RSI variant using open-close relationships (0-100).",
+      description: "RSI-style oscillator of open-to-close moves instead of close-to-close (0-100).",
       paramSchema: [period(14)],
     }),
     vortex: withCompute("vortex", (c, p) => vortex(c, { period: p.period ?? 14 }), {
@@ -1090,7 +1144,7 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
             key: "multiplier",
             label: "Multiplier",
             type: "number",
-            default: 1.5,
+            default: 2,
             min: 0.5,
             max: 5,
             step: 0.5,
@@ -1135,20 +1189,8 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       {
         category: "Volatility",
         name: "Garman-Klass Volatility",
-        description:
-          "Efficient volatility estimator using OHLC data, more accurate than close-to-close.",
-        paramSchema: [
-          period(20),
-          {
-            key: "annualFactor",
-            label: "Annual Factor",
-            type: "number",
-            default: 252,
-            min: 1,
-            max: 365,
-            step: 1,
-          },
-        ],
+        description: `OHLC volatility estimator, more efficient than close-to-close; annualized, in percent. ${BARS_PER_YEAR_HINT}`,
+        paramSchema: [period(20), barsPerYear()],
       },
     ),
     hv: withCompute(
@@ -1162,19 +1204,8 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       {
         category: "Volatility",
         name: "Historical Volatility",
-        description: "Annualized standard deviation of logarithmic returns.",
-        paramSchema: [
-          period(20),
-          {
-            key: "annualFactor",
-            label: "Annual Factor",
-            type: "number",
-            default: 252,
-            min: 1,
-            max: 365,
-            step: 1,
-          },
-        ],
+        description: `Standard deviation of log returns, annualized, in percent. ${BARS_PER_YEAR_HINT}`,
+        paramSchema: [period(20), barsPerYear()],
       },
     ),
     atrStops: withCompute(
@@ -1405,7 +1436,8 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       {
         category: "Volume",
         name: "Volume Anomaly",
-        description: "Detects abnormal volume spikes using z-score analysis.",
+        description:
+          "Flags volume spikes: volume at least twice its average, or two standard deviations above it.",
       },
     ),
     klinger: withCompute(
@@ -1461,10 +1493,11 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       name: "Negative Volume Index",
       description: "Tracks price changes on days when volume decreases from the prior day.",
     }),
-    cvd: withCompute("cvd", (c) => cvd(c), {
+    cvd: withCompute<CvdOptions>("cvd", (c, p) => cvd(c, cvdPresetOptions(p)), {
       category: "Volume",
       name: "Cumulative Volume Delta",
-      description: "Approximates order flow by accumulating buying vs selling volume.",
+      description:
+        "Running total of buying minus selling volume, estimated from each bar's direction (close vs open).",
     }),
     weisWave: withCompute(
       "weisWave",
@@ -1481,7 +1514,8 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       {
         category: "Volume",
         name: "Anchored VWAP",
-        description: "VWAP calculated from a user-specified anchor point in time.",
+        description:
+          "VWAP accumulated from the bar at anchorTime (Unix ms) on; from the first bar when no anchorTime is given.",
       },
     ),
     emv: withCompute(
@@ -1516,7 +1550,8 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       {
         category: "Volume",
         name: "Volume Trend",
-        description: "Combines price trend analysis with volume confirmation signals.",
+        description:
+          "Tells whether volume confirms the price trend (rising volume) or diverges from it (falling volume).",
         paramSchema: [
           {
             key: "pricePeriod",
@@ -1562,13 +1597,14 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
         paramSchema: [period(20)],
       },
     ),
-    pivotPoints: withCompute(
+    pivotPoints: withCompute<Pick<PivotPointsOptions, "method" | "period">>(
       "pivotPoints",
-      (c, p) => pivotPoints(c, { method: p.method ?? "standard" }),
+      (c, p) => pivotPoints(c, { method: p.method ?? "standard", period: p.period ?? "auto" }),
       {
         category: "Price",
         name: "Pivot Points",
-        description: "Classic support/resistance levels calculated from prior period's OHLC.",
+        description:
+          "Classic support/resistance levels from the prior period's OHLC, flat for each day, week or month (picked from the bar spacing by default; UTC boundaries).",
       },
     ),
     fractals: withCompute<{ period?: number }>(
@@ -1631,6 +1667,8 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       (c, p) =>
         fairValueGap(c, {
           minGapPercent: p.minGapPercent ?? 0,
+          minGapAtr: p.minGapAtr ?? 0,
+          atrPeriod: p.atrPeriod ?? 14,
           maxActiveFvgs: p.maxActiveFvgs ?? 10,
           partialFill: p.partialFill ?? true,
         }),
@@ -1647,6 +1685,24 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
             min: 0,
             max: 5,
             step: 0.1,
+          },
+          {
+            key: "minGapAtr",
+            label: "Min Gap (× ATR)",
+            type: "number",
+            default: 0,
+            min: 0,
+            max: 3,
+            step: 0.1,
+          },
+          {
+            key: "atrPeriod",
+            label: "ATR Period",
+            type: "number",
+            default: 14,
+            min: 5,
+            max: 50,
+            step: 1,
           },
           {
             key: "maxActiveFvgs",
@@ -1715,7 +1771,7 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       name: "Adaptive RSI",
       description: "RSI with period that adjusts based on market volatility.",
       paramSchema: [
-        period(14),
+        { ...period(14), key: "basePeriod", label: "Base Period" },
         { key: "minPeriod", label: "Min", type: "number", default: 6, min: 2, max: 20, step: 1 },
         { key: "maxPeriod", label: "Max", type: "number", default: 28, min: 10, max: 100, step: 1 },
       ],
@@ -1728,8 +1784,9 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
         adaptiveMa(c, { erPeriod: p.erPeriod ?? 10 }),
       ),
       category: "Adaptive",
-      name: "Adaptive Moving Average",
-      description: "EMA with speed adapting to Kaufman efficiency ratio.",
+      name: "KAMA + ER",
+      description:
+        "KAMA's line that also returns each bar's efficiency ratio and smoothing constant.",
       paramSchema: [
         {
           key: "erPeriod",
@@ -1804,22 +1861,33 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
         paramSchema: [period(20)],
       },
     ),
-    ewmaVol: withCompute<{ lambda?: number }>(
+    ewmaVol: withCompute<{ lambda?: number; annualFactor?: number; source?: PriceSource }>(
       "ewmaVol",
       (c, p) => {
-        const returns = c.slice(1).map((bar, i) => Math.log(bar.close / c[i].close));
-        const raw = ewmaVolatility(returns, { lambda: p.lambda ?? 0.94 });
-        // Map index-based time back to candle timestamps (offset by 1 for returns),
-        // keeping the label the new array would otherwise lose
+        // Same returns as the live preset: from the chosen source, a bad
+        // price counting as a zero return.
+        const raw = ewmaVolatilityFromCandles(c, {
+          lambda: p.lambda ?? 0.94,
+          periodsPerYear: p.annualFactor ?? 252,
+          source: p.source,
+        });
+        // The first value comes once the returns that seed the variance are
+        // in, as in the live preset; before that the estimate rests on
+        // returns that have not happened yet. The series starts at the
+        // second candle, the first with a return; mapping it keeps the label
+        // the new array would otherwise lose.
         return tagSeries(
-          raw.map((pt, i) => ({ time: c[i + 1].time, value: pt.value })),
+          raw.map((pt, i) => ({
+            time: pt.time,
+            value: i < EWMA_SEED_RETURNS - 1 ? null : pt.value,
+          })),
           (raw as TaggedSeries<unknown>).__meta ?? EWMA_VOL_META,
         );
       },
       {
         category: "Volatility",
         name: "EWMA Volatility",
-        description: "Exponentially weighted moving average volatility estimator.",
+        description: `Exponentially weighted volatility of log returns, annualized, in percent. ${BARS_PER_YEAR_HINT}`,
         paramSchema: [
           {
             key: "lambda",
@@ -1830,6 +1898,7 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
             max: 0.99,
             step: 0.01,
           },
+          barsPerYear(),
         ],
       },
     ),
@@ -1845,7 +1914,8 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       ),
       category: "Volatility",
       name: "Volatility Regime",
-      description: "Classifies market volatility as low, normal, high, or extreme.",
+      description:
+        "Classifies market volatility as low, normal, high, or extreme from the average of its ATR and Bollinger bandwidth percentiles.",
       paramSchema: [
         {
           key: "atrPeriod",
@@ -1873,42 +1943,40 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
     // ============================================
     linearRegression: {
       meta: LINEAR_REG_META,
-      defaultParams: { period: 20 },
+      defaultParams: { period: 20, stdDev: 2 },
       snapshotName: "linReg",
-      compute: typedCompute<{ period?: number }>((c, p) => {
-        const raw = linearRegression(c, { period: p.period ?? 20 });
-        // Convert to band format: regression line ± standard deviation
-        const per = p.period ?? 20;
-        // Calculate residual stdDev for channel bands
-        const values: (number | null)[] = raw.map((d) => d.value?.value ?? null);
-        const closes = c.map((bar) => bar.close);
-        // Keep the regression's label, which the band rebuild would drop.
+      compute: typedCompute<{ period?: number; stdDev?: number }>((c, p) => {
+        const raw = linearRegression(c, { period: p.period ?? 20, stdDev: p.stdDev ?? 2 });
+        // Rebuild as a band, keeping the regression's label.
         const meta = (raw as TaggedSeries<unknown>).__meta ?? LINEAR_REG_META;
-        type Band = { upper: number | null; middle: number | null; lower: number | null };
-        const bands = raw.map((d, i): { time: number; value: Band } => {
-          const v = d.value?.value;
-          if (v == null || i < per - 1)
-            return { time: d.time, value: { upper: null, middle: null, lower: null } };
-          // Compute residual stddev over the regression window
-          let sumSq = 0;
-          let count = 0;
-          for (let j = Math.max(0, i - per + 1); j <= i; j++) {
-            const rv = values[j];
-            if (rv != null) {
-              const residual = closes[j] - rv;
-              sumSq += residual * residual;
-              count++;
-            }
-          }
-          const stdDev = count > 0 ? Math.sqrt(sumSq / count) : 0;
-          return { time: d.time, value: { upper: v + stdDev, middle: v, lower: v - stdDev } };
-        });
+        const bands = raw.map((d) => ({
+          time: d.time,
+          value: {
+            upper: d.value?.upper ?? null,
+            middle: d.value?.value ?? null,
+            lower: d.value?.lower ?? null,
+          },
+        }));
         return tagSeries(bands, meta);
       }),
       category: "Trend",
+      name: "Linear Regression Band",
+      description:
+        "Rolling regression end point with bands at a multiple of the residual standard deviation.",
+      paramSchema: [period(20), regressionStdDev],
+    },
+    linearRegressionChannel: {
+      meta: LINEAR_REG_CHANNEL_META,
+      defaultParams: { period: 100, stdDev: 2 },
+      snapshotName: "linRegChannel",
+      compute: typedCompute<{ period?: number; stdDev?: number }>((c, p) =>
+        linearRegressionChannelSeries(c, { period: p.period ?? 100, stdDev: p.stdDev ?? 2 }),
+      ),
+      category: "Trend",
       name: "Linear Regression Channel",
-      description: "Regression line with standard deviation channel bands.",
-      paramSchema: [period(20)],
+      description:
+        "Straight regression line over the last N bars with parallel lines at a multiple of the residual standard deviation.",
+      paramSchema: [period(100, 2, 1000), regressionStdDev],
     },
 
     // ============================================
@@ -1928,12 +1996,13 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       meta: CVD_SIGNAL_META,
       defaultParams: { signalPeriod: 9 },
       snapshotName: "cvdSignal",
-      compute: typedCompute<{ signalPeriod?: number }>((c, p) =>
-        cvdWithSignal(c, { signalPeriod: p.signalPeriod ?? 9 }),
+      compute: typedCompute<CvdOptions & { signalPeriod?: number }>((c, p) =>
+        cvdWithSignal(c, { ...cvdPresetOptions(p), signalPeriod: p.signalPeriod ?? 9 }),
       ),
       category: "Volume",
       name: "CVD with Signal",
-      description: "Cumulative Volume Delta with EMA signal line for crossover detection.",
+      description:
+        "Cumulative Volume Delta (from each bar's direction) with an EMA signal line for crossover detection.",
       paramSchema: [
         {
           key: "signalPeriod",
@@ -2220,7 +2289,8 @@ function buildIndicatorPresets(): Record<string, IndicatorPreset> {
       ),
       category: "Price",
       name: "Cumulative Returns",
-      description: "Growth of $1 invested at the first bar's close.",
+      description:
+        "Simple or log return since the first bar's close, as a fraction starting at 0 (0.01 = 1%).",
     },
     medianPrice: {
       meta: MEDIAN_PRICE_META,

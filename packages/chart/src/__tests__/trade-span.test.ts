@@ -75,6 +75,10 @@ describe("tradeSpan", () => {
   });
 });
 
+// Entry and exit markers are filled paths (circles, and the diamonds
+// addBacktest draws for exits); the shading is a fillRect
+const markerCount = (ctx: CanvasRenderingContext2D) => vi.mocked(ctx.fill).mock.calls.length;
+
 describe.each([
   [
     "addBacktest trades",
@@ -104,7 +108,7 @@ describe.each([
   it("clips an open trade at the last bar and hides its future exit", () => {
     const ctx = mockCtx();
     render(ctx, [trade(17, 25)]);
-    expect(ctx.arc).toHaveBeenCalledTimes(1); // the entry only
+    expect(markerCount(ctx)).toBe(1); // the entry only
     expect(vi.mocked(ctx.arc).mock.calls[0][0]).toBe(ts.indexToX(17));
     const [x, , w] = vi.mocked(ctx.fillRect).mock.calls[0];
     expect(x + w).toBe(lastX);
@@ -114,7 +118,7 @@ describe.each([
   it("still draws a trade inside the data in full", () => {
     const ctx = mockCtx();
     render(ctx, [trade(3, 7)]);
-    expect(ctx.arc).toHaveBeenCalledTimes(2);
+    expect(markerCount(ctx)).toBe(2);
     expect(ctx.lineTo).toHaveBeenCalledWith(ts.indexToX(7), expect.any(Number));
   });
 });

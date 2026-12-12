@@ -77,14 +77,14 @@ Hull Moving Average — reduces lag using nested WMA: `HMA(n) = WMA(2*WMA(n/2) -
 McGinley Dynamic — auto-adjusts speed based on market velocity. Faster than EMA during fast moves, slower during consolidation. Defaults: period=14, k=0.6. Returns `Series<number | null>`.
 
 ### `emaRibbon(candles, { periods?, source? })`
-EMA Ribbon — multiple EMAs (default: [8, 13, 21, 34, 55]) plotted together. Detects trend direction (bullish when properly ordered) and expansion/contraction. Returns `Series<{ values: (number | null)[], bullish: boolean | null, expanding: boolean | null }>`.
+EMA Ribbon — multiple EMAs (default: [8, 13, 21, 34, 55]) plotted together. Detects trend direction (bullish when properly ordered) and expansion/contraction. Returns `Series<{ values: (number | null)[], bullish: boolean | null, expanding: boolean | null }>`. `__meta.label` names the periods (`EMA Ribbon(8, 13, 21, 34, 55)`) and `__meta.lineLabels` names each line in the order of `values` (`['EMA 8', 'EMA 13', ...]`). The `emaRibbon` preset takes one period per line, `period1` … `period5`; a `periods` array passed in takes precedence over `period1` … `period5`.
 
 ## Indicators — Trend
 
 ### `ichimoku(candles, options?)`
 Ichimoku Cloud. Options: `tenkanPeriod` (9), `kijunPeriod` (26), `senkouBPeriod` (52), `displacement` (26).
 
-Returns `Series<{ tenkan, kijun, senkouA, senkouB, chikou }>` (all `number | null`).
+Returns `Series<{ tenkan, kijun, senkouA, senkouB, chikou }>` (all `number | null`), one row per candle. The cloud ahead of the last candle is in `result.future`: `displacement` entries of `{ senkouA, senkouB }`, entry `k` for the bar `k + 1` bars after the last candle (no time; non-enumerable, so it is not in copies or JSON). The label is `Ichimoku(9, 26, 52)` with the periods used (the displacement too when it is not 26: `Ichimoku(9, 26, 52, 22)`). `incremental.createIchimoku()` gives the same values from `future()`; `future(candle)` gives them for a bar still forming without changing the state.
 
 ### `supertrend(candles, options?)`
 Supertrend. Options: `period` (10), `multiplier` (3).
@@ -99,6 +99,11 @@ Returns `Series<{ sar, direction: 1 | -1 | 0, isReversal: boolean, af, ep }>`.
 ### `vortex(candles, { period })`
 Vortex Indicator. Returns `Series<{ viPlus, viMinus }>`.
 
+### `linearRegression(candles, { period?, stdDev?, source? })`
+Rolling least-squares line. Options: `period` (14), `stdDev` (2), `source` ('close').
+
+Returns `Series<{ value, upper, lower, slope, intercept, rSquared, residualStdDev } | null>`. `value` is the line at the current bar; `residualStdDev` is `√(Σ residual² / period)`; `upper` / `lower` are `value ± stdDev × residualStdDev`. Joined bar by bar this is a curved band (preset `linearRegression`, "Linear Regression Band", period 20). For a straight channel over the last N bars use the last bar's fit: line `intercept + slope × t` (t = 0..period-1), lines `± stdDev × residualStdDev` (preset `linearRegressionChannel`, period 100).
+
 ## Indicators — Momentum
 
 ### `rsi(candles, { period?, source? })`
@@ -109,8 +114,8 @@ MACD. Defaults: fast=12, slow=26, signal=9.
 
 Returns `Series<{ macd: number | null, signal: number | null, histogram: number | null }>`.
 
-### `stochastics(candles, { kPeriod?, dPeriod?, smoothK? })`
-Stochastic Oscillator. Also: `fastStochastics()`, `slowStochastics()`.
+### `stochastics(candles, { kPeriod?, dPeriod?, slowing? })`
+Stochastic Oscillator. Defaults: kPeriod=14, dPeriod=3, slowing=3. Also: `fastStochastics()` (slowing=1), `slowStochastics()` (slowing=3). Labels: `Stoch(14, 3, 3)`, `Fast Stoch(14, 3)`, `Slow Stoch(14, 3)`.
 
 Returns `Series<{ k: number | null, d: number | null }>`.
 
@@ -247,17 +252,17 @@ Accumulation/Distribution Line. Returns `Series<number>`.
 ### `anchoredVwap(candles, { anchorTime, bands? })`
 Anchored VWAP — cumulative VWAP from a specific anchor timestamp. `bands` (0/1/2) adds ±1σ/±2σ bands. Returns `Series<{ vwap, upper1?, lower1?, upper2?, lower2? }>` (all `number | null`).
 
-### `cvd(candles)`
-Cumulative Volume Delta — approximates order flow from OHLCV data using close position within the bar range. Returns `Series<number>`.
+### `cvd(candles, options?)`
+Cumulative Volume Delta — running total of buying (up) minus selling (down) volume. With `lowerTimeframeCandles`, each bar's delta is the up minus down volume of the lower-timeframe bars inside it; without them, each bar's whole volume counts by the bar's own direction (close > open up, close < open down). A bar with close == open is up/down against the previous close, else takes the previous bar's side. Both series must be stamped at the open of each bar's period (bars stamped at their close pick up the next period's lower-timeframe bars). A lower-timeframe bar counts only inside its chart bar's interval: until the next bar starts and no longer than the median gap between chart bars (the last bar's interval is that gap long); ones outside every interval (newer than the chart, or in a gap such as after-hours under regular-hours bars) are ignored. Lower-timeframe candles out of time order or sharing a time throw. `anchor` (`"none"` default, `"session"` with `session`, `"day"`, `"week"`, `"month"`, `"year"`, UTC) starts the total again from zero each period. Returns `Series<number>`.
 
 ### `cvdWithSignal(candles, options?)`
-CVD with signal line (EMA) and histogram. Options: `signalPeriod` (default: 14). Returns `Series<{ cvd: number, signal: number | null, histogram: number | null }>`.
+CVD with an EMA signal line. Options: `smoothing` (default: 1), `signalPeriod` (default: 9), plus the `cvd` options. Returns `Series<{ cvd: number, signal: number | null }>`. Label: `CVD + EMA(9)` (plain `cvd` is `CVD`).
 
 ```typescript
 import { cvd, cvdWithSignal, cvdDivergence } from 'trendcraft';
 
-const delta = cvd(candles);
-const withSig = cvdWithSignal(candles, { signalPeriod: 14 });
+const delta = cvd(hourlyCandles, { lowerTimeframeCandles: intradayCandles, anchor: "day" });
+const withSig = cvdWithSignal(candles, { signalPeriod: 9 });
 const divs = cvdDivergence(candles); // CVD vs price divergence
 ```
 
@@ -287,8 +292,8 @@ Highest High / Lowest Low. Returns `Series<number | null>`.
 ### `returns(candles, { period?, type? })` / `cumulativeReturns(candles)`
 Price returns, `type: 'simple' | 'log'`. Returns `Series<number | null>` as fractions (0.01 = 1%); `roc()` gives simple returns in percent.
 
-### `pivotPoints(candles, { method? })`
-Pivot Points. Methods: `'standard'` | `'fibonacci'` | `'woodie'` | `'camarilla'` | `'demark'`.
+### `pivotPoints(candles, { method?, period? })`
+Pivot Points. Methods: `'standard'` | `'fibonacci'` | `'woodie'` | `'camarilla'` | `'demark'`. `period`: `'bar'` (default; each bar from the previous bar) | `'day'` | `'week'` | `'month'` (previous completed UTC period, flat for the whole period; Monday-start weeks; first period null, and the second too when the first bar is not at its period's start; UTC buckets as in `resample()`, so bars stamped at local midnight east of UTC shift a bar) | `'auto'` (median bar gap: day up to 15-minute bars, week below daily bars, month from daily up; the preset default; `createPivotPoints` settles it from its `periodFrom`/`warmUp` candles).
 
 Returns `Series<{ pivot, r1, r2, r3, s1, s2, s3 }>`.
 
@@ -360,12 +365,12 @@ Order Block detection. Returns `Series<{ newOrderBlock, activeOrderBlocks, mitig
 Helpers: `getActiveOrderBlocks(candles, opts?)`, `getNearestOrderBlock(candles, opts?)`.
 
 ### `liquiditySweep(candles, { swingPeriod?, maxRecoveryBars?, maxTrackedSweeps?, minSweepDepth? })`
-Liquidity Sweep detection. Returns `Series<{ isSweep, sweep, recentSweeps, recoveredThisBar }>`.
+Liquidity Sweep detection. Returns `Series<{ isSweep, sweep, recentSweeps, recoveredThisBar }>`. Each sweep: `{ type, sweptLevel, sweptLevelIndex, sweptLevelTime, sweepExtreme, sweepIndex, sweepTime, recovered, recoveredIndex, recoveredTime, sweepDepthPercent }`; `sweptLevelIndex` / `sweptLevelTime` locate the swing bar that set `sweptLevel`.
 
 Helpers: `getRecoveredSweeps(candles, opts?)`, `hasRecentSweepSignal(candles, type?, opts?)`.
 
 ### `fairValueGap(candles, opts?)`
-Fair Value Gap. Helpers: `getUnfilledFvgs()`, `getNearestFvg()`.
+Fair Value Gap. Options: `minGapPercent` (default 0), `minGapAtr` (minimum gap height as a multiple of ATR(`atrPeriod`, default 14) on the bar that completes the gap; default 0 = off), `atrPeriod` (default 14), `maxActiveFvgs` (default 10), `partialFill` (default true). Helpers: `getUnfilledFvgs()`, `getNearestFvg()`.
 
 ## Indicators — Session / Kill Zones
 
@@ -435,11 +440,13 @@ const vsaResult = vsa(candles, { volumeMaPeriod: 20 });
 ### `wyckoffPhases(candles, options?)`
 Wyckoff Phase Detection — identifies market phases (accumulation, markup, distribution, markdown) and events (PS, SC, AR, ST, spring, SOS, etc.).
 
-Options: `swingPeriod` (5), `minRangeBars` (20), `atrPeriod` (14), `volumeMaPeriod` (20), `rangeTolerance` (0.5).
+Options: `swingPeriod` (5), `minRangeBars` (20), `atrPeriod` (14), `volumeMaPeriod` (20), `rangeTolerance` (0.5), `rangeBreakBars` (5).
 
 Returns `Series<{ phase: WyckoffPhase, subPhase, event: WyckoffEvent | null, confidence, rangeHigh, rangeLow, eventsDetected }>`.
 
 Events: `PS` (Preliminary Supply/Support), `SC` (Selling Climax), `AR` (Automatic Rally), `ST` (Secondary Test), `spring`, `test`, `SOS` (Sign of Strength), `LPS` (Last Point of Support), `BU` (Back-Up), `PSY` (Preliminary Supply), `BC` (Buying Climax), `SOW` (Sign of Weakness), `LPSY`, `UT` (Upthrust), `UTAD`.
+
+A `test` can follow a `spring` once price has rallied off it (a close above the spring bar's high): a later return toward the range low with a higher low than the spring, on less volume. A spring comes back into the range quickly; when price instead closes below an accumulation range (or above a distribution range) for `rangeBreakBars` bars in a row (default 5), the range has broken and the phase returns to `unknown`.
 
 ## Indicators — Other
 
@@ -466,7 +473,7 @@ RSI whose period adapts based on ATR volatility percentile. High volatility uses
 Bollinger Bands with kurtosis-adaptive standard deviation multiplier. Fat tails (high kurtosis) produce wider bands. Options: `period` (20), `baseStdDev` (2), `kurtosisLookback` (100), `minMultiplier` (1.5), `maxMultiplier` (3.0). Returns `Series<{ upper, middle, lower, bandwidth, effectiveMultiplier, kurtosis }>`.
 
 ### `adaptiveMa(candles, options?)`
-MA with Efficiency Ratio-based adaptive smoothing. Trending market: fast smoothing. Choppy market: slow smoothing. Options: `erPeriod` (10), `fastConstant` (0.6667), `slowConstant` (0.0645). Returns `Series<{ value, efficiencyRatio, smoothingConstant }>`.
+Kaufman's adaptive MA with Efficiency Ratio-based smoothing. Trending market: fast smoothing. Choppy market: slow smoothing. With the default constants the line equals `kama` with `period: erPeriod`. Options: `erPeriod` (10), `fastConstant` (0.6667), `slowConstant` (0.0645). Returns `Series<{ value, efficiencyRatio, smoothingConstant }>`. Label: `KAMA + ER(10)` (plain `kama` is `KAMA(10)`).
 
 ### `adaptiveStochastics(candles, options?)`
 Stochastics with ADX-adaptive lookback period. Strong trend: longer period (avoid whipsaws). Weak trend: shorter period. Options: `basePeriod` (14), `minPeriod` (5), `maxPeriod` (21), `adxPeriod` (14), `adxThreshold` (40), `kSmoothing` (3), `dSmoothing` (3). Returns `Series<{ k, d, effectivePeriod, adx }>`.
@@ -1532,7 +1539,7 @@ const state = live.getState();
 const restored = createLiveCandle(liveOptions, state);
 ```
 
-Events: `tick`, `candleComplete`. Types (on the `streaming` namespace, e.g. `streaming.LiveCandleOptions`): `LiveCandle`, `LiveCandleOptions`, `LiveCandleState`, `IndicatorSnapshot`, `LiveIndicatorFactory`, `Trade`.
+Events: `tick`, `candleComplete`. A `LiveIndicatorFactory` is `(fromState?, history?) => instance`; a fresh indicator is created with the warm-up candles as `history` (Pivot Points' `period: 'auto'` reads them) and then fed them. Types (on the `streaming` namespace, e.g. `streaming.LiveCandleOptions`): `LiveCandle`, `LiveCandleOptions`, `LiveCandleState`, `IndicatorSnapshot`, `LiveIndicatorFactory`, `Trade`.
 
 ## Series Metadata & Indicator Registries (SeriesMeta / tagSeries / livePresets / indicatorPresets)
 
@@ -1560,7 +1567,7 @@ const my = tagSeries(myData, {
 });
 ```
 
-`SeriesMeta` fields: `kind?` (parameter-independent identifier matching `indicatorPresets` keys — use for identity matching), `overlay` (boolean — shares price scale if true), `label` (parameterized display string), `yRange?` ([min, max]), `referenceLines?` (number[]).
+`SeriesMeta` fields: `kind?` (parameter-independent identifier matching `indicatorPresets` keys — use for identity matching), `overlay` (boolean — shares price scale if true), `label` (parameterized display string), `yRange?` ([min, max]), `referenceLines?` (number[]), `lineLabels?` (string[] — names of the lines of a value that is a list of lines, in its order; EMA Ribbon).
 
 ### livePresets (84 entries)
 
@@ -1576,7 +1583,7 @@ const indicator = factory(undefined); // no prior state
 
 Each preset: `{ meta: SeriesMeta, defaultParams, snapshotName: (p) => string, createFactory: (p) => LiveIndicatorFactory }`.
 
-### indicatorPresets (104 entries)
+### indicatorPresets (105 entries)
 
 Extends `livePresets` with a batch `compute` function, giving one registry that works in both static and streaming modes.
 
@@ -1594,7 +1601,7 @@ const series = preset.compute!(candles, { period: 14 });
 const factory = preset.createFactory?.({ period: 14 });
 ```
 
-Additional per-entry fields: `compute?(candles, params) -> Series<T>`, `createFactory?` (absent on the 25 batch-only entries such as `zigzag`, `heikinAshi`, `dpo`), `category?` (grouping hint), `paramSchema?` (for form/UI generation).
+Additional per-entry fields: `compute?(candles, params) -> Series<T>`, `createFactory?` (absent on the 26 batch-only entries such as `zigzag`, `heikinAshi`, `dpo`), `category?` (grouping hint), `paramSchema?` (for form/UI generation).
 
 ## Result Type
 

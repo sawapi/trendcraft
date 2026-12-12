@@ -3,7 +3,9 @@
  * Bottom, Head and Shoulders + inverse, etc.) using the standard zigzag +
  * neckline + measured-move idiom: a zigzag line through the swing extremes,
  * a dashed neckline, light body shading, anchored labels at each extreme,
- * and a dashed projector to the measured-move target.
+ * and a dashed projector to the measured-move target. A head-and-shoulders
+ * neckline runs through the two troughs (peaks, for the inverse) and on to
+ * the breakout bar. A pattern that is not yet confirmed is drawn faded.
  *
  * Hosts compute pattern signals via `trendcraft`'s detectors (`doubleTop`,
  * `doubleBottom`, `headAndShoulders`, `inverseHeadAndShoulders`, etc.) and
@@ -60,6 +62,12 @@ export type PricePatternSignal = {
   };
   /** 0–100 confidence. Used for filtering and dedup ordering. */
   confidence: number;
+  /** Whether price has broken the neckline. `false` draws the pattern's
+   *  lines and shading faded; left out, it is drawn as confirmed. */
+  confirmed?: boolean;
+  /** Time of the breakout bar. A head-and-shoulders neckline is extended
+   *  to it, and the measured-move projector starts there. */
+  breakoutTime?: number;
 };
 
 export type PricePatternsOptions = {
@@ -170,6 +178,12 @@ const DEFAULT_ANCHOR_LABELS: Record<string, string | null> = {
 };
 
 const NECKLINE_KEYPOINTS = new Set(["Neckline Start", "Neckline End"]);
+/** Key points a head-and-shoulders neckline runs through: the troughs
+ *  between the shoulders and the head (the peaks, for the inverse). */
+const NECKLINE_ANCHORS = [
+  ["Left Trough", "Right Trough"],
+  ["Left Peak", "Right Peak"],
+];
 
 // ---- Helpers ----
 
@@ -293,7 +307,7 @@ export function createPricePatterns(
     pane: "main",
     zOrder: "above",
     defaultState: { renders },
-    render({ ctx, pane, timeScale, priceScale, fontFamily }, state) {
+    render({ ctx, pane, timeScale, priceScale, dataLayer, fontFamily }, state) {
       withPaneClip(ctx, pane, () => {
         const start = timeScale.startIndex;
         const end = timeScale.endIndex;
@@ -301,7 +315,7 @@ export function createPricePatterns(
         for (const { signal, direction } of state.renders) {
           const kps = signal.pattern.keyPoints;
           if (kps.length === 0) continue;
-          if (kps[kps.length - 1].index < start || kps[0].index >= end) continue;
+          if (kps[0].index >= end) continue;
 
           const color = direction === "bull" ? bull : direction === "bear" ? bear : neutral;
           const rgb = direction === "bull" ? bullRgb : direction === "bear" ? bearRgb : neutralRgb;
@@ -313,22 +327,63 @@ export function createPricePatterns(
 
           const xs = extremes.map((k) => timeScale.indexToX(k.index));
           const ys = extremes.map((k) => priceScale.priceToY(k.price));
-          const necklineY = signal.pattern.neckline
-            ? priceScale.priceToY(signal.pattern.neckline.currentPrice)
-            : null;
+          const first = extremes[0].index;
+          const lastExtreme = extremes[extremes.length - 1].index;
+          let last = lastExtreme;
+          const faded = signal.confirmed === false;
 
-          // Body shading between the zigzag and the neckline reference.
-          if (necklineY !== null && xs.length >= 2) {
+          // Neckline as a price per bar index. Through the two troughs
+          // (peaks) when the pattern names them, so it passes through
+          // them whatever its slope, and up to the breakout bar once price
+          // has broken it. Otherwise from the first to the last extreme.
+          const nl = signal.pattern.neckline;
+          let necklineAt: ((i: number) => number) | null = null;
+          let anchored = false;
+          if (nl) {
+            for (const [l, r] of NECKLINE_ANCHORS) {
+              const a = kps.find((k) => k.label === l);
+              const b = kps.find((k) => k.label === r);
+              if (a && b && a.index !== b.index) {
+                const slope = (b.price - a.price) / (b.index - a.index);
+                necklineAt = (i) => a.price + slope * (i - a.index);
+                anchored = true;
+                break;
+              }
+            }
+            if (!necklineAt) {
+              const slope =
+                lastExtreme > first ? (nl.endPrice - nl.startPrice) / (lastExtreme - first) : 0;
+              necklineAt = (i) => nl.startPrice + slope * (i - first);
+            }
+            if (anchored && !faded && signal.breakoutTime != null) {
+              last = Math.max(last, dataLayer.indexAtTime(signal.breakoutTime));
+            }
+          }
+          // Cull on the right edge of everything drawn, so a neckline that
+          // runs on to the breakout stays visible after the shoulders scroll
+          // out of view.
+          if (Math.max(last, kps[kps.length - 1].index) < start) continue;
+          const lastX = timeScale.indexToX(last);
+
+          // An unconfirmed pattern's lines and shading are faded; its labels
+          // stay legible.
+          const lineAlpha = faded ? 0.5 : 1;
+          ctx.save();
+          ctx.globalAlpha = lineAlpha;
+
+          // Body shading between the zigzag and the neckline.
+          if (necklineAt && xs.length >= 2) {
             ctx.fillStyle = `rgba(${rgb},${bodyAlpha})`;
             ctx.beginPath();
-            ctx.moveTo(xs[0], necklineY);
+            ctx.moveTo(xs[0], priceScale.priceToY(necklineAt(first)));
             for (let i = 0; i < xs.length; i++) ctx.lineTo(xs[i], ys[i]);
-            ctx.lineTo(xs[xs.length - 1], necklineY);
+            ctx.lineTo(xs[xs.length - 1], priceScale.priceToY(necklineAt(lastExtreme)));
             ctx.closePath();
             ctx.fill();
           }
 
-          // Zigzag connector through the price extremes.
+          // Zigzag connector through the price extremes, solid so that it
+          // never reads as the dashed neckline.
           ctx.strokeStyle = color;
           ctx.lineWidth = 1.8;
           ctx.beginPath();
@@ -339,18 +394,17 @@ export function createPricePatterns(
           ctx.stroke();
 
           // Neckline (dashed).
-          if (signal.pattern.neckline && xs.length >= 2) {
-            const nl = signal.pattern.neckline;
-            ctx.save();
+          if (necklineAt && xs.length >= 2) {
             ctx.setLineDash(necklineDash);
             ctx.strokeStyle = `rgba(${rgb},0.85)`;
             ctx.lineWidth = 1.5;
             ctx.beginPath();
-            ctx.moveTo(xs[0], priceScale.priceToY(nl.startPrice));
-            ctx.lineTo(xs[xs.length - 1], priceScale.priceToY(nl.endPrice));
+            ctx.moveTo(xs[0], priceScale.priceToY(necklineAt(first)));
+            ctx.lineTo(lastX, priceScale.priceToY(necklineAt(last)));
             ctx.stroke();
-            ctx.restore();
           }
+          ctx.setLineDash([]);
+          ctx.globalAlpha = 1;
 
           // Anchor labels — stack vertically when x-positions collide.
           const labels: { x: number; y: number; text: string }[] = [];
@@ -386,12 +440,15 @@ export function createPricePatterns(
             );
           }
 
-          // Measured-move target — dashed projector + Target pill.
-          if (signal.pattern.target != null && xs.length >= 1) {
-            const lastX = xs[xs.length - 1];
+          // Measured-move target — dashed projector + Target pill. A
+          // head-and-shoulders target is measured from the neckline, so the
+          // projector starts on it, at the breakout once there is one.
+          if (signal.pattern.target != null) {
             const targetY = priceScale.priceToY(signal.pattern.target);
-            const lastY = ys[ys.length - 1];
+            const lastY =
+              anchored && necklineAt ? priceScale.priceToY(necklineAt(last)) : ys[ys.length - 1];
             ctx.save();
+            ctx.globalAlpha = lineAlpha;
             ctx.setLineDash(targetDash);
             ctx.strokeStyle = `rgba(${rgb},0.9)`;
             ctx.lineWidth = 1;
@@ -410,6 +467,7 @@ export function createPricePatterns(
               fontFamily,
             );
           }
+          ctx.restore();
         }
       });
     },

@@ -14,15 +14,16 @@ import { tradeSpan } from "./trade-span";
 /** Simplified backtest result shape (compatible with trendcraft BacktestResult) */
 export type { BacktestResultData } from "../core/types";
 
+// Time exits, the end of data and any reason not listed are grey: the
+// fallback where the colour is looked up.
 const EXIT_REASON_COLORS: Record<string, string> = {
-  signal: "#2196F3",
+  // Magenta, apart from the entry marker's blue
+  signal: "#e040fb",
   stopLoss: "#ef5350",
   takeProfit: "#26a69a",
   trailing: "#FF9800",
   breakeven: "#9c27b0",
   partialTakeProfit: "#4caf50",
-  timeExit: "#787b86",
-  endOfData: "#787b86",
 };
 
 /**
@@ -72,12 +73,16 @@ export function renderBacktestTrades(
       ctx.fill();
     }
 
-    // Exit marker (colored by exit reason)
+    // Exit marker: a diamond colored by exit reason, so it differs from the
+    // entry in shape as well as in colour, and from the candle bodies
     const exitY = ps.priceToY(trade.exitPrice) + mainPane.y;
     if (span.exitInRange) {
       ctx.fillStyle = exitColor;
       ctx.beginPath();
-      ctx.arc(x2, exitY, 4, 0, Math.PI * 2);
+      ctx.moveTo(x2, exitY - 5);
+      ctx.lineTo(x2 + 5, exitY);
+      ctx.lineTo(x2, exitY + 5);
+      ctx.lineTo(x2 - 5, exitY);
       ctx.fill();
     }
     if (!span.entryInRange || !span.exitInRange) continue;

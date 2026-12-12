@@ -50,8 +50,9 @@ const candles: NormalizedCandle[] = Array.from({ length: 400 }, (_, i) => {
   };
 });
 
-// The label carries the parameters ("SMA(20)"), so it legitimately differs.
-const withoutLabel = ({ label: _label, ...rest }: SeriesMeta) => rest;
+// The label carries the parameters ("SMA(20)"), and so do the line names
+// ("EMA 8"), so they legitimately differ.
+const withoutLabel = ({ label: _label, lineLabels: _lines, ...rest }: SeriesMeta) => rest;
 
 describe("batch indicator metadata matches its live preset", () => {
   const cases = Object.entries(livePresets).filter(([id]) => !NO_BATCH.has(id));

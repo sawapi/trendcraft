@@ -7,6 +7,438 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — the crosshair label on the volume pane gave the raw number
+
+On the volume pane the crosshair's price-axis label read `4626173` while the
+axis beside it reads `5.0M`. The label now uses the axis's K/M/B notation.
+
+### Fixed — the Wyckoff sub-phase chip showed the raw value
+
+The chip next to the Wyckoff phase badge printed the sub-phase as the core
+reports it, `phase_C`. It now reads `Phase C`. Sub-phase text in any other
+form is shown as it is.
+
+### Fixed — a backtest trade's signal exit looked like its entry
+
+`addBacktest()` drew an exit by signal, the default exit reason, in the
+same blue as the entry marker, so the two ends of a trade could not be told
+apart. A signal exit is now magenta (`#e040fb`), and every exit marker is
+a diamond, so an exit differs from the round entry marker in shape as well
+as in colour. The other exit reasons keep their colours.
+
+### Changed — Volatility Regime plots the percentile its regime is classified by
+
+With `registerTrendCraftPresets()`, Volatility Regime was drawn as its ATR
+percentile, which often disagreed with the regime on the same bar: the
+regime is classified by the average of the ATR and Bollinger bandwidth
+percentiles. The line is now that average, so its value differs from
+before on most bars. Its channel key is `percentile` (it was `value`), and
+the crosshair readout gives the regime with it, `high · 81.5` in place of
+`value: 0.5000`. The legend names the line `Percentile`.
+
+### Fixed — Volume Anomaly, Volume Trend, VSA and Volatility Regime hid their states
+
+With `registerTrendCraftPresets()`, these four indicators were each drawn as
+one or two plain lines, and the state they report for each bar was not
+shown: a bar flagged as an anomaly looked like any other, a confirmed trend
+like a divergent one, and a VSA bar type or a volatility regime appeared
+nowhere. Each now shows its state on the bar.
+
+- **Volume Anomaly** draws volume over its average as bars. A flagged bar
+  takes the colour of its level (amber for `high`, crimson for `extreme`)
+  and the rest are faint, with a line at 2, the default `highThreshold`.
+  The warm-up bars, which reported a ratio of 1 that was never measured,
+  are left out.
+- **Volume Trend** draws its confidence as bars above zero in a price
+  uptrend and below zero in a downtrend, from -100 to 100: in the candle
+  colours where volume confirms the trend, in the neutral colour where it
+  diverges. Two opposite states no longer look alike.
+- **VSA** draws volume over its average as bars coloured by the side the
+  bar type points to (strength, weakness, or a climax or absorption), with
+  the spread as a line over them; the legend names the spread line and the
+  three sides, each in its own colour. The warm-up bars, which reported a
+  volume and spread of 1 that were never measured, are left out.
+- **Volatility Regime** shades the background by regime: blue for `low`,
+  amber for `high`, crimson for `extreme`, clear for `normal`, under its
+  line from 0 to 100 with lines at the thresholds 25, 75 and 95.
+
+The crosshair readout gives each bar's state with its value, for example
+`1.85× average · z 2.40 · high` or `high · 81.5`. The colours are channel
+colours that a series' `channelColors` can override; see the API docs for
+the keys. A key the series' `channelColors` leaves out keeps its default
+colour, so a partial map recolours only the states it names.
+
+### Fixed — a renderer found by rule name now gives the crosshair readout
+
+A custom series renderer registered under the name of an introspection rule
+drew the series and gave its price range, but the crosshair readout looked
+the renderer up by the series' `type` only, so its `formatValue` was never
+called. The readout now finds the renderer the same way the drawing does.
+
+### Added — SMC layer: the FVG 50% line and the level each liquidity sweep took
+
+- **Swept level.** A sweep was a triangle on the wick that raided a level,
+  but the level itself, the swing high or low where the stops sat, was not
+  drawn, so it was hard to tell what had been swept. `connectSmcLayer` now
+  draws a dotted line at that level, from the swing bar that set it to the
+  sweep bar. Both come from `liquiditySweep()` / `createLiquiditySweep()`
+  (`sweptLevel` and the new `sweptLevelIndex`) and are passed on as the new
+  optional `SmcMarker.level` and `SmcMarker.levelIndex`; a marker without
+  them draws as before. `showSweepLevels: false` turns the lines off.
+- **FVG 50% line.** `connectSmcLayer(chart, sources, { showFvgMidline: true })`
+  (and `createSmcLayer(state, { showFvgMidline: true })`) draws a dashed line
+  through the middle of each fair value gap, its 50% level ("consequent
+  encroachment"), which traders watch as the gap's fair price. Off by
+  default. The options are kept across `update()`. New type:
+  `SmcLayerOptions`.
+- To keep thin gaps (and their stacked "FVG ✕" labels) off the chart, pass
+  `fairValueGap(candles, { minGapAtr })` from `trendcraft`, which now sizes
+  gaps against ATR.
+
+### Fixed — Gap Analysis did not show its gaps on the price chart
+
+Gap Analysis plotted each gap's size in its own pane only, so a gap could
+not be seen against the candles it opened between, nor whether price had
+come back to close it. With `registerTrendCraftPresets(chart)`, each gap is
+now also drawn on the price chart, under the candles: a zone over the price
+range from the close before the gap to the open of the gap bar, starting at
+the bar before the gap and running right until the gap is filled (by the
+same rule as `gapAnalysis`: a low back at that close for a gap up, a high
+for a gap down), or to the right edge while it is still open. Gaps up take
+the theme's `upColor`, gaps down its `downColor`, and filled gaps are
+fainter than open ones. Only gaps that cross the visible bars are drawn,
+and of the open ones only the latest 20, so that on data where nearly every
+bar gaps they do not pile up at the right edge. The zones follow live
+updates and the series' visibility; they are found in one pass over the
+candles and kept between updates, so a live tick only takes in the new
+bars. A Gap Analysis series that finds no gap, as on data without
+overnight gaps, now shows "No gaps found" in its pane instead of a flat line
+with nothing to explain it. The zones are drawn by a primitive named
+`gapAnalysisZones`, so `chart.removeAllPrimitives()` removes them as well
+(as before a `setCandles` with unrelated data); call
+`registerTrendCraftPresets(chart)` again to bring them back.
+
+### Breaking — Market Profile `widthFraction` is a share of the session's width
+
+`connectMarketProfile` now draws one profile per session (see the Fixed entry
+below), so `widthFraction` sizes each profile against its own session: a
+fraction (0-1) is the longest row's share of the session's width, default
+`0.7`; a width in px (above 1) is capped at the session's width. It was a
+share of the pane's width, default `0.15`.
+
+What to do:
+
+- **No `widthFraction` set**: nothing.
+- **A fraction set**: it now reads against the session, not the pane, so the
+  same value draws a much narrower profile. Drop it to take the default
+  `0.7`, or set a width in px.
+- **A width in px set**: nothing, unless it is wider than a session; it is
+  then cut to the session's width.
+
+### Fixed — Market Profile drew only the latest session, at the left edge
+
+`connectMarketProfile` drew one profile, the latest session's in view, and
+pinned it to the left edge of the pane, so on an intraday chart the last
+day's profile sat over the first day's bars and every other session had
+none. It now draws one profile for each session in view, starting at that
+session's first bar and spanning its bars, so a profile sits over the price
+action it was built from. The sessions are the ones in the
+`marketProfile()` output: each UTC day by default, or every N bars with a
+numeric `sessionResetPeriod`. A session whose bars share no price row, such
+as one whose second bar gaps away from the first or a run of dojis, stays
+one session.
+
+- To keep the developing session updating, refresh the profile with
+  `handle.update(marketProfile(candles))`, as `connectLivePrimitives` does on
+  each completed candle. With the automatic tick size, a recomputed series
+  can use a different tick size, so pass the whole new series rather than
+  pushing its bars onto the old one. With a fixed `tickSize`, bars pushed
+  onto the array passed to `connectMarketProfile`, or its last bar replaced
+  in place, are also drawn on the next frame.
+- A profile whose rows all have the same count, such as a one-bar session on
+  a daily chart, is drawn in one colour with no POC, VAH or VAL line, since
+  no row stands out.
+- The rows draw under the candles, so the POC row no longer hides the
+  candle bodies. The POC, VAH and VAL lines span their session and draw
+  over the candles, with their labels at the session's right end where the
+  session is at least 80 px wide.
+- The default fills and VAH/VAL colour are stronger, so the outer rows and
+  the VAH/VAL lines and labels read on the dark theme: `barColor`
+  `rgba(33,150,243,0.16)` (was `0.07`), `valueAreaColor`
+  `rgba(33,150,243,0.32)` (was `0.22`), `vaEdgeColor`
+  `rgba(255,152,0,0.7)` (was `0.4`).
+
+### Fixed — Weis Wave and Gap Analysis had a faint legend and faint bars
+
+Weis Wave and Gap Analysis are read by the colour of their bars: a wave's
+direction, a gap's side. Their bars were drawn in the theme's volume
+colours, which are faint and look like the volume bars in the pane above,
+and their legend swatch, pane label and crosshair readout were in the faint
+up-volume colour, hard to read. The bars now take the theme's up and down
+candle colours (`upColor`, `downColor`), and the legend, pane label and
+readout take the up colour, so they match the bars. A `color` given to the
+series still fills every bar and colours its legend. Plain
+`type: "histogram"` series, such as volume, and one-channel histograms
+drawn by rules added with `chart.addRule` keep the volume colours.
+
+### Added — `renderAbove`: a primitive can draw part of itself over the candles
+
+A primitive drew in one pass, either under the candles (`zOrder: "below"`)
+or over them (`"above"`). A background such as the S/R Confluence zones
+then had its labels under the candles too, and the latest bars hid the
+labels of the levels nearest the current price. A primitive can now also
+have `renderAbove(context, state)`, called with the `"above"` primitives
+after the series, whatever its `zOrder` is. Its `update` hook still runs
+only before `render`, once per frame for each pane the primitive draws in
+(each pane, for `pane: "all"`), not again before `renderAbove`. A throw in
+`render` or `renderAbove` is reported on its own and skips neither the
+other call nor any other primitive.
+
+- **S/R Confluence** draws its bands under the candles and its strength
+  labels (`S80 · ×3`) over them.
+- **SMC** draws its order block and fair value gap fills under the candles,
+  and their labels, the BOS/CHoCH levels and the liquidity sweep markers
+  over them.
+- **Regime Heatmap** draws its shading under the candles and its regime
+  badge over them, where a bar reaching the top of the pane hid it.
+- **Session Zones** draws its shading under the candles and the zone labels
+  (`Asia`, `LON`, `NY`, `Close`) over them.
+
+### Changed — ORB, Session Breakout and Swing Points are drawn as flat levels
+
+With `registerTrendCraftPresets()`, the Opening Range Breakout's high and
+low, the Session Breakout's range high and low (the previous session's), and
+the Swing Points' last confirmed swing high and low were drawn as a line
+through every bar. Each of them holds one level for a run of bars and then
+jumps to the next, so the line joined one session's range, or one swing's
+level, to the next with a slanted stroke: a price the indicator never
+held. Each run of one level is now one flat segment across the slots of its
+bars, with a break where the level changes, as Pivot Points are drawn. While
+the opening range is still forming, each bar that widens it starts a new
+segment. The values, the legend and the crosshair readout are unchanged.
+
+### Fixed — head-and-shoulders necklines missed the troughs, and unconfirmed patterns looked confirmed
+
+`connectPricePatterns()` drew a head-and-shoulders neckline from the left
+shoulder to the right shoulder at the two trough prices, so with a sloped
+neckline one trough sat above the line and the other below it. The neckline
+now runs through the two troughs (the two peaks, for the inverse pattern),
+from the left shoulder to the right shoulder, and on to the breakout bar
+once price has broken it; such a pattern stays drawn while only that
+extension is in view. The measured-move projector starts on the
+neckline, at the breakout bar or under the right shoulder, where it used to
+start from the right shoulder's peak, and the body shading closes along the
+neckline instead of along a flat line at its last price.
+
+A pattern whose `confirmed` is `false` is now drawn with its lines and
+shading at half opacity; its labels stay at full strength, and its zigzag
+stays solid so it is not mistaken for the dashed neckline.
+`PricePatternSignal` takes the detector's `confirmed` and `breakoutTime`,
+both optional; a signal without `confirmed` is drawn as confirmed, as
+before. Double tops and bottoms are drawn as before, apart from that fading.
+
+`chart.addPatterns()` drew a sloped neckline from the pattern's start price
+at its first bar to its end price ten bars past its last, so it missed the
+troughs it was measured from. It now follows the neckline's slope through
+them, from the first bar to ten bars past the last.
+
+### Added — EMA Ribbon lines are named after their periods
+
+The EMA Ribbon showed one legend swatch under `EMA Ribbon`, and the
+crosshair readout listed its lines as `ema1` … `ema5`, so a reader could not
+tell which line had which period. A series' `__meta.lineLabels` now become
+its line names (`channelLabels`) when it is added to a chart, if neither the
+series nor its preset gives any and there are as many names as lines
+(`introspect()` in `@trendcraft/chart/headless` does not read them). `emaRibbon()` names its
+lines after its periods, so the legend reads
+`EMA Ribbon(8, 13, 21, 34, 55) ● EMA 8 ● EMA 13 …`, each swatch in its
+line's colour, and the readout shows `EMA 8:` and so on. Periods edited in
+the preset's new fields are named the same way.
+
+### Changed — size limits for the next release
+
+The main entry's budget goes from 46 kB to 48 kB, and the React and Vue
+wrappers, which include main, from 38 kB to 40 kB. The indicator display
+fixes in this release (the cloud ahead, period pivots, named lines and the
+fixes still to come) need the room. The other entries keep their limits.
+
+### Changed — Volume MA draws over the volume bars
+
+Volume MA used to get a pane of its own, with its own scale, so a bar could
+not be read against its average. A series can now be placed in the volume
+pane with `pane: 'volume'` (on `SeriesConfig`, or on an `IndicatorPreset`
+for `connectIndicators`), and `registerTrendCraftPresets()` places the
+`volumeMa` indicator there. Such a series is drawn over the bars, and the
+volume scale takes in its values. The volume pane's title and crosshair
+readout list it after the volume, in the same K/M/B notation. Its preset
+colour changes from `#26a69a` to blue `#2196F3`: the old colour was the
+up-volume bars' own, so the line was lost among them.
+
+- On a chart with no volume pane when the series is added
+  (`volume: false`), it gets a pane of its own, as before; the volume bars
+  are not turned on for it.
+- While volume is hidden later (`setShowVolume(false)` or
+  `applyOptions({ volume: false })`), the series is hidden with the bars and
+  left out of the legend; it keeps its own visibility and comes back when
+  volume is shown again.
+- Removing the last series from the volume pane no longer removes the
+  volume pane.
+
+To keep Volume MA in a pane of its own, pass `series: { pane: 'sub' }` to
+`conn.add('volumeMa', ...)`.
+
+### Added — a colour for the Linear Regression Channel
+
+`registerTrendCraftPresets()` gives the new `linearRegressionChannel`
+indicator preset a fixed blue, `#2962FF`, for its three lines and fill,
+instead of the next palette colour. The channel is often drawn beside the
+Linear Regression Band (`linearRegression`, orange), and a palette colour
+could land close to it; the blue stays apart from the band and from the
+candle colours, with 3:1 contrast with the background in both built-in
+themes. In live mode the channel is recomputed on each completed bar, so it
+moves onto the latest bars as they arrive.
+
+### Added — `channelLabels` names the lines of a multi-line series
+
+A multi-line series showed one legend swatch, the colour of its first line,
+so the legend could not say which line was which. `SeriesConfig` and
+`IndicatorPreset` take `channelLabels`, keyed like `channelColors`
+(`{ longStop: 'Long stop', ... }`). When it is set, the legend lists each
+named line with a swatch in the colour the line is drawn in, after the
+series label, and the row's accessible name includes the line names. The
+crosshair readout shows each value under its line name in place of the
+data key. Clicking the row still shows or hides the whole series.
+
+### Fixed — Fractals pointed the wrong way, in swapped colours
+
+`registerTrendCraftPresets()` drew an up fractal (a swing high) as a red
+down-pointing triangle above the bar and a down fractal (a swing low) as a
+teal up-pointing triangle below it, so the shape read as the opposite
+swing. An up fractal is now an up-pointing triangle above the bar's high
+in the up-candle colour (`'@up'`) and a down fractal a down-pointing
+triangle below its low in the down-candle colour (`'@down'`): shape, place
+and colour all point the same way, and the triangles follow a theme's own
+`upColor` / `downColor`. They take the series' `channelColors` (`upPrice`,
+`downPrice`), which they used to ignore, and the legend names both, "Up
+fractal" and "Down fractal", each with its own swatch, where it showed one
+colour.
+
+### Changed — squeeze dots draw a release only from a per-bar state
+
+Callers that pass squeeze events (`{ time, type: "squeeze" }`, such as
+`bollingerSqueeze()` output) to `connectSqueezeDots()` /
+`createSqueezeDots()` no longer get release dots: each event gets a red dot
+and nothing else. To get the green release dot, pass the per-bar state
+instead, `{ time, value: boolean }` (`true` while the squeeze is on): red
+dots mark the bars that are on and a green dot the first bar that is off
+after them, the bar the squeeze fires. The new `SqueezeDotsInput` type
+describes both kinds of entry.
+
+Before, a green release dot was drawn on every bar after an event that had
+no event of its own. `bollingerSqueeze()` reports a squeeze once and then
+again every few bars while it lasts, so that put release dots in the middle
+of a squeeze, and a long squeeze looked mostly green. An event says nothing
+about the bars after it, so release dots now come only from the state.
+
+The indicator showcase's Bollinger Squeeze signal now uses the TTM
+definition, Bollinger Bands (20, 2) inside the Keltner Channel (20,
+1.5 × ATR), as a per-bar state.
+
+### Fixed — ATR Stops lines looked like the candles and read the wrong way
+
+The ATR Stops preset drew the long stop in the down-candle red and the
+short stop in the up-candle teal, so each stop matched a candle colour and
+the buy-side stop looked like the bearish line. Stops now take the theme's
+loss colours and targets its profit colours, on both sides of the trade:
+the long stop `'@loss'`, the short stop `'@lossSoft'`, the long target
+`'@profit'` and the short target `'@profitSoft'`. They follow the theme,
+stay clear of the candle colours and have 3:1 contrast with the background
+in both built-in themes. The legend names all four lines. The levels
+themselves are unchanged.
+
+### Added — the Ichimoku cloud ahead of the last bar
+
+The cloud and every Ichimoku line stopped at the last bar, while the cloud
+the last candles fix for the next 26 bars (the support and resistance to
+come) is what the indicator is most read for. An `ichimoku()` result from
+`trendcraft` now carries those values in `future`, and the chart draws them
+in the slots after the last bar, placed by bar index. While Ichimoku is on
+the chart, the space after the last bar is the larger of
+`timeScale.rightOffset` and the bars ahead (26 by default), and the price
+range includes the part of the cloud ahead in view. Hiding or removing the
+series goes back to `rightOffset`. A series of your own can carry `future`
+too (see `addIndicator` in the API docs).
+
+`TimeScale.slotEndIndex` is new: one past the last bar slot in view,
+counting the empty slots after the last bar, where `endIndex` stops at the
+last bar.
+
+In live mode the cloud ahead stays whole: `connectIndicators` passes the
+streaming Ichimoku's `future()` with each update, so the 26 bars ahead
+follow the bar still forming and match `ichimoku(candles).future` for the
+same candles. `SeriesHandle.update()` takes the values ahead as
+`update(point, { future })` (new type `SeriesUpdateOptions`); an update of
+a new bar without them drops the first value ahead, which that bar now
+holds.
+
+### Changed — Ichimoku Kijun colour and label
+
+The Kijun line (`#991515`) had 2.1:1 contrast with the dark background and
+was hard to tell from the Senkou B line. It is now `#d81b60`, with at least
+3:1 contrast on both built-in themes. The legend reads
+`Ichimoku(9, 26, 52)` with the periods used, from the series' own label,
+and names a displacement other than 26: `Ichimoku(9, 26, 52, 22)`.
+
+### Changed — Pivot Points are drawn as flat levels per period
+
+Pivot levels hold for a whole period, so each period's level is now drawn
+as one flat segment, with no line joining it to the next period's level.
+A series with `period: "bar"`, whose levels change every bar, is drawn the
+same way: each bar gets a short flat tick across its own slot instead of a
+line through the bars. R3 and S3 are drawn too. The preset colours the resistances in the theme's
+`@loss` colour, the supports in `@profit` and the pivot in `@neutral`: the
+red and green it used before were close to the candle colours, and the
+pivot's orange and the supports' green had less than 3:1 contrast on the
+light theme. With the `trendcraft` presets the levels default to one
+period of a day, week or month picked from the bar spacing, and the legend
+names it, e.g. "Pivot(monthly)". The back-fill a factory-only preset gets
+(`livePresets`) shows the factory the candles before feeding them, so
+`'auto'` picks the same period there as the batch function and the live
+stream.
+
+### Added — the `heikinAshi` chart type
+
+`chartType: "heikinAshi"` (or `setChartType("heikinAshi")`) draws
+Heikin-Ashi bars in place of the candles, computed from them with the same
+formula as TrendCraft's `heikinAshi()`. `updateCandle` keeps them in step: a
+forming bar is recomputed from the finished bar before it, and a new bar
+continues from the last one. The bars are always those of the candles the
+chart holds, the first one seeding the series, so they do not depend on when
+the chart type was switched on; when `maxCandles` drops the oldest candles,
+the bars are recomputed from the ones kept.
+
+- The info overlay shows the Heikin-Ashi open, high, low and close, and
+  `formatInfoOverlay` receives the Heikin-Ashi bar. The crosshair magnet and
+  the price range follow the bars on screen.
+- The price scale shows the real close, filled and with the dashed line as
+  before, and the Heikin-Ashi close in an outlined label at its own price,
+  moved above or below the real one where they would overlap. Both stay on
+  the price axis.
+- Signal arrows sit at the Heikin-Ashi bar's low or high.
+- Indicators, trade markers (at their fill prices), the volume pane and the
+  `crosshairMove` / `click` events keep the real candles.
+
+The indicator showcase's chart-type button includes Heikin-Ashi, and its
+indicator list no longer offers the overlay.
+
+### Deprecated — the Heikin-Ashi overlay, to be removed in 0.9.0
+
+`registerTrendCraftPresets` draws `heikinAshi()` output as half-transparent
+candles over the real ones. Where the two overlap their colours mix, the
+hover readout shows only the real prices, and the legend has one colour for
+both directions. Use the chart type instead. The overlay still works in
+this release and logs a console warning the first time it is drawn.
+
 ### Added — theme palettes and theme colour tokens
 
 `ThemeColors` takes three optional fields: `palette` (the colours handed
@@ -100,6 +532,36 @@ reach it); a theme switch
 that changes them restyles the tooltip with no call into the group. Unset,
 the tooltip looks as before.
 
+### Fixed — Fibonacci extensions ignored point C
+
+`addAutoFibExtension` took the last three alternating swings but kept only
+A and B, and the `fibExtension` drawing measured every level from A, so the
+projected targets sat where the retracement levels would be. The drawing now
+takes an optional point C (`pointCTime`, `pointCPrice`; A when not given) and
+puts each level at `C + ratio × (B − A)`, and `addAutoFibExtension` sets C to
+the third swing. A thin dashed path joins A, B and C, in the drawing's
+`color` when it has one. A two-point drawing keeps its level prices.
+
+### Changed — Fibonacci extension lines start at C, with fewer default levels
+
+These change how existing `fibExtension` drawings look, saved ones included:
+
+- The level lines, their shading and their labels start at C (at A for a
+  two-point drawing) and run to the right edge, instead of spanning the whole
+  pane. A label that would run into the price axis moves left to stay inside
+  the pane.
+- A drawing without `levels`, such as one placed with the drawing tool or
+  saved before this release, now draws `DEFAULT_FIB_EXTENSION_LEVELS`
+  (`[0, 0.618, 1, 1.272, 1.618, 2, 2.618]`) instead of eleven levels, so it
+  loses its 23.6%, 38.2%, 50% and 78.6% lines. Give it `levels` to keep them.
+- `DEFAULT_FIB_EXTENSION_LEVELS` was `[0, 0.618, 1, 1.618, 2.618]`; it is now
+  the list above, the same as the default `levels` of `fibonacciExtension` in
+  `trendcraft`, so `addAutoFibExtension` also draws 127.2% and 200%.
+- Each of 0, 23.6, 38.2, 50, 61.8, 78.6, 100, 127.2, 161.8, 200 and
+  261.8% always gets the same colour whatever other levels are drawn, and any
+  other ratio takes a colour that no other level of the drawing uses while
+  one is left.
+
 ### Fixed — PPO, Klinger, Weis Wave and Gap Analysis drew lines instead of bars
 
 Only MACD's histogram was drawn as bars. PPO's and Klinger's histograms came
@@ -109,9 +571,10 @@ both histograms, were drawn as lines. Now:
 - **PPO and Klinger** draw their histogram as bars behind the two lines,
   like MACD, in the preset's up and down colours.
 - **Weis Wave** draws a bar per bar of each wave, in the theme's up or down
-  volume colour by the wave's direction.
-- **Gap Analysis** draws gap-ups above zero and gap-downs below it, so the
-  two directions read apart. The info overlay shows a gap-down as negative.
+  candle colour by the wave's direction.
+- **Gap Analysis** draws gap-ups above zero and gap-downs below it, in the
+  theme's up and down candle colours, so the two directions read apart. The
+  info overlay shows a gap-down as negative.
 - Both keep zero in their pane's range, so the bars stand on it and their
   heights can be compared.
 
@@ -125,7 +588,8 @@ price. The Andrews Pitchfork primitive, lines and labels the candles would
 now hide, is `"above"` instead, drawn after the series.
 
 A custom `"below"` primitive that meant to draw over the candles but under
-the series should move to `"above"`.
+the series should move to `"above"`, or draw those parts in `renderAbove`
+(see above), which runs after the series.
 
 ### Fixed — a chart preset's reference lines were never drawn
 
@@ -169,8 +633,7 @@ A series added with `type: "histogram"` and a `color` drew its bars in the
 theme's up / down volume colours, while its legend swatch showed the given
 colour. The `color` now fills every bar. Without a `color`, bars still
 follow the candle's direction in the volume colours, and the swatch takes
-the up colour instead of a palette colour that matched no bar. This also
-affects the Gap Analysis and Weis Wave presets, which draw such a histogram.
+the up colour instead of a palette colour that matched no bar.
 Multi-channel series typed as a histogram, such as MACD, keep their first
 channel colour for the swatch.
 

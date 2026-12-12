@@ -33,6 +33,12 @@ export function renderPriceLine(
    */
   candleIndex?: number,
   fontFamily: string = DEFAULT_FONT_FAMILY,
+  /**
+   * Heikin-Ashi bars, when the chart draws them. The real close keeps the
+   * filled label and the dashed line; the Heikin-Ashi close gets a second,
+   * outlined label above or below it, so the price scale shows both.
+   */
+  ha?: readonly CandleData[],
 ): void {
   if (candles.length === 0) return;
 
@@ -67,22 +73,40 @@ export function renderPriceLine(
     ctx.globalAlpha = 1;
   }
 
-  const label = autoFormatPrice(price);
   ctx.font = canvasFont(fontSize, fontFamily);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
   const padX = 6;
-  const labelW = measureTextWidth(ctx, label) + padX * 2;
   const labelH = currentPriceLabelHeight(fontSize);
   const labelX = mainPane.x + mainPane.width;
   // Like the series badges, the label stays inside the price pane: pinned to
   // its top or bottom edge when the price is out of view.
-  const labelY = currentPriceLabelY(y, mainPane, fontSize);
-
-  ctx.fillStyle = color;
-  ctx.fillRect(labelX, labelY - labelH / 2, labelW, labelH);
-  ctx.fillStyle = "#fff";
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.fillText(label, labelX + padX, labelY);
+  const haBar = ha?.[idx];
+  const [labelY, haY] = currentPriceLabelYs(ps, mainPane, fontSize, lastCandle, haBar);
+  // Both labels start at the price axis's edge, so neither reaches into the
+  // pane over the newest bars; the Heikin-Ashi one carries no tag and is told
+  // apart by its outline and by the dashed line staying with the real close.
+  const drawLabel = (text: string, ly: number, c: string, outlined: boolean) => {
+    const w = measureTextWidth(ctx, text) + padX * 2;
+    ctx.fillStyle = outlined ? theme.background : c;
+    ctx.fillRect(labelX, ly - labelH / 2, w, labelH);
+    if (outlined) {
+      ctx.strokeStyle = c;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(labelX + 0.5, ly - labelH / 2 + 0.5, w - 1, labelH - 1);
+    }
+    ctx.fillStyle = outlined ? c : "#fff";
+    ctx.fillText(text, labelX + padX, ly);
+  };
+  drawLabel(autoFormatPrice(price), labelY, color, false);
+  if (haBar && haY !== undefined) {
+    drawLabel(
+      autoFormatPrice(haBar.close),
+      haY,
+      haBar.close >= haBar.open ? theme.upColor : theme.downColor,
+      true,
+    );
+  }
 }
 
 /** Height of the current-price label: the font size plus 3 px above and below. */
@@ -101,6 +125,33 @@ export function currentPriceLabelY(
 ): number {
   const half = currentPriceLabelHeight(fontSize) / 2;
   return Math.min(pane.y + pane.height - half, Math.max(pane.y + half, y));
+}
+
+/**
+ * Centres of the current-price label for `candle.close` and, when `ha` is
+ * given, of the Heikin-Ashi close label. The second label moves to the side
+ * of the first that its price is on (the other side at a pane edge), so the
+ * two never overlap.
+ */
+export function currentPriceLabelYs(
+  ps: PriceScale,
+  pane: Pick<PaneRect, "y" | "height">,
+  fontSize: number,
+  candle: CandleData,
+  ha?: CandleData,
+): [number, number | undefined] {
+  const y = ps.priceToY(candle.close) + pane.y;
+  const labelY = currentPriceLabelY(y, pane, fontSize);
+  if (!ha || !Number.isFinite(ha.close)) return [labelY, undefined];
+  const h = currentPriceLabelHeight(fontSize);
+  const haRaw = ps.priceToY(ha.close) + pane.y;
+  let haY = currentPriceLabelY(haRaw, pane, fontSize);
+  if (Math.abs(haY - labelY) < h) {
+    const side = haRaw < y ? -h : h;
+    haY = labelY + side;
+    if (haY - h / 2 < pane.y || haY + h / 2 > pane.y + pane.height) haY = labelY - side;
+  }
+  return [labelY, haY];
 }
 
 /**
@@ -205,19 +256,22 @@ export function renderPaneTitles(
     if (pane.id === "main") continue;
     const y = pane.y + 6;
 
+    let x = 4;
+    // The volume title comes first, then the labels of any series drawn
+    // over the bars (Volume MA).
     if (pane.id === "volume") {
+      const title = locale?.volumePaneTitle ?? "Volume";
       ctx.fillStyle = theme.textSecondary;
-      ctx.fillText(locale?.volumePaneTitle ?? "Volume", 4, y);
-      continue;
+      ctx.fillText(title, x, y);
+      x += ctx.measureText(title).width + GAP;
     }
 
     // Render each series label in its own color, matching the DOM InfoOverlay.
     const paneSeries = dataLayer.getSeriesForPane(pane.id);
-    let x = 4;
     for (const s of paneSeries) {
       const label = s.config.label;
       if (!label) continue;
-      ctx.fillStyle = seriesColor(s.config, theme);
+      ctx.fillStyle = seriesColor(s.config, theme, s._rule);
       ctx.fillText(label, x, y);
       x += ctx.measureText(label).width + GAP;
     }

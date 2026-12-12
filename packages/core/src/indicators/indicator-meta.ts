@@ -426,7 +426,7 @@ export const ADAPTIVE_RSI_META: SeriesMeta = {
 export const ADAPTIVE_MA_META: SeriesMeta = {
   kind: "adaptiveMa",
   overlay: true,
-  label: "Adaptive MA",
+  label: "KAMA + ER",
 };
 export const ADAPTIVE_BB_META: SeriesMeta = {
   kind: "adaptiveBollinger",
@@ -466,6 +466,12 @@ export const LINEAR_REG_META: SeriesMeta = {
   label: "LinReg",
 };
 
+export const LINEAR_REG_CHANNEL_META: SeriesMeta = {
+  kind: "linearRegressionChannel",
+  overlay: true,
+  label: "LinReg Channel",
+};
+
 // ============================================
 // Price-derived
 // ============================================
@@ -484,7 +490,7 @@ export const VOLUME_MA_META: SeriesMeta = { kind: "volumeMa", overlay: false, la
 export const CVD_SIGNAL_META: SeriesMeta = {
   kind: "cvdWithSignal",
   overlay: false,
-  label: "CVD Signal",
+  label: "CVD + EMA",
 };
 
 // ============================================

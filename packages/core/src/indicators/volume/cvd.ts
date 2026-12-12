@@ -1,26 +1,87 @@
 /**
  * Cumulative Volume Delta (CVD)
  *
- * A volume-based indicator that measures the cumulative difference between
- * buying and selling volume. Buy volume is estimated using the close position
- * within the bar's range.
+ * The running total of each bar's volume delta: buying (up) volume minus
+ * selling (down) volume.
  *
- * Calculation:
- * - buyVolume = volume * (close - low) / (high - low)
- * - sellVolume = volume - buyVolume
- * - delta = buyVolume - sellVolume
- * - CVD = running sum of delta
+ * With `lowerTimeframeCandles`, a bar's delta is built from the
+ * lower-timeframe bars inside it. Each of those counts its whole volume as up
+ * or down by its own direction (see {@link isUpVolume}), and the bar's delta is
+ * up volume minus down volume. The finer the lower timeframe, the closer this
+ * comes to how the volume actually traded. Both series must be stamped at the
+ * open of each bar's period, and a lower-timeframe bar counts only inside its
+ * chart bar's interval (see {@link CvdOptions.lowerTimeframeCandles}).
+ *
+ * Without them, each bar counts its whole volume by its own direction, so the
+ * delta is `+volume` or `-volume`. That is a coarse estimate: a bar that closed
+ * up may have traded mostly down. Neither form sees which side of the book
+ * each trade hit; that needs tick data with the aggressor side.
+ *
+ * `anchor` sets when the running total starts again from zero.
  */
 
+import { containingCandleIndices } from "../../core/mtf-context";
 import { ensureNormalized } from "../../core/normalize";
-import { tagSeries } from "../../core/tag-series";
+import { tagSeries, withLabelParams } from "../../core/tag-series";
 import type { Candle, NormalizedCandle, Series } from "../../types";
 import { assertPeriod } from "../../utils/validate-period";
+import { CVD_META, CVD_SIGNAL_META } from "../indicator-meta";
+import type { SessionDefinition } from "../session/session-definition";
+import { type CvdAnchor, cvdPeriodKey, isUpVolume, resolveCvdAnchor } from "./volume-delta";
+
+/**
+ * Options for cvd
+ */
+export type CvdOptions = {
+  /**
+   * Lower-timeframe candles covering the same period as `candles` (e.g.
+   * 1-minute bars for a 1-hour chart, or 5-minute bars for a daily chart), in
+   * ascending time order with no two at the same time.
+   *
+   * Both `candles` and these must be stamped at the open of their period
+   * (an hourly bar for 10:00–11:00 at 10:00). A lower-timeframe bar counts
+   * toward the bar whose interval contains its time; with bars stamped at
+   * their close, each bar would pick up the lower-timeframe bars of the
+   * period after it.
+   *
+   * A bar's interval runs from its time until the next bar starts, but no
+   * longer than the bar spacing: the median gap between consecutive bars
+   * (e.g. one hour for an hourly chart, one day for a daily chart with
+   * weekend gaps). The last bar's interval is that spacing long. A
+   * lower-timeframe bar outside every interval is ignored: one before the
+   * first bar, one after the last bar's interval (data newer than the chart),
+   * or one in a gap between bars (e.g. after-hours and pre-market data under
+   * regular-hours bars). With a single bar there is no spacing to measure and
+   * every later lower-timeframe bar counts toward it.
+   *
+   * The side of a lower-timeframe bar whose close equals its open is decided
+   * against the previous lower-timeframe bar, also across bar boundaries and
+   * across ignored ones.
+   *
+   * A bar with no lower-timeframe candle inside it (e.g. older than the
+   * lower-timeframe history) falls back to its own direction, as when this
+   * option is left out.
+   */
+  lowerTimeframeCandles?: Candle[] | NormalizedCandle[];
+  /**
+   * When the running total starts again from zero (default: `"session"` when
+   * `session` is given, otherwise `"none"`). Calendar anchors use UTC. The
+   * first bar of a new period starts at that bar's own delta.
+   */
+  anchor?: CvdAnchor;
+  /**
+   * Trading session for the `"session"` anchor. The total starts again at the
+   * first bar of each session occurrence, in the session's own timezone. Bars
+   * outside the session window keep adding to the current total. Cannot be
+   * combined with another anchor.
+   */
+  session?: SessionDefinition;
+};
 
 /**
  * Options for cvdWithSignal
  */
-export type CvdWithSignalOptions = {
+export type CvdWithSignalOptions = CvdOptions & {
   /** EMA smoothing period for CVD (default: 1, no smoothing) */
   smoothing?: number;
   /** EMA period for the signal line (default: 9) */
@@ -63,10 +124,87 @@ function computeEma(values: number[], period: number): (number | null)[] {
 }
 
 /**
+ * How long a chart bar lasts: the median gap between consecutive bars (the
+ * smaller middle value for an even count, so a session gap that recurs as
+ * often as the regular gap does not stretch every bar). With no gap to
+ * measure (a single bar), a bar lasts indefinitely.
+ */
+function barSpacing(bars: NormalizedCandle[]): number {
+  if (bars.length < 2) return Number.POSITIVE_INFINITY;
+  const gaps: number[] = [];
+  for (let i = 1; i < bars.length; i++) {
+    const gap = bars[i].time - bars[i - 1].time;
+    if (gap > 0) gaps.push(gap);
+  }
+  if (gaps.length === 0) return Number.POSITIVE_INFINITY;
+  gaps.sort((a, b) => a - b);
+  return gaps[Math.floor((gaps.length - 1) / 2)];
+}
+
+/**
+ * Each bar's volume delta, from the lower-timeframe candles inside it where
+ * there are any and from the bar's own direction otherwise.
+ */
+function barDeltas(
+  bars: NormalizedCandle[],
+  lowerTimeframeCandles: Candle[] | NormalizedCandle[] | undefined,
+): number[] {
+  const deltas = new Array<number>(bars.length).fill(0);
+  const covered = new Array<boolean>(bars.length).fill(false);
+
+  if (lowerTimeframeCandles && lowerTimeframeCandles.length > 0) {
+    const intrabars = ensureNormalized(lowerTimeframeCandles);
+    for (let j = 1; j < intrabars.length; j++) {
+      if (intrabars[j].time < intrabars[j - 1].time) {
+        throw new Error(
+          `cvd: lowerTimeframeCandles must be in ascending time order (candle ${j} is earlier than candle ${j - 1})`,
+        );
+      }
+      if (intrabars[j].time === intrabars[j - 1].time) {
+        throw new Error(
+          `cvd: lowerTimeframeCandles must not repeat a time (candles ${j - 1} and ${j} have the same time)`,
+        );
+      }
+    }
+
+    const containing = containingCandleIndices(intrabars, bars);
+    const spacing = barSpacing(bars);
+    let prevClose: number | null = null;
+    let lastUp = true;
+    for (let j = 0; j < intrabars.length; j++) {
+      const { open, close, volume } = intrabars[j];
+      // Every intrabar moves the side state, including ones outside the bars,
+      // so a flat intrabar is always judged against the one just before it.
+      lastUp = isUpVolume(open, close, prevClose, lastUp);
+      prevClose = close;
+      const barIdx = containing[j];
+      // Outside every bar's interval: before the first bar, or past the end
+      // of the bar it follows (a gap between bars, or after the last bar).
+      if (barIdx < 0 || intrabars[j].time >= bars[barIdx].time + spacing) continue;
+      deltas[barIdx] += lastUp ? volume : -volume;
+      covered[barIdx] = true;
+    }
+  }
+
+  let prevClose: number | null = null;
+  let lastUp = true;
+  for (let i = 0; i < bars.length; i++) {
+    const { open, close, volume } = bars[i];
+    lastUp = isUpVolume(open, close, prevClose, lastUp);
+    prevClose = close;
+    if (!covered[i]) deltas[i] = lastUp ? volume : -volume;
+  }
+
+  return deltas;
+}
+
+/**
  * Calculate Cumulative Volume Delta (CVD)
  *
- * Estimates buying vs selling pressure by measuring where the close
- * falls within each bar's range, then accumulates the delta.
+ * Accumulates each bar's buying volume minus selling volume. Pass
+ * `lowerTimeframeCandles` to build each bar's delta from the lower-timeframe
+ * bars inside it; without them, each bar's whole volume counts as buying when
+ * it closed above its open and as selling when it closed below.
  *
  * Interpretation:
  * - Rising CVD: Net buying pressure (accumulation)
@@ -74,46 +212,59 @@ function computeEma(values: number[], period: number): (number | null)[] {
  * - CVD diverging from price signals potential reversal
  *
  * @param candles - Array of candles (raw or normalized)
+ * @param options - Lower-timeframe candles and anchor options
  * @returns Series of CVD values
+ * @throws If `anchor` is not a `CvdAnchor`, `"session"` is given without a
+ *   `session`, a `session` is combined with another anchor, or
+ *   `lowerTimeframeCandles` is not in ascending time order or repeats a time
  *
  * @example
  * ```ts
- * const cvdData = cvd(candles);
- * const currentCvd = cvdData[i].value;
+ * // Hourly chart, each bar's delta built from its 1-minute bars,
+ * // starting again from zero every UTC day
+ * const cvdData = cvd(hourlyCandles, {
+ *   lowerTimeframeCandles: intradayCandles,
+ *   anchor: "day",
+ * });
  *
  * // CVD increasing = net buying pressure
+ * const i = cvdData.length - 1;
  * if (cvdData[i].value > cvdData[i - 1].value) {
  *   // Buying pressure dominant
  * }
  * ```
  */
-export function cvd(candles: Candle[] | NormalizedCandle[]): Series<number> {
+export function cvd(
+  candles: Candle[] | NormalizedCandle[],
+  options: CvdOptions = {},
+): Series<number> {
+  const { lowerTimeframeCandles, session } = options;
+  const anchor = resolveCvdAnchor(options.anchor, session);
   const normalized = ensureNormalized(candles);
+  const deltas = barDeltas(normalized, lowerTimeframeCandles);
+
   const result: Series<number> = [];
   let cumulative = 0;
+  let currentPeriod: number | null = null;
 
   for (let i = 0; i < normalized.length; i++) {
-    const { high, low, close, volume } = normalized[i];
-    const range = high - low;
-
-    let delta: number;
-    if (range === 0) {
-      delta = 0;
-    } else {
-      const buyVolume = volume * ((close - low) / range);
-      const sellVolume = volume - buyVolume;
-      delta = buyVolume - sellVolume;
+    const period = cvdPeriodKey(normalized[i].time, anchor, session);
+    if (period !== null && period !== currentPeriod) {
+      cumulative = 0;
+      currentPeriod = period;
     }
-
-    cumulative += delta;
+    cumulative += deltas[i];
     result.push({ time: normalized[i].time, value: cumulative });
   }
 
-  return tagSeries(result, { kind: "cvd", overlay: false, label: "CVD" });
+  return tagSeries(result, CVD_META);
 }
 
 /**
  * Calculate CVD with an optional smoothing EMA and a signal line
+ *
+ * The series label names the signal line, `CVD + EMA(signalPeriod)` (e.g.
+ * `CVD + EMA(9)`), so it is not taken for a plain `cvd()` series.
  *
  * @param candles - Array of candles (raw or normalized)
  * @param options - Smoothing and signal period options
@@ -134,11 +285,11 @@ export function cvdWithSignal(
   candles: Candle[] | NormalizedCandle[],
   options: CvdWithSignalOptions = {},
 ): Series<CvdWithSignalValue> {
-  const { smoothing = 1, signalPeriod = 9 } = options;
+  const { smoothing = 1, signalPeriod = 9, ...cvdOptions } = options;
   assertPeriod("CVD smoothing", smoothing);
   assertPeriod("CVD signalPeriod", signalPeriod);
 
-  const cvdData = cvd(candles);
+  const cvdData = cvd(candles, cvdOptions);
   if (cvdData.length === 0) return [];
 
   // Apply smoothing to CVD if requested
@@ -159,5 +310,5 @@ export function cvdWithSignal(
       signal: signalValues[i],
     },
   }));
-  return tagSeries(result, { kind: "cvdWithSignal", overlay: false, label: "CVD" });
+  return tagSeries(result, withLabelParams(CVD_SIGNAL_META, [signalPeriod]));
 }

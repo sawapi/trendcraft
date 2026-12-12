@@ -6,10 +6,13 @@
  * Bearish FVG: prev2.low > current.high (gap between candle 3 high and candle 1 low)
  *
  * State category: **Mixed** — the `active*Fvgs` lists are not a frozen
- * append-only log: `minGapPercent` / `maxActiveFvgs` / `partialFill`
- * decide which gaps were recorded, retained, or already considered
- * filled, so they shape the persisted state. Resume with any of those
- * changed cannot match a fresh run and is refused.
+ * append-only log: `minGapPercent` / `minGapAtr` / `atrPeriod` /
+ * `maxActiveFvgs` / `partialFill` decide which gaps were recorded,
+ * retained, or already considered filled, so they shape the persisted
+ * state. Resume with any of those changed cannot match a fresh run and is
+ * refused, except `atrPeriod` while `minGapAtr` is 0 (no ATR is tracked
+ * then). With `minGapAtr` above 0 the state also carries an inner ATR
+ * snapshot.
  *
  * Migrated to the 0.4.0 State Contract.
  */
@@ -17,8 +20,10 @@
 import { assertFiniteCandle } from "../../../core/normalize";
 import type { NormalizedCandle } from "../../../types";
 import { assertNonNegative } from "../../../utils/validate-number";
+import { assertPeriod } from "../../../utils/validate-period";
 import { type IndicatorSnapshot, makeSnapshot, resolveResume } from "../state-contract";
 import type { IncrementalIndicator } from "../types";
+import { type AtrState, createAtr } from "../volatility/atr";
 
 export type FvgGap = {
   type: "bullish" | "bearish";
@@ -57,7 +62,8 @@ type StoredCandle = { high: number; low: number; time: number };
 
 /**
  * Bare state shape for Fair Value Gap. Params (`minGapPercent`,
- * `maxActiveFvgs`, `partialFill`) live in `meta.params` on the wire.
+ * `minGapAtr`, `atrPeriod`, `maxActiveFvgs`, `partialFill`) live in
+ * `meta.params` on the wire.
  */
 export type FairValueGapState = {
   prev2: StoredCandle | null;
@@ -65,6 +71,8 @@ export type FairValueGapState = {
   activeBullishFvgs: FvgGap[];
   activeBearishFvgs: FvgGap[];
   count: number;
+  /** Inner ATR snapshot; present only while `minGapAtr` is above 0. */
+  atrState?: IndicatorSnapshot<AtrState>;
 };
 
 /** Per-indicator schema version. Bumped on any breaking state change. */
@@ -72,6 +80,8 @@ export const FAIR_VALUE_GAP_VERSION = 1;
 
 type FairValueGapParams = {
   minGapPercent: number;
+  minGapAtr: number;
+  atrPeriod: number;
   maxActiveFvgs: number;
   partialFill: boolean;
 };
@@ -84,7 +94,7 @@ type FairValueGapParams = {
  *
  * @example
  * ```ts
- * const fvg = createFairValueGap({ minGapPercent: 0.1 });
+ * const fvg = createFairValueGap({ minGapAtr: 0.5 }); // gaps ≥ half an ATR(14)
  * for (const candle of stream) {
  *   const { value } = fvg.next(candle);
  *   if (value.newFvg) {
@@ -97,23 +107,48 @@ type FairValueGapParams = {
  * ```
  */
 export function createFairValueGap(
-  options: { minGapPercent?: number; maxActiveFvgs?: number; partialFill?: boolean } = {},
+  options: {
+    minGapPercent?: number;
+    /** Minimum gap size as a multiple of ATR (default: 0 = off); see the batch `fairValueGap`. */
+    minGapAtr?: number;
+    /** ATR period for `minGapAtr` (default: 14) */
+    atrPeriod?: number;
+    maxActiveFvgs?: number;
+    partialFill?: boolean;
+  } = {},
   warmUpOptions?: {
     fromState?: IndicatorSnapshot<FairValueGapState>;
     warmUp?: NormalizedCandle[];
   },
 ): IncrementalIndicator<FvgValue, IndicatorSnapshot<FairValueGapState>> {
+  const fromState = warmUpOptions?.fromState ?? null;
+  // With the ATR filter off no ATR is tracked, so `atrPeriod` shapes no state
+  // and a resume that only changes it is safe.
+  const resumedMinGapAtr = fromState?.meta?.params?.minGapAtr;
+  const atrFilterOn =
+    (options.minGapAtr ?? (typeof resumedMinGapAtr === "number" ? resumedMinGapAtr : 0)) > 0;
   const { params, state } = resolveResume<FairValueGapParams, FairValueGapState>({
     indicator: "fairValueGap",
     version: FAIR_VALUE_GAP_VERSION,
     category: "mixed",
     options,
-    fromState: warmUpOptions?.fromState ?? null,
-    defaults: { minGapPercent: 0, maxActiveFvgs: 10, partialFill: true },
+    fromState,
+    defaults: {
+      minGapPercent: 0,
+      minGapAtr: 0,
+      atrPeriod: 14,
+      maxActiveFvgs: 10,
+      partialFill: true,
+    },
+    resumeInvariantParams: atrFilterOn ? [] : ["atrPeriod"],
   });
 
   const minGapPercent = params.minGapPercent;
   assertNonNegative("minGapPercent", minGapPercent);
+  const minGapAtr = params.minGapAtr;
+  assertNonNegative("minGapAtr", minGapAtr);
+  const atrPeriod = params.atrPeriod;
+  assertPeriod("atrPeriod", atrPeriod);
   const maxActiveFvgs = params.maxActiveFvgs;
   const partialFill = params.partialFill;
 
@@ -122,14 +157,25 @@ export function createFairValueGap(
   let activeBullishFvgs: FvgGap[];
   let activeBearishFvgs: FvgGap[];
   let count: number;
+  // Only tracked while the ATR filter is on, so the default state stays as
+  // it was.
+  let atrIndicator: ReturnType<typeof createAtr> | null;
 
   if (state !== null) {
+    atrIndicator =
+      minGapAtr > 0
+        ? createAtr(
+            { period: atrPeriod },
+            state.atrState ? { fromState: state.atrState } : undefined,
+          )
+        : null;
     prev2 = state.prev2 ? { ...state.prev2 } : null;
     prev1 = state.prev1 ? { ...state.prev1 } : null;
     activeBullishFvgs = state.activeBullishFvgs.map((g) => ({ ...g }));
     activeBearishFvgs = state.activeBearishFvgs.map((g) => ({ ...g }));
     count = state.count;
   } else {
+    atrIndicator = minGapAtr > 0 ? createAtr({ period: atrPeriod }) : null;
     prev2 = null;
     prev1 = null;
     activeBullishFvgs = [];
@@ -184,6 +230,9 @@ export function createFairValueGap(
 
       // Check fills on active FVGs
       const filledFvgs = checkFills(candle, barIndex);
+      const atrValue = atrIndicator === null ? null : atrIndicator.next(candle).value;
+      const largeEnough = (gapSize: number): boolean =>
+        atrIndicator === null || (atrValue !== null && gapSize >= minGapAtr * atrValue);
 
       let newBullishFvg = false;
       let newBearishFvg = false;
@@ -196,7 +245,7 @@ export function createFairValueGap(
           const gapSize = candle.low - prev2.high;
           const gapPct = prev2.high > 0 ? (gapSize / prev2.high) * 100 : 0;
 
-          if (gapPct >= minGapPercent) {
+          if (gapPct >= minGapPercent && largeEnough(gapSize)) {
             newBullishFvg = true;
             newFvg = {
               type: "bullish",
@@ -221,7 +270,7 @@ export function createFairValueGap(
           const gapSize = prev2.low - candle.high;
           const gapPct = prev2.low > 0 ? (gapSize / prev2.low) * 100 : 0;
 
-          if (gapPct >= minGapPercent) {
+          if (gapPct >= minGapPercent && largeEnough(gapSize)) {
             newBearishFvg = true;
             newFvg = {
               type: "bearish",
@@ -276,8 +325,13 @@ export function createFairValueGap(
         activeBullishFvgs,
         activeBearishFvgs,
         count,
+        atrIndicator,
       };
       const copy = indicator.getState().state;
+      atrIndicator =
+        atrIndicator === null || copy.atrState === undefined
+          ? null
+          : createAtr({ period: atrPeriod }, { fromState: copy.atrState });
       prev2 = copy.prev2;
       prev1 = copy.prev1;
       activeBullishFvgs = copy.activeBullishFvgs;
@@ -289,6 +343,7 @@ export function createFairValueGap(
       activeBullishFvgs = original.activeBullishFvgs;
       activeBearishFvgs = original.activeBearishFvgs;
       count = original.count;
+      atrIndicator = original.atrIndicator;
       return result;
     },
 
@@ -296,13 +351,14 @@ export function createFairValueGap(
       return makeSnapshot(
         "fairValueGap",
         FAIR_VALUE_GAP_VERSION,
-        { minGapPercent, maxActiveFvgs, partialFill },
+        { minGapPercent, minGapAtr, atrPeriod, maxActiveFvgs, partialFill },
         {
           prev2: prev2 ? { ...prev2 } : null,
           prev1: prev1 ? { ...prev1 } : null,
           activeBullishFvgs: activeBullishFvgs.map((g) => ({ ...g })),
           activeBearishFvgs: activeBearishFvgs.map((g) => ({ ...g })),
           count,
+          ...(atrIndicator === null ? {} : { atrState: atrIndicator.getState() }),
         },
       );
     },

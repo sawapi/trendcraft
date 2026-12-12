@@ -7,7 +7,7 @@ import { ensureNormalized } from "../../core/normalize";
 import { tagSeries, withLabelParams } from "../../core/tag-series";
 import type { Candle, NormalizedCandle, Series } from "../../types";
 import { assertPeriod } from "../../utils/validate-period";
-import { STOCHASTICS_META } from "../indicator-meta";
+import { FAST_STOCH_META, SLOW_STOCH_META, STOCHASTICS_META } from "../indicator-meta";
 
 /**
  * Stochastic oscillator result
@@ -36,6 +36,10 @@ export type StochasticsOptions = {
  *
  * Fast Stochastic: slowing = 1
  * Slow Stochastic: slowing = 3 (default)
+ *
+ * The series label names all three periods, `Stoch(kPeriod, dPeriod, slowing)`
+ * (e.g. `Stoch(14, 3, 3)`), so two settings that differ only in `slowing` do
+ * not share a name.
  *
  * Formula:
  * Raw %K = 100 × (Close - Lowest Low) / (Highest High - Lowest Low)
@@ -139,27 +143,68 @@ export function stochastics(
     });
   }
 
-  return tagSeries(result, withLabelParams(STOCHASTICS_META, [kPeriod, dPeriod]));
+  return tagSeries(result, withLabelParams(STOCHASTICS_META, [kPeriod, dPeriod, slowing]));
 }
 
 /**
  * Calculate Fast Stochastic (convenience function)
+ *
+ * `stochastics` with `slowing` fixed to 1, labelled `Fast Stoch(kPeriod, dPeriod)`.
+ *
+ * @example
+ * ```ts
+ * const fast = fastStochastics(candles, { kPeriod: 14, dPeriod: 3 });
+ * // label: "Fast Stoch(14, 3)"
+ * ```
  */
 export function fastStochastics(
   candles: Candle[] | NormalizedCandle[],
   options: Omit<StochasticsOptions, "slowing"> = {},
 ): Series<StochasticsValue> {
-  return stochastics(candles, { ...options, slowing: 1 });
+  return withVariantLabel(
+    stochastics(candles, { ...options, slowing: 1 }),
+    FAST_STOCH_META,
+    options,
+  );
 }
 
 /**
  * Calculate Slow Stochastic (convenience function)
+ *
+ * `stochastics` with `slowing` fixed to 3, labelled `Slow Stoch(kPeriod, dPeriod)`.
+ *
+ * @example
+ * ```ts
+ * const slow = slowStochastics(candles, { kPeriod: 14, dPeriod: 3 });
+ * // label: "Slow Stoch(14, 3)"
+ * ```
  */
 export function slowStochastics(
   candles: Candle[] | NormalizedCandle[],
   options: Omit<StochasticsOptions, "slowing"> = {},
 ): Series<StochasticsValue> {
-  return stochastics(candles, { ...options, slowing: 3 });
+  return withVariantLabel(
+    stochastics(candles, { ...options, slowing: 3 }),
+    SLOW_STOCH_META,
+    options,
+  );
+}
+
+/**
+ * Name a fixed-slowing variant after itself. The variant's name already says
+ * how %K is smoothed, so the label carries the two periods left to set. The
+ * rest of the metadata stays that of `stochastics`.
+ */
+function withVariantLabel(
+  series: Series<StochasticsValue>,
+  variant: { label: string },
+  options: Omit<StochasticsOptions, "slowing">,
+): Series<StochasticsValue> {
+  const { kPeriod = 14, dPeriod = 3 } = options;
+  return tagSeries(
+    series,
+    withLabelParams({ ...STOCHASTICS_META, label: variant.label }, [kPeriod, dPeriod]),
+  );
 }
 
 /**

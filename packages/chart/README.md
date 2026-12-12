@@ -97,7 +97,7 @@ chart.addIndicator(macd(candles));                // sub-pane, histogram + 2 lin
 ## Highlights
 
 - **Works standalone** — renders candlestick / OHLC and plain `{ time, value }[]` series without any other library.
-- **Core series types** — candlestick, OHLC, line, mountain price rendering, plus band/fill and Ichimoku cloud overlays.
+- **Core series types** — candlestick, OHLC, line, mountain and Heikin-Ashi price rendering, plus band/fill and Ichimoku cloud overlays.
 - **Responsive / auto-resize** — a built-in `ResizeObserver` keeps the chart sharp as its container resizes; no manual `resize()` wiring.
 - **Touch & pinch-zoom** — pan and pinch-to-zoom on touch devices.
 - **Dark / Light + custom theming** — ships dark and light themes, plus fully customizable colors, fonts, and grid styling.

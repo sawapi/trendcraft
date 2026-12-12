@@ -192,7 +192,11 @@ export {
   deserializeIndicatorSnapshot,
   serializeIndicatorSnapshot,
 } from "./state-contract";
-export type { IchimokuState, IchimokuValue as IncrementalIchimokuValue } from "./trend/ichimoku";
+export type {
+  IchimokuState,
+  IchimokuValue as IncrementalIchimokuValue,
+  IncrementalIchimoku,
+} from "./trend/ichimoku";
 export { createIchimoku } from "./trend/ichimoku";
 export type {
   LinearRegressionState,
@@ -244,7 +248,7 @@ export type {
 export { createAnchoredVwap } from "./volume/anchored-vwap";
 export type { CmfState } from "./volume/cmf";
 export { createCmf } from "./volume/cmf";
-export type { CvdState } from "./volume/cvd";
+export type { CvdOptions, CvdState } from "./volume/cvd";
 export { createCvd } from "./volume/cvd";
 export type { EmvState } from "./volume/ease-of-movement";
 export { createEmv } from "./volume/ease-of-movement";

@@ -8,7 +8,9 @@
  *
  * A Daily / 1H timeframe toggle swaps between the bundled daily sample data and
  * a synthetic intraday dataset (see `data-intraday.ts`) so intraday-only plugins
- * such as Session Zones can be demo'd meaningfully.
+ * such as Session Zones can be demo'd meaningfully. Items that need intraday
+ * data are tagged in the sidebar, and a notice above the chart offers the
+ * switch when one is on with the daily data (see `timeframe-notes.ts`).
  */
 
 import { connectIndicators, createChart, type IndicatorConnection } from "@trendcraft/chart";
@@ -17,6 +19,13 @@ import { registerTrendCraftPresets } from "@trendcraft/chart/presets";
 import type { NormalizedCandle } from "trendcraft";
 import { indicatorPresets } from "trendcraft";
 import dailySampleData from "../../simple-chart/data.json";
+import {
+  ANCHOR_BAR_PARAM,
+  ANCHORED_VWAP_ID,
+  anchorHint,
+  extraAnchorParams,
+  resolveAnchoredVwapParams,
+} from "./anchored-vwap";
 import { generateIntradayCandles } from "./data-intraday";
 import { createLivePanel, type LivePanelHandle, type Mode } from "./live-panel";
 import { createLiveSimulator, type SimulatorHandle } from "./live-simulator";
@@ -24,6 +33,8 @@ import { createPluginsPanel, type PluginsPanelHandle } from "./plugins-panel";
 import type { SidebarEntry } from "./sidebar";
 import { createSidebar } from "./sidebar";
 import { createSignalsPanel, type RsiPaneProvider, type SignalsPanelHandle } from "./signals-panel";
+import { createSmaLineProvider } from "./sma-lines";
+import { buildNotice, intradayTag, renderNotice } from "./timeframe-notes";
 
 type Timeframe = "daily" | "intraday";
 
@@ -35,9 +46,12 @@ const intradayCandles = generateIntradayCandles();
 // ============================================
 
 const catalog: SidebarEntry[] = [];
+// The Heikin-Ashi overlay is deprecated in favour of the chart type, which the
+// "Chart:" button cycles to; the preset stays for one release, off the list.
+const HIDDEN_PRESETS = new Set(["heikinAshi"]);
 for (const [id, preset] of Object.entries(indicatorPresets)) {
-  if (!preset.category) continue;
-  catalog.push({
+  if (!preset.category || HIDDEN_PRESETS.has(id)) continue;
+  const entry: SidebarEntry = {
     id,
     shortName: preset.meta.label,
     name: preset.name ?? preset.meta.label,
@@ -45,7 +59,17 @@ for (const [id, preset] of Object.entries(indicatorPresets)) {
     category: preset.category,
     overlay: preset.meta.overlay,
     params: preset.paramSchema ?? [],
-  });
+    tag: intradayTag(id) ?? undefined,
+  };
+  // The anchor is a bar the user picks: a field, the pill, "+" and a chart
+  // click set it (see anchored-vwap.ts).
+  if (id === ANCHORED_VWAP_ID) {
+    entry.params = [ANCHOR_BAR_PARAM, ...entry.params];
+    entry.hint = (params) => anchorHint(params, currentCandles);
+    entry.extraParams = (params, existing) =>
+      extraAnchorParams(params, existing, currentCandles.length);
+  }
+  catalog.push(entry);
 }
 
 // ============================================
@@ -54,6 +78,7 @@ for (const [id, preset] of Object.entries(indicatorPresets)) {
 
 const chartEl = document.getElementById("chart") as HTMLElement;
 const sidebarEl = document.getElementById("sidebar") as HTMLElement;
+const noticeEl = document.getElementById("chart-notice") as HTMLElement;
 // index.html sets data-theme from prefers-color-scheme before first paint.
 const initialTheme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
 const chart = createChart(chartEl, { theme: initialTheme });
@@ -111,6 +136,7 @@ const sidebarAPI = createSidebar(sidebarEl, catalog, {
     if (id === "rsi") rsiAddedBySignal = false;
     if (!active) {
       conn.remove(id);
+      updateNotice();
       return true;
     }
     // Force the primary's snapshotName = presetId so editing params
@@ -124,20 +150,24 @@ const sidebarAPI = createSidebar(sidebarEl, catalog, {
     // and hand the same instance a different color mid-session.
     return replaceIndicator(id, id, params);
   },
-  onAddExtra({ presetId, snapshotName, params }) {
+  onAddExtra({ presetId, snapshotName, params, paletteColor }) {
+    const overrides: Record<string, unknown> = { ...resolveParams(presetId, params), snapshotName };
     // A "+" copy gets its own colour, so two MACDs or two bands can be told
-    // apart; replaceIndicator keeps it across later param edits.
-    const color = EXTRA_COLORS[extraColorIndex++ % EXTRA_COLORS.length];
-    return tryAdd(presetId, {
-      ...resolveParams(presetId, params),
-      snapshotName,
-      series: { color },
-    });
+    // apart; replaceIndicator keeps it across later param edits. A copy a
+    // signal adds takes the palette's next colour like any other line.
+    if (!paletteColor) {
+      overrides.series = { color: EXTRA_COLORS[extraColorIndex++ % EXTRA_COLORS.length] };
+    }
+    return tryAdd(presetId, overrides);
   },
   onRemoveExtra(snapshotName) {
+    // A manual change to a signal's SMA line hands it back to the user.
+    smaLines.forget(snapshotName);
     conn.remove(snapshotName);
+    updateNotice();
   },
   onChangeExtraParams({ presetId, snapshotName, params }) {
+    smaLines.forget(snapshotName);
     return replaceIndicator(presetId, snapshotName, params);
   },
 });
@@ -155,6 +185,8 @@ function tryAdd(presetId: string, overrides: Record<string, unknown>): boolean {
     conn.remove(overrides.snapshotName as string);
     console.warn(`${presetId}: these params could not be applied`, err);
     return false;
+  } finally {
+    updateNotice();
   }
 }
 
@@ -211,6 +243,21 @@ const rsiPane: RsiPaneProvider = {
 };
 
 // ============================================
+// SMA lines for the MA Cross signal
+// ============================================
+//
+// MA Cross draws its SMA(5) and SMA(25) as sidebar SMA copies: an SMA of
+// that period already on (from the row or a "+" copy) is reused, and turning
+// the signal off removes only the copies it added that the user has not
+// edited or removed since.
+
+const smaLines = createSmaLineProvider({
+  conn: () => conn,
+  add: (period) => sidebarAPI.addExtra("sma", { period }),
+  remove: (snapshotName) => sidebarAPI.removeExtra(snapshotName),
+});
+
+// ============================================
 // Mount / unmount
 // ============================================
 
@@ -235,7 +282,8 @@ function mount(timeframe: Timeframe, mode: Mode, selection: Selection = EMPTY_SE
 
   // Re-add the previous selection on the new connection, keeping each
   // instance's snapshotName (= its sidebar identity) and color.
-  // resolveParams re-derives candle-dependent params (anchoredVwap's anchor).
+  // resolveParams re-derives candle-dependent params (anchoredVwap's anchor
+  // time, from its bar number in the new data).
   for (const ind of selection.indicators) {
     const overrides: Record<string, unknown> = {
       ...resolveParams(ind.presetId, ind.params),
@@ -270,15 +318,20 @@ function mount(timeframe: Timeframe, mode: Mode, selection: Selection = EMPTY_SE
   pluginsPanel = createPluginsPanel(scrollSlot, currentCandles, chart, {
     live: simulator?.live,
     initialActive: selection.plugins,
+    onChange: updateNotice,
   });
   signalsPanel = createSignalsPanel(scrollSlot, currentCandles, chart, {
     initialActive: selection.signals,
     rsiPane,
+    smaLines,
   });
   if (mode === "live" && simulator) {
     livePanel.bindSimulator(simulator);
   }
   chart.fitContent();
+  // The anchor date shown under the Anchored VWAP settings follows the data.
+  sidebarAPI.refresh();
+  updateNotice();
 }
 
 function unmount(): void {
@@ -298,13 +351,44 @@ function remount(timeframe: Timeframe, mode: Mode): void {
   mount(timeframe, mode, selection);
 }
 
-/** Resolve special-case params for specific indicators */
-function resolveParams(id: string, params: Record<string, unknown>): Record<string, unknown> {
-  if (id === "anchoredVwap" && currentCandles.length > 100) {
-    return { ...params, anchorTime: currentCandles[100].time };
+/**
+ * Show or hide the notice above the chart for the items that are on: those
+ * that need intraday data while the daily data is loaded, and those with a
+ * note about the sample data.
+ */
+function updateNotice(): void {
+  const active: [string, string][] = [];
+  for (const h of conn?.list() ?? []) {
+    active.push([h.presetId, indicatorPresets[h.presetId]?.meta.label ?? h.presetId]);
   }
+  for (const id of pluginsPanel?.getActiveIds() ?? []) {
+    active.push([id, pluginsPanel.getLabel(id)]);
+  }
+  renderNotice(noticeEl, buildNotice(currentTimeframe, active), () => setTimeframe("intraday"));
+}
+
+/** Switch the data to daily or 1H bars, keeping the selection. */
+function setTimeframe(next: Timeframe): void {
+  if (next !== currentTimeframe) remount(next, currentMode);
+  timeframeBtn.textContent = `Timeframe: ${next === "daily" ? "Daily" : "1H"}`;
+}
+
+/**
+ * Resolve special-case params for specific indicators. Anchored VWAP's
+ * anchor bar becomes the `anchorTime` the preset takes. Live mode replays
+ * `currentCandles` from its first bar, so bar numbers match there too.
+ */
+function resolveParams(id: string, params: Record<string, unknown>): Record<string, unknown> {
+  if (id === ANCHORED_VWAP_ID) return resolveAnchoredVwapParams(params, currentCandles);
   return params;
 }
+
+// With the Anchored VWAP settings open, a click on a bar moves its anchor
+// there (the "+" copies keep theirs; edit them in their pills).
+chart.on("click", (e) => {
+  if (e.index === null || !sidebarAPI.isParamsOpen(ANCHORED_VWAP_ID)) return;
+  sidebarAPI.setParam(ANCHORED_VWAP_ID, ANCHOR_BAR_PARAM.key, e.index);
+});
 
 mount("daily", "static");
 
@@ -315,9 +399,7 @@ mount("daily", "static");
 // Timeframe toggle
 const timeframeBtn = document.getElementById("btn-timeframe") as HTMLElement;
 timeframeBtn.addEventListener("click", () => {
-  const next: Timeframe = currentTimeframe === "daily" ? "intraday" : "daily";
-  remount(next, currentMode);
-  timeframeBtn.textContent = `Timeframe: ${next === "daily" ? "Daily" : "1H"}`;
+  setTimeframe(currentTimeframe === "daily" ? "intraday" : "daily");
 });
 
 // Toolbar toggles are labelled "Name: current state".
@@ -335,7 +417,7 @@ themeBtn.addEventListener("click", () => {
 });
 
 // Chart type cycle
-const chartTypes = ["candlestick", "line", "mountain", "ohlc"] as const;
+const chartTypes = ["candlestick", "line", "mountain", "ohlc", "heikinAshi"] as const;
 let chartTypeIdx = 0;
 const typeBtn = document.getElementById("btn-type") as HTMLElement;
 typeBtn.addEventListener("click", () => {
@@ -343,7 +425,13 @@ typeBtn.addEventListener("click", () => {
   const t = chartTypes[chartTypeIdx];
   chart.setChartType(t);
   const label =
-    t === "candlestick" ? "Candle" : t === "ohlc" ? "OHLC" : t.charAt(0).toUpperCase() + t.slice(1);
+    t === "candlestick"
+      ? "Candle"
+      : t === "ohlc"
+        ? "OHLC"
+        : t === "heikinAshi"
+          ? "Heikin-Ashi"
+          : t.charAt(0).toUpperCase() + t.slice(1);
   typeBtn.textContent = `Chart: ${label}`;
 });
 
@@ -447,9 +535,11 @@ window.__showcase = {
     // Without this, connectIndicators rejects the duplicate snapshotName.
     conn.remove(id);
     conn.add(id, { ...resolveParams(id, params), snapshotName: id });
+    updateNotice();
   },
   remove(id) {
     conn?.remove(id);
+    updateNotice();
   },
   list() {
     return conn ? conn.list().map((c) => c.snapshotName) : [];

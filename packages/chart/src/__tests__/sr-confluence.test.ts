@@ -41,6 +41,7 @@ describe("createSrConfluence", () => {
     expect(plugin.name).toBe("srConfluence");
     expect(plugin.pane).toBe("main");
     expect(plugin.zOrder).toBe("below");
+    expect(plugin.renderAbove).toBeTypeOf("function");
   });
 
   it("renders zones as filled bands with borders", () => {
@@ -70,7 +71,13 @@ describe("createSrConfluence", () => {
 
     expect(ctx.fillRect).toHaveBeenCalledTimes(2);
     expect(ctx.stroke).toHaveBeenCalledTimes(2);
-    expect(ctx.fillText).toHaveBeenCalledTimes(2);
+    // The labels go in the pass over the candles, which hide them otherwise.
+    expect(ctx.fillText).not.toHaveBeenCalled();
+
+    const above = mockCtx();
+    plugin.renderAbove?.(makeCtx(above), plugin.defaultState);
+    expect(above.fillText).toHaveBeenCalledTimes(2);
+    expect(above.fillRect).not.toHaveBeenCalled();
   });
 
   it("handles empty zones", () => {
@@ -92,7 +99,7 @@ describe("createSrConfluence", () => {
     ];
     const plugin = createSrConfluence(zones);
     const ctx = mockCtx();
-    plugin.render(makeCtx(ctx), plugin.defaultState);
+    plugin.renderAbove?.(makeCtx(ctx), plugin.defaultState);
 
     // "S80 · ×5" — matches the BigBeluga / MTF Confluence convention of
     // surfacing how many times the level has been retested.
@@ -106,7 +113,7 @@ describe("createSrConfluence", () => {
     ];
     const plugin = createSrConfluence(zones);
     const ctx = mockCtx();
-    plugin.render(makeCtx(ctx), plugin.defaultState);
+    plugin.renderAbove?.(makeCtx(ctx), plugin.defaultState);
 
     expect(ctx.fillText).toHaveBeenCalledWith("S50", expect.any(Number), expect.any(Number));
     expect(ctx.fillText).toHaveBeenCalledWith("S60", expect.any(Number), expect.any(Number));

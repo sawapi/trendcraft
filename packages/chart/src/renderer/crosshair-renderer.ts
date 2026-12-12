@@ -13,6 +13,7 @@ import {
   autoFormatPrice,
   estimateBarIntervalMs,
   formatCrosshairTime,
+  formatVolume,
   measureTextWidth,
 } from "../core/format";
 import type { PriceScale, TimeScale } from "../core/scale";
@@ -69,6 +70,8 @@ export function renderCrosshair(
     // Apply magnet snap (main pane only — OHLC is meaningless elsewhere).
     // magnetOHLC falls back to the raw y when no candidate is within threshold.
     const ps = priceScales.get(activePane.id);
+    // The volume pane's axes use K/M/B notation, and so do its labels
+    const format = activePane.id === "volume" ? formatVolume : autoFormatPrice;
     let snappedY = rawY;
     const mode = options?.mode ?? "normal";
     if (mode !== "normal" && ps && candles && activePane.id === "main") {
@@ -93,14 +96,32 @@ export function renderCrosshair(
     // Price label on right axis
     if (ps) {
       const price = ps.yToPrice(snappedY - activePane.y);
-      drawPriceLabel(ctx, price, priceAxisX, snappedY, theme, fontSize, "right", fontFamily);
+      drawPriceLabel(
+        ctx,
+        format(price),
+        priceAxisX,
+        snappedY,
+        theme,
+        fontSize,
+        "right",
+        fontFamily,
+      );
     }
 
     // Price label on left axis (if left scale has series)
     const leftPs = leftPriceScales?.get(activePane.id);
     if (leftPs) {
       const leftPrice = leftPs.yToPrice(snappedY - activePane.y);
-      drawPriceLabel(ctx, leftPrice, activePane.x, snappedY, theme, fontSize, "left", fontFamily);
+      drawPriceLabel(
+        ctx,
+        format(leftPrice),
+        activePane.x,
+        snappedY,
+        theme,
+        fontSize,
+        "left",
+        fontFamily,
+      );
     }
   }
 
@@ -166,7 +187,7 @@ function snapCrosshairY(
 
 function drawPriceLabel(
   ctx: CanvasRenderingContext2D,
-  price: number,
+  label: string,
   x: number,
   y: number,
   theme: ThemeColors,
@@ -174,7 +195,6 @@ function drawPriceLabel(
   position: "left" | "right" = "right",
   fontFamily: string = DEFAULT_FONT_FAMILY,
 ): void {
-  const label = autoFormatPrice(price);
   ctx.font = canvasFont(fontSize, fontFamily);
   const padX = 6;
   const padY = 4;

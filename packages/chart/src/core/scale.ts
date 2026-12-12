@@ -83,12 +83,18 @@ export class TimeScale {
   }
 
   get endIndex(): number {
-    if (this._virt.length === 0) {
-      return Math.min(Math.floor(this._startIndex) + this._visibleCount, this._totalCount);
-    }
+    return Math.min(this.slotEndIndex, this._totalCount);
+  }
+
+  /**
+   * One past the last bar slot in view, counting the empty slots after the
+   * last bar ({@link endIndex} stops at the last bar). Values plotted ahead
+   * of the data, such as the Ichimoku cloud, are drawn up to here.
+   */
+  get slotEndIndex(): number {
+    if (this._virt.length === 0) return Math.floor(this._startIndex) + this._visibleCount;
     const startV = this.virtAt(this._startIndex);
-    const end = Math.ceil(this.realAtVirt(startV + this._visibleCount));
-    return Math.min(end, this._totalCount);
+    return Math.ceil(this.realAtVirt(startV + this._visibleCount));
   }
 
   get visibleCount(): number {

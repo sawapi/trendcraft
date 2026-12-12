@@ -11,8 +11,10 @@ import type { InternalSeries } from "../core/data-layer";
 import { DEFAULT_FONT_FAMILY } from "../core/font";
 import { cssColor, escapeHtml } from "../core/html";
 import { type ChartLocale, DEFAULT_LOCALE } from "../core/i18n";
+import { resolveSeriesColors } from "../core/theme-colors";
 import type { ThemeColors } from "../core/types";
 import { seriesColor } from "./series-color";
+import { plainLineColors } from "./series-dispatcher";
 
 type LegendAction = "toggle" | "edit" | "remove";
 
@@ -45,6 +47,8 @@ export class LegendOverlay {
       ".tc-legend-btn,.tc-legend-action{cursor:pointer;background:none;border:none;font:inherit;color:inherit;pointer-events:auto}" +
       ".tc-legend-btn{white-space:nowrap;padding:2px 4px;line-height:inherit;min-height:24px}" +
       ".tc-legend-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:3px;vertical-align:middle}" +
+      ".tc-legend-btn.tc-legend-multi{white-space:normal;text-align:start}" +
+      ".tc-legend-ch{margin-left:6px;white-space:nowrap}" +
       ".tc-legend-actions{display:inline-flex;opacity:0;transition:opacity 120ms ease}" +
       ".tc-legend-row:hover .tc-legend-actions,.tc-legend-row:focus-within .tc-legend-actions{opacity:1}" +
       ".tc-legend-action{padding:2px 4px;line-height:1;min-height:24px;min-width:20px;opacity:.65}" +
@@ -152,11 +156,14 @@ export class LegendOverlay {
   private _renderRow(s: InternalSeries): string {
     const rawLabel = s.config.label ?? "";
     const t = cssColor(this._theme.text);
-    const color = cssColor(seriesColor(s.config, this._theme), t);
     const style = s.visible ? "" : "opacity:.35;text-decoration:line-through";
     const label = escapeHtml(rawLabel);
     const id = escapeHtml(s.id);
-    const visAria = escapeHtml(this._locale.toggleVisibility(rawLabel));
+    // The aria-label replaces the button's text for screen readers, so it
+    // carries the line names the row shows.
+    const lineNames = Object.values(s.config.channelLabels ?? {});
+    const ariaLabel = lineNames.length > 0 ? `${rawLabel} (${lineNames.join(", ")})` : rawLabel;
+    const visAria = escapeHtml(this._locale.toggleVisibility(ariaLabel));
     let actions = "";
     if (this._onEdit) {
       const aria = escapeHtml(this._locale.editSeries?.(rawLabel) ?? `Edit ${rawLabel}`);
@@ -167,7 +174,35 @@ export class LegendOverlay {
       actions += `<button type="button" class="tc-legend-action" data-series-id="${id}" data-action="remove" aria-label="${aria}" title="${aria}">✕</button>`;
     }
     const actionsSpan = actions ? `<span class="tc-legend-actions">${actions}</span>` : "";
-    return `<span class="tc-legend-row" style="color:${t}"><button type="button" class="tc-legend-btn" data-series-id="${id}" data-action="toggle" aria-pressed="${s.visible}" aria-label="${visAria}" style="${style}"><span class="tc-legend-dot" style="background:${color}"></span>${label}</button>${actionsSpan}</span>`;
+    // A row that names its lines may wrap between them on a narrow chart.
+    const multi = Object.keys(s.config.channelLabels ?? {}).length > 0 ? " tc-legend-multi" : "";
+    return `<span class="tc-legend-row" style="color:${t}"><button type="button" class="tc-legend-btn${multi}" data-series-id="${id}" data-action="toggle" aria-pressed="${s.visible}" aria-label="${visAria}" style="${style}">${this._swatches(s, label, t)}</button>${actionsSpan}</span>`;
+  }
+
+  /**
+   * The row's label with its colour swatches: one swatch before the label,
+   * or, for a series with `channelLabels`, the label followed by each named
+   * line with its own swatch, so lines of one series can be told apart.
+   */
+  private _swatches(s: InternalSeries, label: string, fallback: string): string {
+    const dot = (c: string) => `<span class="tc-legend-dot" style="background:${c}"></span>`;
+    const own = cssColor(seriesColor(s.config, this._theme, s._rule), fallback);
+    const names = s.config.channelLabels ?? {};
+    const keys = Object.keys(names);
+    if (keys.length === 0) return `${dot(own)}${label}`;
+    // Each swatch takes the colour its line is drawn in: a line the series
+    // gives no colour of its own is drawn in a palette colour, not the
+    // series colour.
+    const drawn = plainLineColors(s, this._theme);
+    const channels = resolveSeriesColors(s.config, this._theme).channelColors;
+    const lines = keys
+      .map((k) => {
+        const raw = drawn?.get(k) ?? channels?.[k];
+        const c = raw ? cssColor(raw, own) : own;
+        return `<span class="tc-legend-ch">${dot(c)}${escapeHtml(names[k])}</span>`;
+      })
+      .join("");
+    return `${label}${lines}`;
   }
 
   destroy(): void {

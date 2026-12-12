@@ -251,3 +251,264 @@ describe("createPricePatterns", () => {
     expect(calls.length).toBe(2);
   });
 });
+
+// ---- Head-and-shoulders geometry and confirmation styling ----
+
+type Pt = [number, number];
+type Op = { kind: "stroke" | "fill"; style: string; alpha: number; dash: number[]; path: Pt[] };
+
+/** A context that records each stroked / filled path with the state it was drawn in. */
+function recordingCtx() {
+  const ops: Op[] = [];
+  let path: Pt[] = [];
+  let dash: number[] = [];
+  const saved: number[] = [];
+  const ctx = {
+    ...mockCtx(),
+    globalAlpha: 1,
+    beginPath: () => {
+      path = [];
+    },
+    moveTo: (x: number, y: number) => path.push([x, y]),
+    lineTo: (x: number, y: number) => path.push([x, y]),
+    setLineDash: (d: number[]) => {
+      dash = d;
+    },
+    save() {
+      saved.push(this.globalAlpha);
+    },
+    restore() {
+      this.globalAlpha = saved.pop() ?? 1;
+    },
+    stroke() {
+      ops.push({
+        kind: "stroke",
+        style: String(this.strokeStyle),
+        alpha: this.globalAlpha,
+        dash,
+        path,
+      });
+    },
+    fill() {
+      ops.push({
+        kind: "fill",
+        style: String(this.fillStyle),
+        alpha: this.globalAlpha,
+        dash,
+        path,
+      });
+    },
+  };
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, ops };
+}
+
+const X = (i: number) => i * 8 + 4;
+const Y = (p: number) => 400 - p * 2;
+/** y on the straight line through a and b at x. */
+const lineY = (a: Pt, b: Pt, x: number) => a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]);
+
+// Troughs at 100 (bar 10) and 94 (bar 30): a neckline sloping down.
+function hsSignal(overrides: Partial<PricePatternSignal> = {}): PricePatternSignal {
+  return {
+    type: "head_shoulders",
+    confidence: 80,
+    confirmed: false,
+    pattern: {
+      startTime: 5 * 100,
+      endTime: 36 * 100,
+      keyPoints: [
+        { index: 5, price: 112, label: "Left Shoulder" },
+        { index: 10, price: 100, label: "Left Trough" },
+        { index: 20, price: 125, label: "Head" },
+        { index: 30, price: 94, label: "Right Trough" },
+        { index: 36, price: 111, label: "Right Shoulder" },
+      ],
+      neckline: { startPrice: 100, endPrice: 94, currentPrice: 92.2 },
+      target: 60,
+    },
+    ...overrides,
+  };
+}
+
+function renderHs(signal: PricePatternSignal, timeScale: TimeScale = mockTimeScale) {
+  const plugin = createPricePatterns([signal]);
+  const { ctx, ops } = recordingCtx();
+  plugin.render(
+    {
+      ...makeCtx(ctx),
+      timeScale,
+      // Bar i has time i * 100.
+      dataLayer: { indexAtTime: (t: number) => Math.round(t / 100) },
+    } as unknown as PrimitiveRenderContext,
+    plugin.defaultState,
+  );
+  const strokes = ops.filter((o) => o.kind === "stroke");
+  return {
+    ops,
+    zigzag: strokes[0],
+    neckline: strokes.find((o) => o.style.endsWith(",0.85)")) as Op,
+    projector: strokes.find((o) => o.style.endsWith(",0.9)")) as Op,
+    body: ops.find((o) => o.kind === "fill") as Op,
+  };
+}
+
+describe("createPricePatterns — head and shoulders", () => {
+  const leftTrough: Pt = [X(10), Y(100)];
+  const rightTrough: Pt = [X(30), Y(94)];
+
+  it("draws the neckline through both troughs", () => {
+    const { neckline } = renderHs(hsSignal());
+    const [a, b] = neckline.path;
+    expect(lineY(a, b, leftTrough[0])).toBeCloseTo(leftTrough[1], 6);
+    expect(lineY(a, b, rightTrough[0])).toBeCloseTo(rightTrough[1], 6);
+    // From the left shoulder to the right shoulder while unconfirmed.
+    expect(a[0]).toBe(X(5));
+    expect(b[0]).toBe(X(36));
+  });
+
+  it("draws an inverse pattern's neckline through both peaks", () => {
+    const { neckline } = renderHs(
+      hsSignal({
+        type: "inverse_head_shoulders",
+        pattern: {
+          startTime: 500,
+          endTime: 3600,
+          keyPoints: [
+            { index: 5, price: 88, label: "Left Shoulder" },
+            { index: 10, price: 100, label: "Left Peak" },
+            { index: 20, price: 75, label: "Head" },
+            { index: 30, price: 106, label: "Right Peak" },
+            { index: 36, price: 89, label: "Right Shoulder" },
+          ],
+          neckline: { startPrice: 100, endPrice: 106, currentPrice: 107.8 },
+          target: 140,
+        },
+      }),
+    );
+    const [a, b] = neckline.path;
+    expect(lineY(a, b, X(10))).toBeCloseTo(Y(100), 6);
+    expect(lineY(a, b, X(30))).toBeCloseTo(Y(106), 6);
+  });
+
+  it("closes the body shading along the neckline", () => {
+    const { body } = renderHs(hsSignal());
+    const first = body.path[0];
+    const last = body.path[body.path.length - 1];
+    expect(lineY(leftTrough, rightTrough, first[0])).toBeCloseTo(first[1], 6);
+    expect(lineY(leftTrough, rightTrough, last[0])).toBeCloseTo(last[1], 6);
+  });
+
+  it("extends a confirmed neckline to the breakout and projects the target from there", () => {
+    const { neckline, projector } = renderHs(hsSignal({ confirmed: true, breakoutTime: 40 * 100 }));
+    const end = neckline.path[1];
+    expect(end[0]).toBe(X(40));
+    expect(lineY(leftTrough, rightTrough, end[0])).toBeCloseTo(end[1], 6);
+    // The measured move starts on the neckline at the breakout bar.
+    expect(projector.path[0][0]).toBeCloseTo(end[0], 6);
+    expect(projector.path[0][1]).toBeCloseTo(end[1], 6);
+    expect(projector.path[1][1]).toBe(Y(60));
+  });
+
+  it("starts an unconfirmed pattern's projector on the neckline, not on the shoulder", () => {
+    const { neckline, projector } = renderHs(hsSignal({ breakoutTime: 40 * 100 }));
+    // No breakout yet: the neckline stops at the right shoulder.
+    expect(neckline.path[1][0]).toBe(X(36));
+    expect(projector.path[0][1]).toBeCloseTo(neckline.path[1][1], 6);
+  });
+
+  it("fades an unconfirmed pattern's lines, keeping labels legible", () => {
+    const { ops, zigzag, neckline, projector, body } = renderHs(hsSignal());
+    // The zigzag stays solid so it never reads as the dashed neckline.
+    expect(zigzag.dash).toEqual([]);
+    expect(neckline.dash).toEqual([5, 4]);
+    for (const o of [zigzag, neckline, projector, body]) expect(o.alpha).toBe(0.5);
+    const pills = ops.filter((o) => o.kind === "fill" && o.style.endsWith(",0.92)"));
+    expect(pills.length).toBeGreaterThan(0);
+    for (const o of pills) expect(o.alpha).toBe(1);
+  });
+
+  it("draws a confirmed pattern solid and at full opacity", () => {
+    const { ops, zigzag } = renderHs(hsSignal({ confirmed: true }));
+    expect(zigzag.dash).toEqual([]);
+    for (const o of ops) expect(o.alpha).toBe(1);
+  });
+
+  it("keeps a confirmed pattern in view while only its neckline to the breakout is", () => {
+    const signal = hsSignal({ confirmed: true, breakoutTime: 45 * 100 });
+    // The view starts after the right shoulder (bar 36), before the breakout.
+    const { neckline } = renderHs(signal, { ...mockTimeScale, startIndex: 40 } as TimeScale);
+    expect(neckline.path[1][0]).toBe(X(45));
+    // An unconfirmed one ends at the right shoulder, so it is culled.
+    const { ops } = renderHs(hsSignal({ breakoutTime: 45 * 100 }), {
+      ...mockTimeScale,
+      startIndex: 40,
+    } as TimeScale);
+    expect(ops).toEqual([]);
+  });
+
+  it("falls back to the detector's neckline prices when the troughs are not named", () => {
+    const { neckline, projector } = renderHs(
+      hsSignal({
+        confirmed: true,
+        breakoutTime: 40 * 100,
+        pattern: {
+          startTime: 500,
+          endTime: 3600,
+          keyPoints: [
+            { index: 5, price: 112, label: "Left Shoulder" },
+            { index: 20, price: 125, label: "Head" },
+            { index: 36, price: 111, label: "Right Shoulder" },
+          ],
+          neckline: { startPrice: 100, endPrice: 94, currentPrice: 94 },
+          target: 60,
+        },
+      }),
+    );
+    // From the first to the last extreme at the detector's start and end
+    // prices, with no extension to the breakout.
+    expect(neckline.path).toEqual([
+      [X(5), Y(100)],
+      [X(36), Y(94)],
+    ]);
+    // The projector starts at the last extreme.
+    expect(projector.path[0]).toEqual([X(36), Y(111)]);
+  });
+});
+
+describe("createPricePatterns — double top / bottom", () => {
+  const geometry = (o: Op) => ({ kind: o.kind, style: o.style, dash: o.dash, path: o.path });
+
+  it.each(["double_bottom", "double_top"])("draws a %s on its horizontal neckline", (type) => {
+    const { zigzag, neckline, projector, body } = renderHs(
+      makeSignal({ type, confirmed: true, breakoutTime: 40 * 100 }),
+    );
+    expect(zigzag.dash).toEqual([]);
+    expect(zigzag.path).toEqual([
+      [X(5), Y(100)],
+      [X(15), Y(110)],
+      [X(25), Y(100)],
+    ]);
+    // Neckline from the first to the last extreme, not extended to the breakout.
+    expect(neckline.path).toEqual([
+      [X(5), Y(110)],
+      [X(25), Y(110)],
+    ]);
+    expect(body.path[0]).toEqual([X(5), Y(110)]);
+    expect(body.path[body.path.length - 1]).toEqual([X(25), Y(110)]);
+    // The projector starts at the last extreme.
+    expect(projector.path).toEqual([
+      [X(25), Y(100)],
+      [X(25), Y(120)],
+    ]);
+  });
+
+  it("draws the same shapes when unconfirmed, only faded", () => {
+    const confirmed = renderHs(makeSignal({ confirmed: true })).ops;
+    const legacy = renderHs(makeSignal()).ops;
+    const unconfirmed = renderHs(makeSignal({ confirmed: false })).ops;
+    expect(legacy).toEqual(confirmed);
+    expect(unconfirmed.map(geometry)).toEqual(confirmed.map(geometry));
+    const pill = (o: Op) => o.kind === "fill" && o.style.endsWith(",0.92)");
+    for (const o of unconfirmed) expect(o.alpha).toBe(pill(o) ? 1 : 0.5);
+  });
+});

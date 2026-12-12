@@ -19,7 +19,16 @@ export type BuiltinSeriesType =
 export type SeriesType = BuiltinSeriesType | (string & {});
 
 export type SeriesConfig = {
-  /** Target pane: 'main' (overlay) or a specific pane id. Omit for auto-detection via __meta. */
+  /**
+   * Target pane: 'main' (overlay) or a specific pane id. Omit for
+   * auto-detection via __meta.
+   *
+   * `"volume"` draws the series over the volume bars, and the volume scale
+   * takes in its values. A chart without a volume pane when the series is
+   * added gives it a pane of its own instead. While volume is hidden later
+   * (`setShowVolume(false)`), the series is hidden with it and comes back
+   * when volume is shown again.
+   */
   pane?: "main" | string;
   /** Scale assignment: 'right' (default) or 'left' for dual-scale panes */
   scaleId?: "left" | "right";
@@ -41,6 +50,16 @@ export type SeriesConfig = {
   referenceLines?: number[];
   /** Per-channel colors for multi-channel series (e.g., { upper: "#2196F3", lower: "#2196F3" } for bands) */
   channelColors?: Record<string, string>;
+  /**
+   * Legend names for the lines of a multi-line series, keyed like
+   * `channelColors` (e.g. `{ longStop: "Long stop", longTP: "Long target" }`).
+   * When set, the legend lists each named line with a swatch in the colour
+   * the line is drawn in, in this order, after the series label, so a reader
+   * can tell the lines apart; the crosshair readout shows these names in
+   * place of the keys. Without it the series shows one swatch, the colour of
+   * its first line.
+   */
+  channelLabels?: Record<string, string>;
   /**
    * Palette hint used by the auto-color rotation when `color` is not set.
    * Populated from an indicator preset's `color` field when it's an array.
@@ -83,6 +102,19 @@ export type SeriesConfig = {
   histogramColorBy?: "candle" | "sign" | "change";
 };
 
+/** Options for {@link SeriesHandle.update} */
+export type SeriesUpdateOptions = {
+  /**
+   * The series' values for the bar slots after this point, replacing the
+   * ones it held: entry `k` belongs `k + 1` bars after the point (the
+   * Ichimoku cloud ahead; a streaming `createIchimoku()` gives them from
+   * `future()`, or `future(candle)` for a bar still forming). Drawn by
+   * cloud series only. An empty list clears them. Without it, a new point
+   * takes the first value ahead and the rest keep their place in time.
+   */
+  future?: readonly unknown[];
+};
+
 export type SeriesHandle = {
   /** Unique series id */
   readonly id: string;
@@ -92,8 +124,11 @@ export type SeriesHandle = {
    * token; `resolveThemeColor()` turns it into the CSS colour for a theme.
    */
   readonly config: Readonly<SeriesConfig>;
-  /** Push a single data point (streaming). Accepts scalar or compound values. */
-  update(point: DataPoint<unknown>): void;
+  /**
+   * Push a single data point (streaming). Accepts scalar or compound
+   * values. A point at the last point's time replaces it.
+   */
+  update(point: DataPoint<unknown>, options?: SeriesUpdateOptions): void;
   /** Replace all data */
   setData<T>(data: DataPoint<T>[]): void;
   /** Toggle visibility */

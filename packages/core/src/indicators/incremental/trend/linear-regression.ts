@@ -2,9 +2,10 @@
  * Incremental Linear Regression
  *
  * Rolling least-squares fit over the last `period` prices with x = 0..period-1
- * indexed within the window. Each bar's fit is recomputed from the window
- * itself (O(period)), running the same arithmetic as the batch
- * `linearRegression()` so the two agree by construction.
+ * indexed within the window, with a band `stdDev` residual standard
+ * deviations either side of the line. Each bar's fit is recomputed from the
+ * window itself (O(period)) by the same function as the batch
+ * `linearRegression()`, so the two agree by construction.
  *
  * Running sums (sumY, sumY², sumXY) would make this O(1) per bar, but the
  * uncentred r² term `period·sumY² − sumY²` cancels catastrophically once
@@ -15,14 +16,19 @@
  * State category: **Windowed** (a raw price buffer). Warmup is gated on
  * `buffer.isFull`, not a monotonic `count`, so resume with a different
  * `period` carries the buffer forward correctly; `source` change is refused.
+ * `stdDev` only scales the band, so it can change on resume.
  *
  * Migrated to the 0.4.0 State Contract.
  */
 
 import { assertFiniteCandle } from "../../../core/normalize";
-import { slopeOverIndex } from "../../../core/statistics";
 import type { NormalizedCandle, PriceSource } from "../../../types";
+import { assertPositive } from "../../../utils/validate-number";
 import { assertPriceSource } from "../../../utils/validate-price-source";
+import {
+  type LinearRegressionValue as BatchLinearRegressionValue,
+  fitRegressionWindow,
+} from "../../trend/linear-regression";
 import { CircularBuffer } from "../circular-buffer";
 import {
   type IndicatorSnapshot,
@@ -33,16 +39,12 @@ import {
 import type { IncrementalIndicator } from "../types";
 import { getSourcePrice } from "../utils";
 
-export type LinearRegressionValue = {
-  value: number;
-  slope: number;
-  intercept: number;
-  rSquared: number;
-};
+/** Same fields as the batch `linearRegression()` value */
+export type LinearRegressionValue = BatchLinearRegressionValue;
 
 /**
- * Bare state shape for Linear Regression. Params (`period`, `source`)
- * live in `meta.params` on the wire.
+ * Bare state shape for Linear Regression. Params (`period`, `stdDev`,
+ * `source`) live in `meta.params` on the wire.
  */
 export type LinearRegressionState = {
   buffer: ReturnType<CircularBuffer<number>["snapshot"]>;
@@ -59,6 +61,7 @@ export const LINEAR_REGRESSION_VERSION = 2;
 
 type LinearRegressionParams = {
   period: number;
+  stdDev: number;
   source: PriceSource;
 };
 
@@ -67,15 +70,16 @@ type LinearRegressionParams = {
  *
  * @example
  * ```ts
- * const lr = createLinearRegression({ period: 14 });
+ * const lr = createLinearRegression({ period: 14, stdDev: 2 });
  * for (const candle of stream) {
  *   const { value } = lr.next(candle);
  *   if (value && value.rSquared > 0.8) console.log("strong trend, slope=", value.slope);
+ *   if (value && candle.close > value.upper) console.log("above the band");
  * }
  * ```
  */
 export function createLinearRegression(
-  options: { period?: number; source?: PriceSource } = {},
+  options: { period?: number; stdDev?: number; source?: PriceSource } = {},
   warmUpOptions?: {
     fromState?: IndicatorSnapshot<LinearRegressionState>;
     warmUp?: NormalizedCandle[];
@@ -90,15 +94,15 @@ export function createLinearRegression(
     category: "windowed",
     options,
     fromState: warmUpOptions?.fromState ?? null,
-    defaults: { period: 14, source: "close" },
+    defaults: { period: 14, stdDev: 2, source: "close" },
+    resumeInvariantParams: ["stdDev"],
   });
 
   const period = requirePeriod("linearRegression", params, "period", 2);
+  const stdDev = params.stdDev;
+  assertPositive("Linear Regression standard deviation multiplier", stdDev);
   const source = params.source;
   assertPriceSource("Linear Regression source", source);
-
-  // Closed-form constants for x = 0..period-1
-  const sumX = (period * (period - 1)) / 2;
 
   let buffer: CircularBuffer<number>;
   let count: number;
@@ -122,35 +126,12 @@ export function createLinearRegression(
   }
 
   /**
-   * Least-squares fit over a full window, mirroring the batch indicator:
-   * slope/intercept from the closed-form x sums, then r² from the actual
-   * residuals about the window mean. Computing r² from centred sums of
-   * squares is what keeps it meaningful at high price levels.
+   * Least-squares fit over a full window, by the batch indicator's own
+   * function. r² is clamped to [0, 1] against rounding.
    */
   function fitWindow(window: readonly number[]): LinearRegressionValue {
-    let sumY = 0;
-    for (let j = 0; j < period; j++) sumY += window[j];
-
-    const slope = slopeOverIndex(window);
-    const intercept = (sumY - slope * sumX) / period;
-
-    const meanY = sumY / period;
-    let ssTot = 0;
-    let ssRes = 0;
-    for (let j = 0; j < period; j++) {
-      const dy = window[j] - meanY;
-      const res = window[j] - (intercept + slope * j);
-      ssTot += dy * dy;
-      ssRes += res * res;
-    }
-    const rSquared = ssTot > 0 ? 1 - ssRes / ssTot : 0;
-
-    return {
-      value: intercept + slope * (period - 1),
-      slope,
-      intercept,
-      rSquared: Math.min(1, Math.max(0, rSquared)),
-    };
+    const fit = fitRegressionWindow(window, stdDev);
+    return { ...fit, rSquared: Math.min(1, Math.max(0, fit.rSquared)) };
   }
 
   function compute(): LinearRegressionValue | null {
@@ -187,7 +168,7 @@ export function createLinearRegression(
       return makeSnapshot(
         "linearRegression",
         LINEAR_REGRESSION_VERSION,
-        { period, source },
+        { period, stdDev, source },
         { buffer: buffer.snapshot(), count },
       );
     },

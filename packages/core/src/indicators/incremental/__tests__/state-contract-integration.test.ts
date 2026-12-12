@@ -66,6 +66,7 @@ import { wma } from "../../moving-average/wma";
 import { zlema } from "../../moving-average/zlema";
 import { heikinAshi } from "../../price/heikin-ashi";
 import { highest, lowest } from "../../price/highest-lowest";
+import { pivotPoints } from "../../price/pivot-points";
 import { returns as returnsBatch } from "../../price/returns";
 import { linearRegression } from "../../trend/linear-regression";
 import { parabolicSar } from "../../trend/parabolic-sar";
@@ -257,7 +258,7 @@ import { createUlcerIndex, type UlcerIndexState } from "../volatility/ulcer-inde
 import { type AdlState, createAdl } from "../volume/adl";
 import { type AnchoredVwapState, createAnchoredVwap } from "../volume/anchored-vwap";
 import { type CmfState, createCmf } from "../volume/cmf";
-import { type CvdState, createCvd } from "../volume/cvd";
+import { type CvdOptions, type CvdState, createCvd } from "../volume/cvd";
 import { createEmv, type EmvState } from "../volume/ease-of-movement";
 import {
   createElderForceIndex,
@@ -643,17 +644,18 @@ describeContract<number, AdlState>({
   batchCompute: (_opts, candles) => adl(candles).map((s) => s.value),
 });
 
-// CVD — Recursive, parameter-less.
+// CVD — Recursive with one param (`anchor`). Resuming under a different
+// anchor throws: the running total belongs to the original anchor's period.
 describeContract<number, CvdState>({
   name: "cvd",
-  create: (opts, warmUp) => createCvd(opts as Record<string, never>, warmUp),
+  create: (opts, warmUp) => createCvd(opts as CvdOptions, warmUp),
   category: "recursive",
-  version: 1,
-  defaultParams: {},
-  reconfigParams: [],
+  version: 2,
+  defaultParams: { anchor: "none" },
+  reconfigParams: [{ anchor: "day" }],
   makeCandles,
   streamLength: 100,
-  batchCompute: (_opts, candles) => cvd(candles).map((s) => s.value),
+  batchCompute: (opts, candles) => cvd(candles, opts as CvdOptions).map((s) => s.value),
 });
 
 // ---- Wave 2 Bundle F: McGinley Dynamic / EWMA Volatility ----
@@ -691,13 +693,16 @@ describeContract<number | null, EwmaVolatilityState>({
   name: "ewmaVolatility",
   create: (opts, warmUp) =>
     createEwmaVolatility(
-      opts as { lambda?: number; source?: PriceSource; seedSize?: number },
+      opts as { lambda?: number; source?: PriceSource; seedSize?: number; periodsPerYear?: number },
       warmUp,
     ),
   category: "recursive",
   version: 1,
   defaultParams: { lambda: 0.94, source: "close", seedSize: 10 },
   reconfigParams: [{ lambda: 0.97 }, { seedSize: 20 }, { source: "high" }],
+  // The bars per year only scale the variance on the way out, so a daily
+  // snapshot resumes as hourly (252 × 7) or 24/7 daily bars.
+  resumeInvariantReconfig: [{ periodsPerYear: 1764 }, { periodsPerYear: 365 }],
   makeCandles,
   streamLength: 100,
   // EWMA is the trickiest parity case in the library:
@@ -859,14 +864,18 @@ describe("EWMA Volatility — calendar input round-trip", () => {
     ).not.toThrow();
   });
 
-  it("resume with different calendar (different tradingDaysPerYear) is refused", () => {
+  it("resume with a different calendar rescales the output instead of refusing", () => {
     const ind = createEwmaVolatility({ calendar: JPX_CALENDAR });
-    for (const c of candles) ind.next(c);
+    for (const c of candles.slice(0, 40)) ind.next(c);
     const snapshot = ind.getState();
 
-    expect(() =>
-      createEwmaVolatility({ calendar: CRYPTO_CALENDAR }, { fromState: snapshot }),
-    ).toThrow(/periodsPerYear|incompatible snapshot/);
+    const resumed = createEwmaVolatility({ calendar: CRYPTO_CALENDAR }, { fromState: snapshot });
+    expect(resumed.getState().meta.params.periodsPerYear).toBe(CRYPTO_CALENDAR.tradingDaysPerYear);
+    const ratio = Math.sqrt(CRYPTO_CALENDAR.tradingDaysPerYear / JPX_CALENDAR.tradingDaysPerYear);
+    for (const c of candles.slice(40)) {
+      const jpx = ind.next(c).value as number;
+      expect(resumed.next(c).value).toBeCloseTo(jpx * ratio, 9);
+    }
   });
 
   it("legacy snapshot without periodsPerYear key resumes cleanly across the API change", () => {
@@ -905,11 +914,10 @@ describe("EWMA Volatility — calendar input round-trip", () => {
       createEwmaVolatility({ calendar: usEquityLike }, { fromState: legacySnapshot }),
     ).not.toThrow();
 
-    // Non-equivalent explicit (different factor) must still throw —
-    // legacy assumed 252, options says 365, that's a real change.
-    expect(() =>
-      createEwmaVolatility({ periodsPerYear: 365 }, { fromState: legacySnapshot }),
-    ).toThrow(/periodsPerYear|incompatible snapshot/);
+    // A different factor resumes too: legacy assumed 252, options say
+    // 365, and the bars per year only scale the output.
+    const crypto = createEwmaVolatility({ periodsPerYear: 365 }, { fromState: legacySnapshot });
+    expect(crypto.getState().meta.params.periodsPerYear).toBe(365);
   });
 
   it("implicit-default snapshot resumes cleanly with the equivalent explicit option", () => {
@@ -1669,21 +1677,27 @@ describeContract<number | null, HistoricalVolatilityState>({
     ).map((s) => s.value),
 });
 
-// Linear Regression — Windowed (warmup gated on buffer.isFull).
+// Linear Regression — Windowed (warmup gated on buffer.isFull). `stdDev`
+// only scales the band, so it is resume-invariant.
 describeContract<LinearRegressionValue | null, LinearRegressionState>({
   name: "linearRegression",
   create: (opts, warmUp) =>
-    createLinearRegression(opts as { period?: number; source?: PriceSource }, warmUp),
+    createLinearRegression(
+      opts as { period?: number; stdDev?: number; source?: PriceSource },
+      warmUp,
+    ),
   category: "windowed",
   version: 2,
-  defaultParams: { period: 14, source: "close" },
+  defaultParams: { period: 14, stdDev: 2, source: "close" },
   reconfigParams: [{ period: 10 }, { period: 20 }],
+  resumeInvariantReconfig: [{ stdDev: 3 }, { stdDev: 1.5 }],
   makeCandles,
   streamLength: 100,
   batchCompute: (opts, candles) =>
-    linearRegression(candles, opts as { period?: number; source?: PriceSource }).map(
-      (s) => s.value,
-    ),
+    linearRegression(
+      candles,
+      opts as { period?: number; stdDev?: number; source?: PriceSource },
+    ).map((s) => s.value),
 });
 
 // Parabolic SAR — Recursive. `step` / `max` feed the recursive
@@ -2426,26 +2440,40 @@ describeContract<BosValue, ChochState>({
     (typeof v === "object" && (v as { trend: unknown }).trend === "neutral"),
 });
 
-// Pivot Points — Windowed (`prevCandle` is a raw one-bar OHLC
-// window). `method` is resume-invariant: it only selects the level
-// formula applied to the raw `prevCandle`. batchCompute omitted: the
-// batch `pivotPoints` aligns levels to the bar the prior OHLC came
-// from, a different convention than the incremental's same-bar
-// projection.
+// Pivot Points — Windowed (`prev` is the previous period's raw OHLC,
+// `current` the period in progress). `method` is resume-invariant: it
+// only selects the level formula applied to the raw OHLC. A `period`
+// change is refused, so reconfig is not exercised.
+type PivotOptions = {
+  method?: "standard" | "fibonacci" | "woodie" | "camarilla" | "demark";
+  period?: "auto" | "day" | "week" | "month" | "bar";
+};
 describeContract<PivotPointsValue, PivotPointsState>({
   name: "pivotPoints",
-  create: (opts, warmUp) =>
-    createPivotPoints(
-      opts as { method?: "standard" | "fibonacci" | "woodie" | "camarilla" | "demark" },
-      warmUp,
-    ),
+  create: (opts, warmUp) => createPivotPoints(opts as PivotOptions, warmUp),
   category: "windowed",
-  version: 1,
-  defaultParams: { method: "standard" },
+  version: 2,
+  defaultParams: { method: "standard", period: "bar" },
   reconfigParams: [],
   resumeInvariantReconfig: [{ method: "fibonacci" }, { method: "camarilla" }],
   makeCandles,
   streamLength: 100,
+  batchCompute: (opts, candles) => pivotPoints(candles, opts as PivotOptions).map((s) => s.value),
+});
+
+// Pivot Points with weekly periods: the levels change only at a week
+// boundary, so a resume mid-week must carry the week so far.
+describeContract<PivotPointsValue, PivotPointsState>({
+  name: "pivotPoints",
+  create: (opts, warmUp) => createPivotPoints(opts as PivotOptions, warmUp),
+  category: "windowed",
+  version: 2,
+  defaultParams: { method: "woodie", period: "week" },
+  reconfigParams: [],
+  resumeInvariantReconfig: [{ method: "demark" }],
+  makeCandles,
+  streamLength: 100,
+  batchCompute: (opts, candles) => pivotPoints(candles, opts as PivotOptions).map((s) => s.value),
 });
 
 // Heikin-Ashi — Recursive (`prevHaOpen` / `prevHaClose`). No params,

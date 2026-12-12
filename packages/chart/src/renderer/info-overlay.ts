@@ -111,7 +111,7 @@ export class InfoOverlay {
       if (this._formatInfoOverlay) {
         const seriesData = mainSeries.map((s) => ({
           label: s.config.label ?? "",
-          color: seriesColor(s.config, this._theme),
+          color: seriesColor(s.config, this._theme, s._rule),
           value: s.data[i]?.value ?? null,
         }));
         customHtml = this._formatInfoOverlay({
@@ -193,24 +193,27 @@ export class InfoOverlay {
     index: number | null,
     candles: readonly CandleData[],
   ): string {
+    const paneSeries = seriesByPane.get(paneId) ?? [];
     if (paneId === "volume") {
-      const title = `<span style="color:${cssColor(this._theme.textSecondary)}">${escapeHtml(this._locale.volumePaneTitle)}</span>`;
-      if (index === null) return title;
-      const vol = candles[index]?.volume;
-      if (vol === undefined || vol === null) return title;
-      return `${title}&nbsp;&nbsp;<span style="color:${cssColor(this._theme.text)}">${escapeHtml(formatVolume(vol))}</span>`;
+      // The volume title and value, then any series drawn over the bars
+      // (Volume MA), in volume notation like the axis.
+      let html = `<span style="color:${cssColor(this._theme.textSecondary)}">${escapeHtml(this._locale.volumePaneTitle)}</span>`;
+      const vol = index === null ? null : candles[index]?.volume;
+      if (vol !== undefined && vol !== null) {
+        html += `&nbsp;&nbsp;<span style="color:${cssColor(this._theme.text)}">${escapeHtml(formatVolume(vol))}</span>`;
+      }
+      for (const s of paneSeries) {
+        const part =
+          index === null ? this.seriesLabel(s) : this.formatSeriesValue(s, index, formatVolume);
+        if (part) html += `&nbsp;&nbsp;${part}`;
+      }
+      return html;
     }
 
-    const paneSeries = seriesByPane.get(paneId) ?? [];
     if (index === null) {
       // Labels only
       return paneSeries
-        .map((s) => {
-          const label = s.config.label;
-          if (!label) return "";
-          const color = cssColor(seriesColor(s.config, this._theme), cssColor(this._theme.text));
-          return `<span style="color:${color}">${escapeHtml(label)}</span>`;
-        })
+        .map((s) => this.seriesLabel(s))
         .filter(Boolean)
         .join("&nbsp;&nbsp;");
     }
@@ -221,25 +224,36 @@ export class InfoOverlay {
       .join("&nbsp;&nbsp;");
   }
 
-  private formatSeriesValue(s: InternalSeries, index: number): string {
+  private seriesLabel(s: InternalSeries): string {
+    const label = s.config.label;
+    if (!label) return "";
+    const color = cssColor(seriesColor(s.config, this._theme, s._rule), cssColor(this._theme.text));
+    return `<span style="color:${color}">${escapeHtml(label)}</span>`;
+  }
+
+  private formatSeriesValue(
+    s: InternalSeries,
+    index: number,
+    fmt: (n: number) => string = this._priceFormatter,
+  ): string {
     const point = s.data[index];
     if (!point || point.value === null || point.value === undefined) return "";
 
     const label = escapeHtml(s.config.label ?? "?");
-    const color = cssColor(seriesColor(s.config, this._theme), cssColor(this._theme.text));
+    const color = cssColor(seriesColor(s.config, this._theme, s._rule), cssColor(this._theme.text));
 
-    // Check custom renderer formatValue first
-    if (this._rendererRegistry) {
-      const custom = this._rendererRegistry.getRenderer(s.type);
-      if (custom?.formatValue) {
-        const formatted = custom.formatValue(s, index);
-        if (formatted !== null) return escapeHtml(formatted);
-      }
+    const rule = s._rule !== undefined ? s._rule : defaultRegistry.detect(s.data);
+
+    // A custom renderer's readout comes first: the renderer the series is
+    // drawn by, found by series type or rule name as when it is drawn.
+    const registry = this._rendererRegistry;
+    const custom = registry?.getRenderer(s.type) ?? (rule && registry?.getRenderer(rule.name));
+    if (custom?.formatValue) {
+      const formatted = custom.formatValue(s, index);
+      if (formatted !== null) return escapeHtml(formatted);
     }
 
-    const rule = defaultRegistry.detect(s.data);
-
-    const fmtP = (n: number) => escapeHtml(this._priceFormatter(n));
+    const fmtP = (n: number) => escapeHtml(fmt(n));
 
     if (rule?.name === "number") {
       return `<span style="color:${color}">${label} ${fmtP(point.value as number)}</span>`;
@@ -247,9 +261,12 @@ export class InfoOverlay {
 
     if (rule) {
       const decomposed = rule.decompose(point.value as Record<string, number | null>);
+      // A line's legend name, when the series gives one, reads better than
+      // its data key.
+      const names = s.config.channelLabels;
       const parts = Object.entries(decomposed)
         .filter(([, v]) => v !== null && v !== undefined)
-        .map(([k, v]) => `${escapeHtml(k)}:${fmtP(v as number)}`)
+        .map(([k, v]) => `${escapeHtml(names?.[k] ?? k)}:${fmtP(v as number)}`)
         .join(" ");
       return `<span style="color:${color}">${label}</span> <span style="color:${cssColor(this._theme.text)}">${parts}</span>`;
     }

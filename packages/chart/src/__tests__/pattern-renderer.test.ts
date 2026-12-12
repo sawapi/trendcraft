@@ -199,6 +199,53 @@ describe("renderPatterns", () => {
     expect(dashes).toEqual(expect.arrayContaining([[6, 3]]));
   });
 
+  it("draws a sloped neckline through both troughs", () => {
+    const ctx = mockCtx();
+    let dash: number[] = [];
+    (ctx.setLineDash as ReturnType<typeof vi.fn>).mockImplementation((d: number[]) => {
+      dash = d;
+    });
+    const neckline: [number, number][] = [];
+    const record = (x: number, y: number) => {
+      if (dash.length === 2 && dash[0] === 6) neckline.push([x, y]);
+    };
+    (ctx.moveTo as ReturnType<typeof vi.fn>).mockImplementation(record);
+    (ctx.lineTo as ReturnType<typeof vi.fn>).mockImplementation(record);
+    // Troughs at 100 (bar 4) and 94 (bar 10): one point lower per bar, so
+    // the line is at 90 under the right shoulder (bar 14).
+    renderPatterns(
+      ctx,
+      [
+        pat({
+          type: "head_and_shoulders",
+          pattern: {
+            startTime: 2 * 60_000,
+            endTime: 14 * 60_000,
+            keyPoints: [
+              { time: 2 * 60_000, index: 2, price: 110, label: "Left Shoulder" },
+              { time: 4 * 60_000, index: 4, price: 100, label: "Left Trough" },
+              { time: 7 * 60_000, index: 7, price: 125, label: "Head" },
+              { time: 10 * 60_000, index: 10, price: 94, label: "Right Trough" },
+              { time: 14 * 60_000, index: 14, price: 108, label: "Right Shoulder" },
+            ],
+            neckline: { startPrice: 100, endPrice: 94, slope: -1, currentPrice: 90 },
+          },
+        }),
+      ],
+      panes,
+      priceScales,
+      ts,
+      dl(),
+      DARK_THEME,
+      11,
+    );
+    expect(neckline).toHaveLength(2);
+    const [a, b] = neckline;
+    const yAt = (x: number) => a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]);
+    expect(yAt(ts.indexToX(4))).toBeCloseTo(ps.priceToY(100), 6);
+    expect(yAt(ts.indexToX(10))).toBeCloseTo(ps.priceToY(94), 6);
+  });
+
   it("draws target line and label when target present", () => {
     const ctx = mockCtx();
     const texts: string[] = [];

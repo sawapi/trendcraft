@@ -82,8 +82,8 @@ All fields optional.
 | `legend` | `boolean` | `true` | Show series legend |
 | `volume` | `boolean` | `true` | Show volume pane |
 | `scrollSensitivity` | `number` | `0.3` | Scroll/pan sensitivity multiplier (clamped to a minimum of 0.1). Runtime-updatable via `applyOptions`; applies from the next gesture |
-| `chartType` | `'candlestick' \| 'line' \| 'mountain' \| 'ohlc'` | `'candlestick'` | Base chart type |
-| `formatInfoOverlay` | `(data: InfoOverlayData) => string \| null` | — | Custom main-pane info text (one-time). The string is shown as plain text: markup is displayed literally, not interpreted. Return `null` to use default. |
+| `chartType` | `'candlestick' \| 'line' \| 'mountain' \| 'ohlc' \| 'heikinAshi'` | `'candlestick'` | Base chart type. Runtime-updatable (`setChartType`). See [Heikin-Ashi](#heikin-ashi) |
+| `formatInfoOverlay` | `(data: InfoOverlayData) => string \| null` | — | Custom main-pane info text (one-time). The string is shown as plain text: markup is displayed literally, not interpreted. Return `null` to use default. `data.candle` is the bar as drawn: the Heikin-Ashi bar with `chartType: 'heikinAshi'`. |
 | `animationDuration` | `number` | `300` | Range transition duration (ms). `0` disables |
 | `locale` | `Partial<ChartLocale>` | — | i18n string overrides (one-time) |
 | `maxCandles` | `number` | — | Cap on retained candles in live mode |
@@ -125,6 +125,11 @@ live edge and honored by `scrollToEnd`-style navigation (keyboard End
 included), `fitContent()`, and duration presets. Values that would leave
 fewer than 2 bars visible are capped; negative or non-finite values are
 rejected with a warning.
+
+While an Ichimoku series is on the chart, the empty space is the larger of
+`rightOffset` and the number of bars its cloud reaches ahead (26 by default;
+see [Ichimoku cloud ahead](#ichimoku-cloud-ahead)). Hiding or removing the
+series goes back to `rightOffset`.
 
 ### Time zones
 
@@ -195,7 +200,7 @@ Matching uses `KeyboardEvent.code`, so Option+letter on macOS resolves correctly
 ```typescript
 setCandles(candles: CandleData[]): void
 ```
-Replace all price data. Rebuilds internal caches.
+Replace all price data. Rebuilds internal caches. Primitives are kept; when the new data is unrelated (another symbol or timeframe), call `removeAllPrimitives()` first (see [Recipe 14](./COOKBOOK.md#recipe-14-swapping-the-candle-dataset-symbol--timeframe-change)). That also removes the primitive `registerTrendCraftPresets` adds, so call it again afterwards if you use it.
 
 ```typescript
 updateCandle(candle: CandleData): void
@@ -213,6 +218,27 @@ Defer rendering until `fn` returns. All mutations inside are coalesced into a si
 addIndicator<T>(series: DataPoint<T>[], config?: SeriesConfig): SeriesHandle
 ```
 Add an indicator series. Auto-detects pane, type, and rendering style from `__meta` or value shape. Returns a `SeriesHandle` for later manipulation.
+
+#### Ichimoku cloud ahead
+
+An `ichimoku()` result carries `future`: the Senkou spans of the 26 bars
+after the last candle (`displacement` bars), which the last candles already
+fix. The cloud series draws them in the empty slots after the last bar,
+placed by bar index (the time axis has no labels there), and keeps room for
+them: the space after the last bar is the larger of `timeScale.rightOffset`
+and their count while the series is on the chart and visible. The price
+range includes the part of that cloud in view. The Chikou span stays drawn
+26 bars back, as before.
+
+A series array of your own can carry the same: `future`, a list of
+`{ senkouA, senkouB }`, entry `k` for the bar `k + 1` bars after the
+series' last point. `setData` reads it again. When streaming, pass the
+values ahead with each point, `update(point, { future })` (from a streaming
+`createIchimoku()`: `future()` after a completed bar, `future(candle)` for a
+bar still forming), and the cloud ahead stays whole; `connectIndicators`
+does this in live mode. An `update()` with a new bar and no `future` drops
+the first entry, which that bar now holds. Only the cloud series draws
+values ahead.
 
 ```typescript
 getAllSeries(): SeriesInfo[]
@@ -357,7 +383,19 @@ setShowVolume(show: boolean): void
 applyOptions(options: Partial<ChartOptions>): void
 ```
 
+`setShowVolume(false)` also hides the series drawn over the volume bars (`pane: 'volume'`, such as Volume MA); `setShowVolume(true)` brings them back with the bars.
+
 `applyOptions()` is the runtime equivalent of re-passing options to `createChart`. Fields that can't be changed after construction (see the option table above) are ignored, and a warning fires via the `error` event when the value you pass differs from the one in effect.
+
+#### Heikin-Ashi
+
+`chartType: 'heikinAshi'` (or `setChartType('heikinAshi')`) draws Heikin-Ashi bars in place of the candles. Each bar is computed from the candles: close = (O + H + L + C) / 4, open = the average of the previous bar's open and close ((O + C) / 2 for the first bar), high and low = the extremes of the candle's high or low and the bar's open and close. The chart keeps them in step with `updateCandle`, so a forming bar is recomputed from the finished bar before it, and the values match TrendCraft's `heikinAshi()` on the candles the chart holds. The first held candle seeds the series, so the bars do not depend on when the chart type was switched on; when `maxCandles` drops the oldest candles, every bar is recomputed from the candles kept, and the oldest bars shift slightly as the seed moves.
+
+- The info overlay, the crosshair magnet and the price range use the Heikin-Ashi bars, and signal arrows sit at a bar's Heikin-Ashi low (buy) or high (sell).
+- The price scale shows two labels, both on the axis: the real close (filled, with the dashed line) and the Heikin-Ashi close (outlined, coloured by the bar's direction), moved above or below the real label where the two would overlap. A Heikin-Ashi close is an average, not a price that traded.
+- Indicators, trade markers (at their fill prices), the volume pane and the `crosshairMove` / `click` events keep the real candles.
+
+The Heikin-Ashi overlay that `registerTrendCraftPresets` draws for `heikinAshi()` output is deprecated and will be removed in 0.9.0; it warns once in the console when drawn. Use the chart type instead.
 
 #### Theme colours
 
@@ -406,7 +444,7 @@ destroy(): void
 
 | Field | Type | Description |
 |---|---|---|
-| `pane` | `'main' \| string` | Target pane id. Omit for auto-detection via `__meta`. Pass `'sub'` to auto-create a new sub-pane; any other custom string creates (or reuses) a pane with that id. |
+| `pane` | `'main' \| string` | Target pane id. Omit for auto-detection via `__meta`. Pass `'sub'` to auto-create a new sub-pane; any other custom string creates (or reuses) a pane with that id. `'volume'` draws the series over the volume bars, and the volume scale takes in its values; on a chart with no volume pane when the series is added, it gets a pane of its own instead. While volume is hidden later (`setShowVolume(false)`), the series is hidden with it, legend row included, and it comes back when volume is shown again. |
 | `scaleId` | `'left' \| 'right'` | Which scale to bind to (only relevant for dual-scale panes). Default `'right'`. |
 | `type` | `SeriesType` | Override the auto-detected series type. |
 | `color` | `string` | Primary color for the series: a CSS colour or a theme colour token such as `'@palette.2'` or `'@loss'` (see [Theme colours](#theme-colours)). Omitted, the series takes the next free palette slot. |
@@ -417,6 +455,7 @@ destroy(): void
 | `yRange` | `[number, number]` | Fixed Y-axis range (e.g. `[0, 100]`). Applied when a new pane is created. |
 | `referenceLines` | `number[]` | Horizontal reference lines. Applied when a new pane is created. The pane's auto-scaled range always includes them, except a line at or below zero on a log scale. |
 | `channelColors` | `Record<string, string>` | Per-channel colors for multi-channel series (`{ upper, middle, lower }`, etc.). |
+| `channelLabels` | `Record<string, string>` | Legend names for the lines of a multi-channel series, keyed like `channelColors` (`{ longStop: 'Long stop' }`). When set, the legend lists each named line with a swatch in the colour the line is drawn in, in this order, after the series label, and the crosshair readout shows these names in place of the keys; without it the series shows one swatch, the colour of its first line. |
 | `histogramColorBy` | `'candle' \| 'sign' \| 'change'` | How a `type: 'histogram'` scalar series colours its bars. `'candle'` (default) follows each candle's direction in the theme's volume colours. `'sign'` is up at or above zero and down below it. `'change'` is up when the value is higher than the previous bar's and down when lower; an equal value keeps the previous colour. `'sign'` and `'change'` use the theme's candle colours. A `color` fills every bar and overrides this. |
 
 ## `SeriesHandle`
@@ -427,10 +466,14 @@ Returned by `addIndicator`. Keep the reference if you need to manipulate the ser
 type SeriesHandle = {
   readonly id: string;
   readonly config: Readonly<SeriesConfig>;        // resolved config (read back auto-assigned color etc.)
-  update(point: DataPoint<unknown>): void;       // streaming update — append or patch last point
+  update(point: DataPoint<unknown>, options?: SeriesUpdateOptions): void; // streaming update — append or patch last point
   setData<T>(data: DataPoint<T>[]): void;         // replace all data
   setVisible(visible: boolean): void;
   remove(): void;                                  // idempotent
+};
+
+type SeriesUpdateOptions = {
+  future?: readonly unknown[];  // values for the bar slots after this point (the Ichimoku cloud ahead)
 };
 ```
 
@@ -448,7 +491,7 @@ type SeriesHandle = {
 | `rectangle` | `startTime`, `startPrice`, `endTime`, `endPrice`, `fillColor?` |
 | `channel` | `startTime`, `startPrice`, `endTime`, `endPrice`, `channelWidth`, `fillColor?` |
 | `fibRetracement` | `startTime`, `startPrice`, `endTime`, `endPrice`, `levels?` |
-| `fibExtension` | same as fibRetracement |
+| `fibExtension` | `startTime`, `startPrice` (A), `endTime`, `endPrice` (B), `pointCTime?`, `pointCPrice?` (C, defaults to A), `levels?` (defaults to `DEFAULT_FIB_EXTENSION_LEVELS`). Each level is drawn at `C + ratio × (B − A)`, from C to the right edge |
 | `textLabel` | `time`, `price`, `text`, `fontSize?`, `backgroundColor?` |
 | `arrow` | `startTime`, `startPrice`, `endTime`, `endPrice` |
 
@@ -612,13 +655,13 @@ addAutoChannelLine(chart, anchors, { extendToTime: nowMs });
 | Helper | Drawing emitted | Anchors consumed |
 |---|---|---|
 | `addAutoFibRetracement` | `fibRetracement` | latest swing high + latest swing low |
-| `addAutoFibExtension` | `fibExtension` | last three alternating swings (A→B projected, C ignored by chart) |
+| `addAutoFibExtension` | `fibExtension` | last three alternating swings as A, B and C (levels measured from C by the A→B move) |
 | `addAutoTrendLine` | `trendline` | last two same-type swings (highs → resistance, lows → support) |
 | `addAutoChannelLine` | `channel` | last three alternating swings (two same-type as base, opposite for width) |
 
 All helpers return the drawing id (so you can later `chart.removeDrawing(id)`), or `null` if insufficient anchors were supplied or the drawing feature is not registered. `extendToTime` projects the line endpoint forward using the slope of the two base anchors.
 
-Exported constants: `DEFAULT_FIB_RETRACEMENT_LEVELS`, `DEFAULT_FIB_EXTENSION_LEVELS`.
+Exported constants: `DEFAULT_FIB_RETRACEMENT_LEVELS`, `DEFAULT_FIB_EXTENSION_LEVELS`. The extension levels are the same as the default `levels` of `fibonacciExtension` in `trendcraft`, and are what a `fibExtension` drawing without `levels` draws.
 
 ## Plugin helpers
 
@@ -656,17 +699,17 @@ Tree-shakeable visualization primitives bundled with the library:
 
 | Function | Description |
 |---|---|
-| `createRegimeHeatmap` / `connectRegimeHeatmap` | Background heatmap for market regimes (`trending`, `volatile`, etc.) |
-| `createSmcLayer` / `connectSmcLayer` | Smart Money Concepts: order blocks, FVG, liquidity sweeps, BOS, CHoCH |
+| `createRegimeHeatmap` / `connectRegimeHeatmap` | Background heatmap for market regimes (`trending`, `volatile`, etc.). The shading draws under the candles and the regime badge over them |
+| `createSmcLayer` / `connectSmcLayer` | Smart Money Concepts: order blocks, FVG, liquidity sweeps, BOS, CHoCH. The zones draw under the candles; their labels, the BOS/CHoCH levels and the sweep markers over them, each sweep with a dotted line at the level it took, from the swing bar that set it (needs `sweptLevelIndex`, which `liquiditySweep` / `createLiquiditySweep` set). Options (last argument, `SmcLayerOptions`): `showFvgMidline` draws each FVG's 50% line (default `false`); `showSweepLevels` draws the swept-level lines (default `true`). To drop thin gaps, build the FVGs with `fairValueGap(candles, { minGapAtr })` |
 | `createWyckoffPhase` / `connectWyckoffPhase` | Wyckoff phase bands (accumulation, markup, etc.) |
-| `createSrConfluence` / `connectSrConfluence` | Support/resistance confluence zones |
+| `createSrConfluence` / `connectSrConfluence` | Support/resistance confluence zones. The bands draw under the candles and their strength labels over them |
 | `createTradeAnalysis` / `connectTradeAnalysis` | MFE/MAE, holding period, streak annotations for backtest results |
-| `createSessionZones` / `connectSessionZones` | Session backgrounds (Asian/London/NY) |
+| `createSessionZones` / `connectSessionZones` | Session backgrounds (Asian/London/NY). The shading draws under the candles and the zone labels over them |
 | `createAndrewsPitchfork` / `connectAndrewsPitchfork` | Andrew's Pitchfork — median line + upper/lower handles from three swing anchors, extending forward |
 | `createVolumeProfile` / `connectVolumeProfile` | Horizontal volume-by-price histogram along the right edge, with highlighted Value Area and dashed POC line |
-| `createMarketProfile` / `connectMarketProfile` | TPO (Time Price Opportunity) market profile — per-price letter/block distribution with Value Area and POC |
-| `createPricePatterns` / `connectPricePatterns` | Chart pattern outlines (double top/bottom, head & shoulders, triangles, etc.). `filterPricePatterns` narrows a `PricePatternSignal[]` set before connecting |
-| `createSqueezeDots` / `connectSqueezeDots` | Bollinger/Keltner squeeze dots along the pane baseline |
+| `createMarketProfile` / `connectMarketProfile` | TPO (Time Price Opportunity) market profile — one time-at-price histogram per session, drawn over that session's bars, with Value Area and POC. The rows draw under the candles and the POC / VAH / VAL lines and labels over them |
+| `createPricePatterns` / `connectPricePatterns` | Chart pattern outlines (double top/bottom, head & shoulders, triangles, etc.). A head-and-shoulders neckline runs through its two troughs (peaks, for the inverse) to the breakout bar; a pattern with `confirmed: false` is drawn faded. `filterPricePatterns` narrows a `PricePatternSignal[]` set before connecting |
+| `createSqueezeDots` / `connectSqueezeDots` | Squeeze dots along the pane baseline: red on squeeze bars, green on the bar the squeeze releases. Takes a per-bar state (`{ time, value: boolean }`, e.g. Bollinger Bands inside Keltner) or squeeze events such as `bollingerSqueeze()` output, which get no release dots (see `SqueezeDotsInput`) |
 
 Each `create*` returns a `PrimitivePlugin`; each `connect*` registers it and returns an update handle.
 
@@ -834,7 +877,7 @@ fixedPriceFormatter(precision: number): (price: number) => string
 
 The chart uses a three-tier resolution path when deciding how to render a series:
 
-1. **`__meta`** — if present, its `overlay`, `label`, `yRange`, `referenceLines` are authoritative.
+1. **`__meta`** — if present, its `overlay`, `label`, `yRange`, `referenceLines` are authoritative. When the series is added to a chart, its `lineLabels` (EMA Ribbon's `["EMA 8", ...]`) become the series' `channelLabels`, keyed by the lines the value splits into in order, when the series and its preset give none and the names and lines are as many. The headless `introspect()` leaves them out.
 2. **`SeriesRegistry` rules** — pattern-match the first non-null value shape to a series type (`line`, `band`, `cloud`, etc.).
 3. **Indicator presets** — per-rule defaults for color, lineWidth, etc. Presets keyed by preset name.
 
@@ -862,6 +905,8 @@ chart.addPreset('myShape', {
 
 Presets override built-ins for the same name. Use this to re-skin built-in indicators without forking.
 
+A preset's `pane` is `'main'`, `'sub'` or `'volume'`. On a preset keyed by an indicator id, `pane: 'volume'` places that indicator over the volume bars when it is added through `connectIndicators` (see `SeriesConfig.pane`); the bundled Volume MA preset does this.
+
 ### TrendCraft preset bundle (`@trendcraft/chart/presets`)
 
 ```typescript
@@ -870,6 +915,19 @@ import { registerTrendCraftPresets } from '@trendcraft/chart/presets';
 registerTrendCraftPresets(chart);
 ```
 
-`registerTrendCraftPresets(chart)` is an opt-in helper that registers introspection rules **and** visual presets for TrendCraft-specific indicator output shapes — e.g. `klinger` `{ kvo, signal, histogram }`, `connorsRsi` `{ crsi, ... }`, `adaptiveRsi` `{ rsi, effectivePeriod, volatilityPercentile }`, `vsa`, `emaRibbon`, `fairValueGap` / `orderBlock` box zones, `fractals`, `heikinAshi`, and more. It also registers the custom renderers those shapes need (FVG / order-block zones, fractal markers, Heikin-Ashi overlay).
+`registerTrendCraftPresets(chart)` is an opt-in helper that registers introspection rules **and** visual presets for TrendCraft-specific indicator output shapes — e.g. `klinger` `{ kvo, signal, histogram }`, `connorsRsi` `{ crsi, ... }`, `adaptiveRsi` `{ rsi, effectivePeriod, volatilityPercentile }`, `vsa`, `emaRibbon`, `fairValueGap` / `orderBlock` box zones, `fractals`, `heikinAshi`, and more. It also registers the custom renderers those shapes need (FVG / order-block zones, fractal markers, and the Heikin-Ashi overlay, which is deprecated in favour of [`chartType: 'heikinAshi'`](#heikin-ashi)).
+
+Four of these indicators report a state for each bar, and the bundle draws the state, not only a number:
+
+| Indicator | Drawn as | `channelColors` keys |
+|---|---|---|
+| `volumeAnomaly` | Volume over its average as bars, a line at 2 (the default `highThreshold`). A flagged bar takes the colour of its level; the rest are faint. A bar can also be flagged by its z-score below the line. The warm-up bars are left out. | `high`, `extreme`, `normal` |
+| `volumeTrend` | Confidence as bars, above zero in a price uptrend and below it in a downtrend, from -100 to 100. Confirmed bars take the up / down colour, divergent ones their own. Bars with no reading are left out. | `up`, `down`, `divergence` |
+| `vsa` | Volume over its average as bars coloured by the side the bar type points to (strength: no supply, stopping volume, test, spring, effort up; weakness: no demand, upthrust, effort down; climax: climactic action, absorption), with spread over ATR as a line. A line at 1 marks both averages. The warm-up bars, before the volume average and ATR exist, are left out. | `spread`, `strength`, `weakness`, `climax`, `normal` |
+| `volatilityRegime` | The percentile the regime is classified by (the average of the ATR and bandwidth percentiles) as a line from 0 to 100, over a background shaded by regime (`normal` is left clear), with lines at the default thresholds 25, 75 and 95. | `percentile`, `low`, `high`, `extreme` |
+
+The legend names the states, and the crosshair readout gives the bar's state with its value (`1.85× average · z 2.40 · high`, `down · divergence · 32`, `stopping volume · spread 0.82 · volume 1.90`, `high · 81.5`). `normal` colours the bars in no state of note, which are otherwise drawn in the theme's secondary text colour at 40% opacity. A key a series' `channelColors` leaves out keeps its default colour, so `{ divergence: '#ffffff' }` recolours only the divergent bars.
+
+It also registers a primitive named `gapAnalysisZones` that draws the gaps of every visible Gap Analysis series on the price chart: each gap's price range, from the close before it to the open of the gap bar, as a zone that runs right until the gap is filled (to the right edge while it is still open). Only gaps that cross the visible bars are drawn, and of the open ones only the latest 20. Gaps up take the theme's `upColor` and gaps down its `downColor`, fainter once filled. A Gap Analysis series with no gap shows "No gaps found" in its pane. `chart.removeAllPrimitives()` removes this primitive too; call `registerTrendCraftPresets(chart)` again to bring it back.
 
 Generic shapes (band, MACD-like oscillators, plain numbers, etc.) are handled by the chart core, so this call is only needed when you feed it TrendCraft-specific indicator output. Without it those shapes fall through to generic rendering and may show no visible series. Call it once, right after `createChart`, before adding the affected indicators.

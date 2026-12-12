@@ -71,6 +71,13 @@ export type SeriesMeta = {
   yRange?: [number, number];
   /** Reference lines (e.g., [30, 70] for RSI) */
   referenceLines?: number[];
+  /**
+   * Names of the lines a value holds, for a series whose value is a list of
+   * lines (EMA Ribbon's `values`), in the list's order (e.g.
+   * `['EMA 8', 'EMA 13']`). A chart can name each line with them, as the
+   * position in the list says nothing about what a line is.
+   */
+  lineLabels?: string[];
 };
 
 /**

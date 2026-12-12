@@ -103,6 +103,8 @@ chart.addIndicator(renkoData, { type: 'renko', pane: 'main' });
 | `init` | `() => void` | No | Called once when `registerRenderer` registers it (not again for the same object). Rarely needed. |
 | `destroy` | `() => void` | No | Called on `chart.unregisterRenderer(type)`, when another renderer of the same `type` replaces it, or on `chart.destroy()`. Release any external resources here. |
 
+A renderer draws a series whose `type` is its `type`, or a series detected by an introspection rule (`chart.addRule`) whose `name` is its `type`. Either way the same renderer also gives the series' price range and crosshair readout.
+
 ### Implementation tips
 
 - **Use `DrawHelper` methods.** `draw.rect`, `draw.line`, `draw.circle`, `draw.text` handle coordinate conversion and look good across zoom levels. Drop to raw `ctx` only when you need effects the helper doesn't expose.
@@ -134,7 +136,12 @@ const srZones = definePrimitive<SrState>({
         const y = draw.y(zone.price);
         ctx.fillRect(0, y - 4, pane.width, 8);
       });
-
+    }
+  },
+  // drawn after the candles and series, so no bar hides the level line
+  renderAbove: ({ draw, theme }, state) => {
+    for (const zone of state.zones) {
+      const color = zone.kind === 'support' ? theme.upColor : theme.downColor;
       draw.hline(zone.price, { color, lineWidth: 1, dash: [4, 2] });
     }
   },
@@ -142,6 +149,8 @@ const srZones = definePrimitive<SrState>({
 
 chart.registerPrimitive(srZones);
 ```
+
+A `'below'` primitive draws under the candles, so a bar covers whatever it draws at the bar's prices. Put the parts that must stay readable — lines, labels, markers — in `renderAbove`, which runs with the `'above'` primitives. The fill stays a background and the annotations stay visible. The built-in S/R Confluence, SMC, Regime Heatmap, Session Zones and Market Profile layers are split the same way.
 
 To update the primitive's state after registration, call `registerPrimitive` again with the same `name` — the chart replaces the state. Or use the update function:
 
@@ -165,7 +174,8 @@ const myPrim = definePrimitive<MyState>({
 | `zOrder` | `'below' \| 'above'` | Yes | Render order. `'below'` draws before the candles (or volume bars) and series, for backgrounds; `'above'` draws after the series, for annotations. |
 | `defaultState` | `TState` | Yes | Initial state object. The chart takes a shallow copy at registration, so later mutations of your original object are not seen — change state via the `update` hook or by re-registering under the same `name`. |
 | `render` | `(ctx, state) => void` | Yes | Draw the primitive. Called once per frame per matched pane. |
-| `update` | `(state) => state` | No | Optional state transform called before each render. Return a new state to replace the current one. |
+| `renderAbove` | `(ctx, state) => void` | No | Second pass drawn after the series, with the `'above'` primitives, whatever `zOrder` is. Called once per frame per matched pane, after `render`; if `render` throws, `renderAbove` still runs. Use it for the labels and lines of a `'below'` background. |
+| `update` | `(state) => state` | No | Optional state transform called before `render`, once per frame for each pane the primitive draws in (so a `pane: 'all'` primitive gets one call per pane). Not called again before `renderAbove`. Return a new state to replace the current one. |
 | `destroy` | `() => void` | No | Called on `chart.destroy()`. |
 
 ### Pane matching
@@ -290,9 +300,10 @@ registerRenderer(plugin)
 
 ```
 registerPrimitive(plugin)
-  → (each frame)
+  → (each frame, for each pane it draws in)
     → state = plugin.update?.(state) ?? state
     → plugin.render(context, state)
+    → plugin.renderAbove?.(context, state)   [after the series]
   → removePrimitive(name) or chart.destroy()
     → plugin.destroy?.()               [once]
 ```
@@ -313,7 +324,7 @@ let currentZones: Zone[] = [];
 const srZones = definePrimitive({
   name: 'srZones',
   pane: 'main',
-  zOrder: 'below',
+  zOrder: 'above', // lines only: drawn over the candles, so no bar hides them
   defaultState: {},
   render: ({ draw }) => {
     for (const zone of currentZones) draw.hline(zone.price, { color: '#FF9800' });

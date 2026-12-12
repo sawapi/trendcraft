@@ -33,6 +33,7 @@ import type {
   ChartInstance,
   ChartOptions,
   ChartPatternSignal,
+  ChartType,
   DataPoint,
   Drawing,
   LayoutConfig,
@@ -75,7 +76,7 @@ export const TrendChart = defineComponent({
       default: undefined,
     },
     chartType: {
-      type: String as PropType<"candlestick" | "line" | "mountain" | "ohlc">,
+      type: String as PropType<ChartType>,
       default: undefined,
     },
     layout: { type: Object as PropType<LayoutConfig>, default: undefined },

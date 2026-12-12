@@ -156,6 +156,8 @@ export function extractSweepMarkers(data: readonly DataPoint<unknown>[]): SmcMar
       index: has(sweep, "sweepIndex") ? (sweep.sweepIndex as number) : i,
       price: sweep.sweepExtreme as number,
       label: "Sweep",
+      level: has(sweep, "sweptLevel") ? (sweep.sweptLevel as number) : undefined,
+      levelIndex: has(sweep, "sweptLevelIndex") ? (sweep.sweptLevelIndex as number) : undefined,
     });
   }
 

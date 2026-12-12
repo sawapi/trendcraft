@@ -17,7 +17,7 @@ export type CloudRenderOptions = {
 const DEFAULT_CLOUD_OPTIONS: CloudRenderOptions = {
   lineColors: {
     tenkan: "#0496ff",
-    kijun: "#991515",
+    kijun: "#d81b60",
     senkouA: "#26a69a",
     senkouB: "#ef5350",
     chikou: "#9c27b0",
@@ -29,6 +29,10 @@ const DEFAULT_CLOUD_OPTIONS: CloudRenderOptions = {
 
 /**
  * Render Ichimoku cloud with fill between senkouA and senkouB.
+ *
+ * Channels may run past the last bar: the Senkou spans the last bars fix
+ * for the bars ahead are drawn in the empty slots after it, up to the
+ * window's right edge.
  */
 export function renderCloud(
   ctx: CanvasRenderingContext2D,
@@ -45,7 +49,13 @@ export function renderCloud(
     lineColors: { ...DEFAULT_CLOUD_OPTIONS.lineColors, ...options.lineColors },
   };
   const start = timeScale.startIndex;
-  const end = timeScale.endIndex;
+  // Not `endIndex`, which stops at the last bar: the spans ahead sit after it.
+  const end = timeScale.slotEndIndex;
+  const slots = {
+    startIndex: start,
+    endIndex: end,
+    indexToX: (i: number) => timeScale.indexToX(i),
+  };
 
   const senkouA = channels.get("senkouA") ?? [];
   const senkouB = channels.get("senkouB") ?? [];
@@ -57,7 +67,7 @@ export function renderCloud(
   for (const [key, color] of Object.entries(opts.lineColors)) {
     const values = channels.get(key);
     if (!values) continue;
-    strokeNullableLine(ctx, values, timeScale, priceScale, { color, lineWidth: opts.lineWidth });
+    strokeNullableLine(ctx, values, slots, priceScale, { color, lineWidth: opts.lineWidth });
   }
 }
 

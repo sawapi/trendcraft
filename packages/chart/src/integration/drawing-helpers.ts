@@ -28,6 +28,7 @@
  * ```
  */
 
+import { DEFAULT_FIB_EXTENSION_LEVELS } from "../core/fib-levels";
 import type {
   ChannelDrawing,
   ChartInstance,
@@ -58,8 +59,12 @@ export type SwingAnchor = {
 /** Default Fibonacci retracement levels matching TradingView / most trading UIs. */
 export const DEFAULT_FIB_RETRACEMENT_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 
-/** Default Fibonacci extension levels. */
-export const DEFAULT_FIB_EXTENSION_LEVELS = [0, 0.618, 1, 1.618, 2.618];
+/**
+ * Default Fibonacci extension levels: the same ratios as the default `levels`
+ * of `fibonacciExtension` in `trendcraft`, and the ones a `fibExtension`
+ * drawing without `levels` shows.
+ */
+export { DEFAULT_FIB_EXTENSION_LEVELS };
 
 // ============================================
 // Shared helpers
@@ -145,9 +150,10 @@ export function addAutoFibRetracement(
  * Attach a Fibonacci extension drawing. Extension needs three anchors
  * (A, B, C) — pass the last three alternating swings.
  *
- * The chart's `fibExtension` drawing type takes A → B as the primary
- * impulse; levels project from B along the A→B direction. We pick the
- * last three alternating anchors in order and draw A→B.
+ * A → B is the impulse whose size the ratios scale, and C is the end of the
+ * pullback the targets are measured from: each level sits at
+ * `C + ratio × (B − A)`, so with a rising A → B the targets are above C and
+ * with a falling one below it. The level lines start at C and run right.
  */
 export function addAutoFibExtension(
   chart: ChartInstance,
@@ -156,7 +162,7 @@ export function addAutoFibExtension(
 ): string | null {
   const trio = lastThreeAlternating(anchors);
   if (!trio) return null;
-  const [a, b] = trio;
+  const [a, b, c] = trio;
 
   const drawing: FibExtensionDrawing = {
     id: options.id ?? nextId(options.idPrefix ?? "auto-fibext"),
@@ -165,6 +171,8 @@ export function addAutoFibExtension(
     startPrice: a.price,
     endTime: b.time,
     endPrice: b.price,
+    pointCTime: c.time,
+    pointCPrice: c.price,
     levels: options.levels ?? DEFAULT_FIB_EXTENSION_LEVELS,
     ...(options.color ? { color: options.color } : {}),
   };

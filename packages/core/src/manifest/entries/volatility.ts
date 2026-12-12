@@ -252,7 +252,7 @@ export const VOLATILITY_MANIFESTS: IndicatorManifest[] = [
     ],
     pitfalls: [
       "Uses ONLY closes — ignores intra-bar information (Garman-Klass uses OHLC for ~7.4× more efficiency under its assumptions)",
-      "Annualization assumes 252 trading days — adjust for crypto (365) or other markets",
+      "Annualization assumes 252 daily bars a year — adjust for crypto (365), other markets and intraday bars (252 × bars per day)",
       "trendcraft uses sample stddev (/N-1); some platforms use population stddev (/N) yielding slightly smaller values. Document this when comparing across platforms",
       "Past volatility ≠ future volatility — HV is descriptive, not predictive",
     ],
@@ -261,7 +261,7 @@ export const VOLATILITY_MANIFESTS: IndicatorManifest[] = [
     paramHints: {
       period: "20 default — short-term volatility window (10-30 typical)",
       annualFactor:
-        "252 default for daily US equity. Use 365 for 24/7 crypto, 256 for some intraday conventions",
+        "Bars per year. 252 default for daily US equity, 365 for daily 24/7 crypto; for intraday bars multiply by the bars per day (e.g. 252 × 7 = 1764 for hourly bars over a 7-hour session)",
     },
   },
   {
@@ -291,7 +291,8 @@ export const VOLATILITY_MANIFESTS: IndicatorManifest[] = [
     timeframe: ["swing"],
     paramHints: {
       period: "20 default — same convention as HV",
-      annualFactor: "252 default for daily US equity",
+      annualFactor:
+        "Bars per year. 252 default for daily US equity, 365 for daily 24/7 crypto; for intraday bars multiply by the bars per day",
     },
   },
   {
@@ -322,6 +323,8 @@ export const VOLATILITY_MANIFESTS: IndicatorManifest[] = [
     paramHints: {
       lambda:
         "0.94 default (RiskMetrics 1994 recommendation for 1-day forecast horizon). 0.97 for 1-month horizon. Range 0 < λ < 1",
+      periodsPerYear:
+        "Bars per year for annualization. 252 default for daily US equity, 365 for daily 24/7 crypto; for intraday bars multiply by the bars per day",
     },
   },
   {

@@ -4,7 +4,7 @@
  */
 
 import { ViewTransition } from "../core/animation";
-import { DataLayer, type InternalSeries } from "../core/data-layer";
+import { DataLayer, futureOf, type InternalSeries } from "../core/data-layer";
 import { safeDevicePixelRatio } from "../core/dpr";
 import type { DrawHelper } from "../core/draw-helper";
 import {
@@ -74,9 +74,11 @@ import { isFiniteOHLC, summarizeIssues } from "../core/validation";
 import { type InteractionOptionsUpdate, Viewport } from "../core/viewport";
 import { APPLY_WITH_ORIGIN, attachViewportOrigin } from "../core/viewport-origin";
 import { INDICATOR_PRESETS, type IndicatorPreset } from "../integration/indicator-presets";
+import { metaChannelLabels } from "../integration/meta-line-labels";
 import { introspect } from "../integration/series-introspector";
 import { ChartAria } from "./chart-aria";
 import type { DrawingTool } from "./drawing-tool";
+import { heikinAshiBars } from "./heikin-ashi";
 import { InfoOverlay } from "./info-overlay";
 import { LegendOverlay } from "./legend-overlay";
 import { renderPaneTitles } from "./overlay-renderer";
@@ -223,6 +225,11 @@ export class CanvasChart implements ChartInstance {
   private _formatInfoOverlay: ChartOptions["formatInfoOverlay"];
   private _crosshairOpts: import("../core/types").CrosshairOptions;
   private _sessionGapsOpts: ResolvedSessionGapsOptions;
+  /**
+   * The `timeScale.rightOffset` option. The time scale's offset is this or,
+   * when larger, the slots a series' values ahead need (the Ichimoku cloud).
+   */
+  private _userRightOffset = 0;
   private _overlaysHidden = false;
   private _overlaySavedVisibility: Map<string, boolean> | null = null;
   // Last emitted logical range for change-detection — the public
@@ -284,6 +291,8 @@ export class CanvasChart implements ChartInstance {
       if (series) {
         series.visible = visible;
         this._needsRender = true;
+        // A hidden cloud keeps no room ahead of the last bar
+        this._syncRightOffset();
       }
     });
     // Edit / remove affordances are wired lazily from `on()` so the legend
@@ -475,6 +484,7 @@ export class CanvasChart implements ChartInstance {
     // Data change listener
     this._data.setOnChange(() => {
       this._needsRender = true;
+      this._syncRightOffset();
     });
 
     // Forward data layer warnings
@@ -496,6 +506,8 @@ export class CanvasChart implements ChartInstance {
         this._equityPaneAdded = true;
         return;
       }
+      // The volume pane is the volume option's, not its series'.
+      if (paneId === "volume") return;
       if (this._layout.removePane(paneId)) {
         this._priceScales.delete(paneId);
         this._needsRender = true;
@@ -813,6 +825,9 @@ export class CanvasChart implements ChartInstance {
 
     // Introspect the series
     const result = introspect(series, config);
+    // Line names the series carries in `__meta.lineLabels`, when neither the
+    // caller nor a preset names its lines.
+    result.config.channelLabels ??= metaChannelLabels(series, result.rule);
 
     // Auto-assign color if not explicitly set. Prefer the first palette entry
     // not already in use by another live series — this keeps the
@@ -848,8 +863,10 @@ export class CanvasChart implements ChartInstance {
       }
     }
 
-    // Resolve pane
+    // Resolve pane. A chart without a volume pane gives a volume-pane series
+    // a pane of its own: adding the volume pane would bring the bars back.
     let paneId = result.pane;
+    if (paneId === "volume" && !this._layout.hasPane("volume")) paneId = "sub";
     if (paneId === "sub") {
       // Auto-generate a new subchart pane
       paneId = `sub_${this._autoSubchartId++}`;
@@ -888,10 +905,13 @@ export class CanvasChart implements ChartInstance {
     // Align series data to candle indices for efficient rendering
     const aligned = this._data.alignToCandles(series);
 
+    // The aligned copy drops the array's own properties, so the values
+    // ahead of the last point (`future`) come from the original.
     const handle = this._data.addSeries(
       aligned,
       { ...result.config, pane: paneId },
       result.seriesType,
+      futureOf(series),
     );
     this._needsRender = true;
     // The introspector always resolves a label; `?? ""` mirrors getAllSeries()
@@ -900,7 +920,7 @@ export class CanvasChart implements ChartInstance {
       id: handle.id,
       label: result.config.label ?? "",
     } satisfies SeriesAddedData);
-    this._legendOverlay?.update(this._data.getAllSeries());
+    this._legendOverlay?.update(this._legendSeries());
     this._updateAriaLabel();
     return handle;
   }
@@ -1065,8 +1085,9 @@ export class CanvasChart implements ChartInstance {
       this._overlaySavedVisibility = null;
       this._overlaysHidden = false;
     }
-    this._legendOverlay?.update(this._data.getAllSeries());
+    this._legendOverlay?.update(this._legendSeries());
     this._needsRender = true;
+    this._syncRightOffset();
   }
 
   // ---- Public API: Multi-timeframe ----
@@ -1236,8 +1257,36 @@ export class CanvasChart implements ChartInstance {
       );
       return false;
     }
-    this._timeScale.setRightOffset(offset);
+    this._userRightOffset = offset;
+    this._timeScale.setRightOffset(Math.max(offset, this._data.futureSlots()));
     return true;
+  }
+
+  /**
+   * Keep room after the last bar for the values series plot ahead of it:
+   * the time scale's right offset is the larger of the option and those
+   * slots, so the room comes with such a series and goes with it. A chart
+   * showing the live edge (or all its bars) moves to show the new room.
+   */
+  private _syncRightOffset(): void {
+    const offset = Math.max(this._userRightOffset, this._data.futureSlots());
+    const ts = this._timeScale;
+    if (offset === ts.rightOffset) return;
+    // Mid-mutation (candles changed, time scale not updated yet), only set
+    // the offset: the caller positions the window right after.
+    const settled = ts.totalCount === this._data.candleCount && ts.totalCount > 0;
+    const free = settled && !ts.hasViewportGrant;
+    // Fitted to its content (`fitContent` sizes the window to the bars plus
+    // the offset): fit again, rather than push bars off the left. A short
+    // series in a wide window is not fitted, and only scrolls.
+    const wasFit =
+      free &&
+      ts.visibleCount >= ts.totalCount &&
+      ts.visibleCount <= Math.ceil(ts.totalCount + ts.rightOffset) + 1;
+    const atEnd = free && this._barsOffLiveEdge() <= 0;
+    ts.setRightOffset(offset);
+    if (wasFit) ts.fitContent();
+    else if (atEnd) ts.scrollToEnd();
   }
 
   setCrosshair(time: TimeValue | null): void {
@@ -1434,6 +1483,15 @@ export class CanvasChart implements ChartInstance {
     this._chartType = type;
     this._needsRender = true;
     this._updateAriaLabel();
+  }
+
+  /**
+   * The series the legend lists: all but those in the volume pane while
+   * volume is hidden, which are hidden with it.
+   */
+  private _legendSeries(): InternalSeries[] {
+    const volume = this._layout.hasPane("volume");
+    return this._data.getAllSeries().filter((s) => volume || s.paneId !== "volume");
   }
 
   setShowVolume(show: boolean): void {
@@ -1890,17 +1948,15 @@ export class CanvasChart implements ChartInstance {
     // Cache drawHelper for reuse
     this._drawHelper = result.drawHelper;
 
-    // Update DOM overlays
-    this._infoOverlay?.update(
-      result.crosshairIndex,
-      this._data.candles,
-      result.paneRects,
-      result.seriesByPane,
-    );
-    this._legendOverlay?.update(this._data.getAllSeries());
+    // Update DOM overlays. With Heikin-Ashi the readout gives the values of
+    // the bars on screen; crosshairMove events keep the real candle.
+    const shown =
+      this._chartType === "heikinAshi" ? heikinAshiBars(this._data.candles) : this._data.candles;
+    this._infoOverlay?.update(result.crosshairIndex, shown, result.paneRects, result.seriesByPane);
+    this._legendOverlay?.update(this._legendSeries());
 
     // Debounced aria-live announcement for crosshair data
-    this._aria?.updateLive(result.crosshairIndex, this._data.candles, this._priceFormatter);
+    this._aria?.updateLive(result.crosshairIndex, shown, this._priceFormatter);
 
     // crosshairMove is emitted from the interaction callback rather than
     // here, so mirrored charts pick up the change inside the same rAF tick

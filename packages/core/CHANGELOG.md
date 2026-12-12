@@ -2,6 +2,252 @@
 
 ## [Unreleased]
 
+### Fixed — Volume Anomaly, Volume Trend and Volatility Regime descriptions say what they compute
+
+The `description` of three entries in `indicatorPresets` did not match the
+indicator:
+
+- `volumeAnomaly` said it used "z-score analysis". It flags a bar whose
+  volume is at least `highThreshold` times its average or `zScoreThreshold`
+  standard deviations above it, and its main reading is the ratio. It now
+  reads "Flags volume spikes: volume at least twice its average, or two
+  standard deviations above it."
+- `volumeTrend` now says what its confirmation is: whether volume confirms
+  the price trend (rising volume) or diverges from it (falling volume).
+- `volatilityRegime` now says the regime comes from the average of the ATR
+  and Bollinger bandwidth percentiles.
+
+### Added — a liquidity sweep says which swing bar set the level it took
+
+A sweep reported the level it took (`sweptLevel`) but not where that level
+came from, so a chart that wanted to draw the level from its swing bar had to
+search the candles for it, and on tick-rounded prices an earlier bar at the
+same price matched first. `liquiditySweep()` and `createLiquiditySweep()` now
+add `sweptLevelIndex` and `sweptLevelTime`, the index and time of the swing
+bar. Both are optional in the `LiquiditySweep` type: sweeps restored from an
+incremental snapshot taken before this change lack them, and such snapshots
+still resume (a level restored from one gives its sweep an index but no
+time).
+
+### Added — `fairValueGap` can skip gaps smaller than a multiple of ATR
+
+`minGapPercent` sizes a gap against the price, so one value that suits a
+quiet symbol lets through hairline gaps on a volatile one, and the other way
+round. `fairValueGap()` and `createFairValueGap()` now also take
+`minGapAtr`: a gap is recorded only if it is at least that many ATRs tall,
+measured with the ATR (`atrPeriod`, default 14) on the bar that completes the
+gap. While that ATR is still warming up no gap can be sized against it, so
+none is recorded. The default, `0`, keeps every gap, as before. The `fvg`
+indicator and live presets take the same `minGapAtr` and `atrPeriod`
+parameters. The incremental version keeps an inner ATR snapshot in its state
+only while the filter is on, so snapshots taken without it resume as before,
+also with a different `atrPeriod`.
+
+### Changed — Stochastics variants, CVD with a signal line and Adaptive MA are named for what they are
+
+Series labels (`__meta.label`, which a chart shows in its legend and pane
+titles) did not tell some variants of one formula apart:
+
+- `stochastics()` named only `kPeriod` and `dPeriod`, so its Fast, Slow and
+  any other `slowing` all read `Stoch(14, 3)`. Its label now names all three
+  periods, `Stoch(kPeriod, dPeriod, slowing)`: `Stoch(14, 3, 3)` by default.
+- `fastStochastics()` and `slowStochastics()` returned that same label. They
+  are now `Fast Stoch(14, 3)` and `Slow Stoch(14, 3)`: the name says how %K is
+  smoothed, and the periods are the two they take. The rest of their
+  `__meta` (`kind: 'stochastics'`, range, reference lines) is unchanged.
+- `cvdWithSignal()` read `CVD`, like `cvd()`. It now names its signal line,
+  `CVD + EMA(signalPeriod)`: `CVD + EMA(9)` by default. `CVD_SIGNAL_META.label`
+  is `CVD + EMA` (was `CVD Signal`). Plain `cvd()` stays `CVD`.
+- `adaptiveMa()` read `Adaptive MA(10)`, a name several different adaptive
+  averages go by. With its default constants its line is KAMA's, and it also
+  returns each bar's efficiency ratio and smoothing constant, so it is now
+  `KAMA + ER(10)`; `ADAPTIVE_MA_META.label` is `KAMA + ER`, and the
+  `adaptiveMa` entry of `indicatorPresets` and of the manifest is named
+  `KAMA + ER`. Plain `kama()` stays `KAMA(10)`.
+
+Preset ids, snapshot names, values and `kind`s are unchanged. Code that
+matched the old label strings needs the new ones.
+
+### Changed — EMA Ribbon periods can be set per line and are named
+
+The `emaRibbon` entry of `indicatorPresets` and `livePresets` had no
+`paramSchema` and read only a `periods` list, which a parameter form of
+number fields cannot hold, so a chart's settings could not change the
+periods. The presets now take one period per line, `period1` … `period5`
+(defaults 8, 13, 21, 34, 55, the indicator's own), each with a field in
+`paramSchema`, and `defaultParams` lists them in place of `periods`. A
+`periods` list passed to the preset takes precedence over `period1` …
+`period5`, which are then ignored, and may hold any number of periods, so `conn.add('emaRibbon', { periods: [8, 13, 21] })` works as
+before. The snapshot name stays `emaRibbon`.
+
+The `__meta.label` of an `emaRibbon()` result names its periods, shortest
+first: `EMA Ribbon(8, 13, 21, 34, 55)` instead of `EMA Ribbon`, as other
+indicators' labels name their parameters.
+
+### Added — `SeriesMeta.lineLabels` names the lines of a value
+
+A value that is a list of lines, as EMA Ribbon's `values`, says nothing
+about which line is which. `SeriesMeta` takes an optional `lineLabels`, the
+lines' names in the list's order, and `emaRibbon()` sets it to
+`['EMA 8', 'EMA 13', ...]` for its periods, sorted as `values` is.
+
+### Added — the Ichimoku cloud ahead of the last candle
+
+The Senkou spans are plotted `displacement` bars ahead, so the last candles
+already fix the cloud for the next 26 bars, the part of the cloud read as
+support and resistance to come. `ichimoku()` stopped at the last candle and
+left those values out. Its result now has `future`: one `{ senkouA, senkouB }`
+per bar after the last candle, `displacement` entries, with no time since
+those bars do not exist yet. The rows are unchanged (one per candle, with
+the same values), so conditions and backtests read the same data.
+`future` is non-enumerable, like `__meta`, and is not kept by copies of the
+array or by JSON. The new types are `IchimokuSeries` and
+`IchimokuFutureValue`.
+
+The incremental `createIchimoku()` gives the same values from a new
+`future()` method (type `IncrementalIchimoku`). `future(candle)` gives the
+cloud ahead of a bar still forming, without changing the state, as `peek()`
+does, so a live chart can keep the cloud ahead in step with that bar.
+
+### Changed — the Ichimoku label names its periods
+
+The `__meta.label` of an `ichimoku()` result is `Ichimoku(9, 26, 52)`, with
+the Tenkan, Kijun and Senkou B periods used, instead of `Ichimoku`, as other
+indicators' labels name their parameters. A displacement other than 26 is
+named too: `Ichimoku(9, 26, 52, 22)`.
+
+### Added — pivot levels per day, week or month
+
+`pivotPoints()` and `createPivotPoints()` take a `period` option:
+`'bar'`, `'day'`, `'week'`, `'month'` or `'auto'`. With `'day'`, `'week'`
+or `'month'`, each bar gets the levels of the previous completed period, so
+they stay the same for the whole period and change at its boundary, the way
+pivot levels are read; the first period has none. A period counts only when
+the data covers it from its start: when the first bar is not at the start
+of its period (data from a Wednesday with `'week'`, from the 15th with
+`'month'`), that period is not taken as a full one, and the next period has
+no levels either.
+
+Boundaries are in UTC, as in `resample()`: a day starts at 00:00 UTC, a
+week on Monday 00:00 UTC, a month on the 1st. Bars stamped at local
+midnight east of UTC (00:00 JST is 15:00 UTC the day before) fall in the
+previous UTC day, so the periods start a bar early or late; such data is
+never at a period's start, so its first two periods have no levels.
+
+`'auto'` picks the period from the median gap between bars: a day for bars
+up to 15 minutes apart, a week for wider intraday bars, a month for daily
+and longer bars. `createPivotPoints()` settles it the same way before any
+bar is fed, from the candles in its new `periodFrom` warm-up option (or in
+`warmUp`), and its snapshot keeps the period picked. Fed bar by bar with
+neither, it falls back to the gap between its first two bars.
+
+`LiveIndicatorFactory` takes an optional second argument, `history`: the
+candles the instance is about to be fed. A `LiveCandle` passes its history
+when it creates and warms up an indicator, so the `pivotPoints` live preset
+settles `'auto'` from it and streams the period the batch function picks.
+
+The default stays `'bar'`, so a call without `period` gives the same values
+as before (except DeMark, below), and `srZones()` keeps its pivot levels.
+Woodie uses the open of the current period when a period is set. The label
+names the period used, e.g. `"Pivot(weekly)"`. `PivotPeriod` is exported.
+
+### Changed — the Pivot Points presets use the periods
+
+The `pivotPoints` entries in `indicatorPresets` and `livePresets` now
+default to `period: 'auto'`, so a chart shows daily levels on 5-minute bars
+and monthly levels on daily bars instead of levels recomputed every bar.
+Pass `period: 'bar'` for the previous behaviour. The preset's
+`snapshotName` adds the period when it is not `'auto'` (`pivot_standard_day`).
+
+### Fixed — DeMark pivots compared the wrong open
+
+DeMark picks its formula by whether the previous period closed above or
+below its own open. `pivotPoints()` and `createPivotPoints()` compared the
+previous bar's close with the current bar's open instead. On data where each
+bar opens at the previous close, that always chose the "unchanged" formula.
+They now compare the previous period's close with its own open. **DeMark
+values change**; the other methods do not.
+
+### Breaking — incremental `pivotPoints` snapshots need a re-warm
+
+The state now keeps the open of the previous period (for DeMark) and the
+period in progress, so `PivotPointsState` has a new shape (`prev`,
+`current`, `period`, `count`) and the snapshot schema moves to 2. Snapshots
+from earlier versions are refused with the usual re-warm error. Resuming
+with a different `period` is refused too.
+
+### Breaking — CVD counts volume by bar direction, takes lower-timeframe candles and an anchor
+
+`cvd()` split each bar's volume by where the close sat in the bar's range.
+That is the formula of the Accumulation/Distribution Line, so `cvd()` and
+`adl()` returned the same series apart from rounding, and CVD added nothing.
+
+**Values change.** Each bar's whole volume now counts as buying when it
+closed above its open and as selling when it closed below, so a bar's delta
+is `+volume` or `-volume`. A bar whose close equals its open is compared
+with the previous close (higher: buying, lower: selling), and takes the
+previous bar's side when that is equal too; the first bar counts as buying.
+This changes every value of `cvd()`, `cvdWithSignal()`, the `cvd` and
+`cvdWithSignal` presets, `incremental.createCvd()`, and the signals of
+`cvdDivergence()`. There is no option for the old split: `adl()` gives it.
+
+**New options** on `cvd()` and `cvdWithSignal()`:
+
+- `lowerTimeframeCandles`: lower-timeframe candles over the same period
+  (e.g. 1-minute bars for an hourly chart). Each bar's delta is then the
+  up volume minus the down volume of the lower-timeframe bars inside it,
+  classified by the rule above, a finer estimate than the bar's own
+  direction. Both series must be stamped at the open of each bar's period.
+  A lower-timeframe candle counts only inside its chart bar's interval,
+  which runs until the next bar starts and no longer than the median gap
+  between chart bars (the last bar's interval is that gap long), so data
+  newer than the chart or in a gap between bars (after-hours data under
+  regular-hours bars) is ignored. Lower-timeframe candles out of time order
+  or sharing a time throw. Bars with no lower-timeframe candle inside them
+  use their own direction.
+- `anchor`: `"none"` (default), `"session"`, `"day"`, `"week"`, `"month"`
+  or `"year"`, when the running total starts again from zero. Calendar
+  periods are UTC.
+- `session`: the session for the `"session"` anchor; given alone, it sets
+  the anchor to `"session"`.
+
+`incremental.createCvd()` takes `anchor` and `session`. Its snapshot
+version is now 2: a snapshot taken before this release throws
+`version mismatch` on resume and needs a re-warm. The `cvd` and
+`cvdWithSignal` presets take `anchor` and `session` with the same defaults
+as `cvd()` (a `session` given alone anchors to it), and their descriptions
+say the values are estimated from each bar's direction.
+
+### Breaking — Linear Regression: a band and a channel
+
+The `linearRegression` entry of `indicatorPresets` was named "Linear
+Regression Channel" but drew a curved band: each bar's regression end point,
+with bands one standard deviation of the closes about the earlier bars' end
+points, which is not the spread of any one fit. The width could not be set.
+
+- **`linearRegression()` and `createLinearRegression()`** take a `stdDev`
+  option (default 2) and add three fields to each value: `residualStdDev`,
+  the standard deviation of the prices about that bar's line
+  (`√(Σ residual² / period)`), and `upper` / `lower`, `stdDev` of those
+  either side of `value`. `value`, `slope`, `intercept` and `rSquared` are
+  unchanged. The label now includes the multiplier: "LinReg(14, 2)" instead
+  of "LinReg(14)". A streaming snapshot saved without `stdDev` resumes at 2,
+  and `stdDev` can change on resume.
+- **The `linearRegression` preset** is now named "Linear Regression Band". It
+  draws the same middle line, with bands at `stdDev` (default 2) residual
+  standard deviations of each bar's own fit, so the bands sit at a different
+  place from before. Its `paramSchema` gains `stdDev`; its `defaultParams`
+  are `{ period: 20, stdDev: 2 }`.
+- **A new `linearRegressionChannel` preset**, "Linear Regression Channel",
+  fits one straight line over the last `period` bars (default 100) and draws
+  it with parallel lines `stdDev` (default 2) residual standard deviations
+  above and below, across those bars only. Earlier bars are null, and every
+  bar is null when there are fewer than `period` bars. It is recomputed as
+  new bars arrive, so the whole channel moves with the last bar.
+
+Code that drew the old preset and wants the same middle line keeps it; to get
+the straight channel, add `linearRegressionChannel` instead.
+
 ### Changed — reference lines in the series metadata
 
 The reference lines in `__meta.referenceLines`, which charts draw across an
@@ -17,6 +263,110 @@ indicator's pane, now include the levels each indicator is read against:
   even.
 
 Code that reads `referenceLines` sees the new values.
+
+### Changed — the Keltner Channel presets use a multiplier of 2
+
+The `keltner` entries in `indicatorPresets` and `livePresets` defaulted to a
+multiplier of 1.5, while `keltnerChannel()` and `createKeltnerChannel()`
+default to 2. Both presets now default to 2, so a preset draws the same
+channel as the function it wraps.
+
+Calling a preset with no `multiplier` already gave 2. The change shows where
+the preset's defaults are read: `livePresets.keltner.defaultParams`, the
+`multiplier` default in `indicatorPresets.keltner.paramSchema`, and the
+chart's `connectIndicators`, which fills its parameters from them. There the
+bands now sit wider; pass `multiplier: 1.5` to keep the old width. A
+streaming snapshot saved with the old default resumes at 2 unless you pass
+`multiplier: 1.5` when you resume it.
+
+### Fixed — Wyckoff: the test after a spring, and ranges that break
+
+`wyckoffPhases()` changes in two ways:
+
+- **Test after the spring:** a `test` event was only found before a spring,
+  so the test that follows a spring was never reported. Once price has
+  rallied off the spring (a close above the spring bar's high), a later bar
+  that comes back toward the range low, holds above the spring low and
+  trades less volume than the spring is now reported as `test` (Phase C).
+  The bars straight after the spring, before that rally, are not the test.
+  The low-volume test inside the range without a spring is still reported.
+- **Ranges that break:** a spring comes back into the range quickly; closes
+  outside the range for several bars in a row mean the range has broken.
+  A new option, `rangeBreakBars` (default 5), sets how many: when price
+  closes below an accumulation range for that many bars in a row, the
+  accumulation ends and the phase returns to `"unknown"`, with `subPhase`,
+  the range bounds and `eventsDetected` cleared. The same applies to a
+  distribution range that price closes above for that many bars in a row.
+  Before, the phase stayed `accumulation` / `phase_C` however long price
+  stayed below the range.
+
+Code that reads `phase`, `event` or `eventsDetected` from `wyckoffPhases()`
+can see different values from the bar where a range breaks, and a `test`
+after a spring.
+
+### Changed — the volatility presets take bars per year
+
+`ewmaVol`, `hv` and `garmanKlass` in `indicatorPresets` annualize with a
+count of bars per year, `annualFactor`, which defaults to 252 for daily bars.
+Intraday bars need the count for their interval (252 × bars per day), or the
+values come out a fraction of the annual volatility.
+
+- **EWMA Volatility:** the preset now takes `annualFactor`, in both
+  `indicatorPresets` and `livePresets`, and has a field for it in its
+  `paramSchema`. Before, it always used 252.
+- **Historical and Garman-Klass Volatility:** the `annualFactor` field went
+  up to 365, below any intraday count. It now goes up to 525,600, one-minute
+  bars around the clock, and is labelled "Bars per Year".
+- The three descriptions now say the values are annualized percentages and
+  how to set the bars per year.
+- **Names and labels:** the live `ewmaVol` and `garmanKlass` snapshot names,
+  and the `ewmaVolatility()`, `ewmaVolatilityFromCandles()`,
+  `garmanKlass()` and `historicalVolatility()` labels, add the bars per year when they are not 252
+  (`ewma0.94_1764`, `EWMA Vol(0.94, 1764)`, `gk20_1764`, `GK Vol(20, 1764)`, `HV(20, 1764)`),
+  so two copies that differ only in it no longer share a name or a legend.
+  With 252 the names and labels do not change.
+- **Resuming EWMA Volatility:** `periodsPerYear` on `createEwmaVolatility`
+  is now resume-invariant, as `annualFactor` already is on Historical and
+  Garman-Klass Volatility. It only scales the variance into an annual figure,
+  so a snapshot taken at one count resumes at another and reports in the new
+  scale; before, the resume threw.
+
+The default stays 252, so values on daily data do not change.
+
+### Changed — EWMA Volatility preset starts after its seed returns
+
+The `ewmaVol` entry in `indicatorPresets` drew a value from the first return,
+seeded from the variance of the first ten returns, so its early values rested
+on returns that had not happened yet. Its first nine values are now `null`,
+and the series starts where the `livePresets.ewmaVol` series does; from there
+on, the values do not change. `ewmaVolatility()` and
+`ewmaVolatilityFromCandles()` do not change.
+
+The entry also computed its returns differently from the live preset: it
+always used the close, ignoring `source`, and threw on a zero close, where
+the live preset counts a bad price as a zero return. It now reads `source`
+and treats a bad price as the live preset does, so the two series agree.
+
+### Fixed — the Adaptive RSI preset's first parameter
+
+The first field in `indicatorPresets.adaptiveRsi.paramSchema` was `period`,
+but the preset reads `basePeriod`. A chart that filled its parameters from
+the schema changed a value the indicator never read, so the field and the
+legend disagreed. The field is now `basePeriod`, labelled "Base Period", with
+the same default of 14.
+
+### Fixed — the IMI description
+
+The `imi` entry in `indicatorPresets` called the Intraday Momentum Index
+volume-weighted. IMI uses each bar's open and close, not volume; the
+description now says so.
+
+### Fixed — the cumulative returns description
+
+The `cumulativeReturns` entry in `indicatorPresets` described the growth of
+$1, which starts at 1. The values are the return since the first bar's close
+as a fraction starting at 0 (0.01 = 1%), and the description and the JSDoc
+now say so. The values do not change.
 
 ### Fixed — the returns description
 
@@ -34,6 +384,14 @@ the manifest and `llms-full.txt` now say so: for a trailing stop, keep the
 level from moving against the position yourself. They also point to
 `chandelierExit()`, which measures the stop from the highest high instead of
 the close. The values do not change.
+
+### Fixed — the Anchored VWAP preset says where its anchor comes from
+
+The `anchoredVwap` entry in `indicatorPresets` described a "user-specified
+anchor point", but the preset has no field for one: the anchor is the
+`anchorTime` param (Unix ms) passed in by the host, and without it the line
+starts at the first bar. The description now says that, so a settings panel
+built from the presets can tell its users. The values do not change.
 
 ## [0.6.2] - 2026-11-02
 

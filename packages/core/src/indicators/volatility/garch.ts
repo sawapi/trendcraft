@@ -12,6 +12,7 @@ import { type AnnualizationOptions, annualizationFactor } from "../../calendar";
 import { ensureNormalized, getPrice } from "../../core/normalize";
 import { tagSeries, withLabelParams } from "../../core/tag-series";
 import type { Candle, NormalizedCandle, PriceSource, Series } from "../../types";
+import type { SeriesMeta } from "../../types/candle";
 import { logReturnOrZero } from "../../utils/statistics";
 import { assertDecayFactor, assertPositive } from "../../utils/validate-number";
 import { assertPeriod } from "../../utils/validate-period";
@@ -369,10 +370,18 @@ export function garch(returns: number[], options?: GarchOptions): GarchResult {
 function resolveEwmaOptions(options: EwmaVolatilityOptions | undefined): {
   lambda: number;
   sqrtAnnualization: number;
+  meta: SeriesMeta;
 } {
   const lambda = options?.lambda ?? 0.94;
   assertDecayFactor("EWMA lambda", lambda);
-  return { lambda, sqrtAnnualization: Math.sqrt(annualizationFactor(options)) };
+  const periodsPerYear = annualizationFactor(options);
+  // The label names the bars per year only when they are not the daily
+  // default, so two series that differ only in it can be told apart.
+  const meta = withLabelParams(EWMA_VOL_META, [
+    lambda,
+    periodsPerYear === 252 ? undefined : periodsPerYear,
+  ]);
+  return { lambda, sqrtAnnualization: Math.sqrt(periodsPerYear), meta };
 }
 
 /**
@@ -396,10 +405,10 @@ function resolveEwmaOptions(options: EwmaVolatilityOptions | undefined): {
  * ```
  */
 export function ewmaVolatility(returns: number[], options?: EwmaVolatilityOptions): Series<number> {
-  const { lambda, sqrtAnnualization } = resolveEwmaOptions(options);
+  const { lambda, sqrtAnnualization, meta } = resolveEwmaOptions(options);
   const T = returns.length;
 
-  if (T === 0) return tagSeries([], withLabelParams(EWMA_VOL_META, [lambda]));
+  if (T === 0) return tagSeries([], meta);
 
   // Reject non-finite inputs so the recursive update does not
   // permanently latch NaN / Infinity into sigma2 for the rest of
@@ -435,7 +444,7 @@ export function ewmaVolatility(returns: number[], options?: EwmaVolatilityOption
     result.push({ time: t, value: Math.sqrt(sigma2) * sqrtAnnualization * 100 });
   }
 
-  return tagSeries(result, withLabelParams(EWMA_VOL_META, [lambda]));
+  return tagSeries(result, meta);
 }
 
 /** Options for `ewmaVolatilityFromCandles` */

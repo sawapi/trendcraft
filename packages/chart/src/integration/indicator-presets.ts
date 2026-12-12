@@ -11,8 +11,11 @@ import type { SeriesConfig, SeriesType } from "../core/types";
 export type IndicatorPreset = {
   /** Visual series type override */
   seriesType?: SeriesType;
-  /** Default pane placement */
-  pane?: "main" | "sub";
+  /**
+   * Default pane placement. `"volume"` draws the series in the volume pane,
+   * over the bars (see `SeriesConfig.pane`).
+   */
+  pane?: "main" | "sub" | "volume";
   /**
    * Primary color. Accepts either:
    * - a single string → used as the fixed color for every instance of this
@@ -30,6 +33,8 @@ export type IndicatorPreset = {
   label?: string;
   /** Multi-channel color map (e.g., { upper: '#color', lower: '#color' }) */
   channelColors?: Record<string, string>;
+  /** Legend names of the lines (see `SeriesConfig.channelLabels`) */
+  channelLabels?: Record<string, string>;
   /** Fixed Y-range for subchart panes */
   yRange?: [number, number];
   /** Reference lines */
@@ -60,7 +65,7 @@ export const INDICATOR_PRESETS = new Map<string, IndicatorPreset>([
       label: "Ichimoku",
       channelColors: {
         tenkan: "#0496ff",
-        kijun: "#991515",
+        kijun: "#d81b60",
         senkouA: "rgba(76,175,80,0.4)",
         senkouB: "rgba(244,67,54,0.4)",
         chikou: "#9c27b0",
@@ -172,12 +177,17 @@ export const INDICATOR_PRESETS = new Map<string, IndicatorPreset>([
     {
       pane: "main",
       label: "Pivot Points",
+      // Resistances in the theme's loss colour, supports in its profit
+      // colour and the pivot in its neutral colour: the levels read by side
+      // and order, and none takes a candle colour.
       channelColors: {
-        pivot: "#FF9800",
-        r1: "#ef5350",
-        r2: "#ef5350",
-        s1: "#26a69a",
-        s2: "#26a69a",
+        pivot: "@neutral",
+        r1: "@loss",
+        r2: "@loss",
+        r3: "@loss",
+        s1: "@profit",
+        s2: "@profit",
+        s3: "@profit",
       },
       lineWidth: 1,
     },

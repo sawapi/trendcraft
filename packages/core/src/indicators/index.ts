@@ -140,6 +140,7 @@ export type {
   HighestLowestValue,
   OpeningRangeOptions,
   OpeningRangeValue,
+  PivotPeriod,
   PivotPointsOptions,
   PivotPointsValue,
   PriceLevelSource,
@@ -259,7 +260,9 @@ export {
   orderBlock,
 } from "./smc";
 export type {
+  IchimokuFutureValue,
   IchimokuOptions,
+  IchimokuSeries,
   IchimokuValue,
   LinearRegressionOptions,
   LinearRegressionValue,
@@ -325,6 +328,8 @@ export type {
   AnchoredVwapOptions,
   AnchoredVwapValue,
   CmfOptions,
+  CvdAnchor,
+  CvdOptions,
   CvdWithSignalOptions,
   CvdWithSignalValue,
   EaseOfMovementOptions,

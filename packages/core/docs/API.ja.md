@@ -253,6 +253,10 @@ interface EmaRibbonValue {
 - `bullish` = 短期EMAが長期EMAより上に整列している状態
 - `expanding` = EMA間のスプレッドが拡大中（トレンド加速）
 
+結果の `__meta.label` は期間を短い順に示し（`"EMA Ribbon(8, 13, 21, 34, 55)"`）、`__meta.lineLabels` は `values` の順に各線の名前を示す（`["EMA 8", "EMA 13", ...]`）。
+
+`indicatorPresets` / `livePresets` の `emaRibbon` は、線ごとの期間 `period1` … `period5`（既定 8, 13, 21, 34, 55）を受け取り、`paramSchema` にそれぞれの入力欄がある。`periods` 配列を渡すと `period1` … `period5` より優先され（そのとき `period1` … `period5` は使われない）、期間の数は任意。
+
 ---
 
 ### トレンド
@@ -274,7 +278,7 @@ const custom = ichimoku(candles, { tenkanPeriod: 7, kijunPeriod: 22, senkouBPeri
 | `senkouBPeriod` | `number` | `52` | 先行スパンB期間 |
 | `displacement` | `number` | `26` | 雲と遅行スパンのずらし期間 |
 
-**戻り値:** `Series<IchimokuValue>`
+**戻り値:** `IchimokuSeries` — ローソク足 1 本につき 1 行の `Series<IchimokuValue>` と `future`
 
 ```typescript
 interface IchimokuValue {
@@ -285,6 +289,24 @@ interface IchimokuValue {
   chikou: number | null;   // 遅行スパン
 }
 ```
+
+先行スパンは `displacement` 本先に描かれるため、最後の足の時点で次の
+`displacement` 本分の雲は決まっています。その足はまだ存在しないので、行は
+最後の足までで、その先の雲は `result.future` に入ります。
+
+```typescript
+const ichi = ichimoku(candles);
+ichi.future.length;  // 26（displacement）。ローソク足がなければ空
+ichi.future[0];      // 最後の足の 1 本先の { senkouA, senkouB }
+ichi.future[25];     // 26 本先
+```
+
+`future` は `__meta` と同じく列挙されないプロパティです。行の比較やシリアライズは
+従来どおりで、配列のコピー（`slice`、`map`、JSON）には含まれません。系列のラベルは
+使った期間を含む `Ichimoku(9, 26, 52)` で、displacement が 26 以外のときはそれも
+含みます（`Ichimoku(9, 26, 52, 22)`）。インクリメンタル版の `createIchimoku()` は
+同じ値を `future()` メソッドで返します。`future(candle)` は形成中の足の先の雲を、
+`peek()` と同じく状態を変えずに返します。
 
 ---
 
@@ -342,6 +364,42 @@ interface ParabolicSarValue {
   ep: number | null;        // 極値（最高高値または最安値）
 }
 ```
+
+---
+
+#### `linearRegression(candles, options)`
+
+ローリングウィンドウの最小二乗直線と、残差標準偏差の倍数で引いたバンド。
+
+```typescript
+const lr = linearRegression(candles);                          // period 14, stdDev 2
+const custom = linearRegression(candles, { period: 20, stdDev: 1.5 });
+```
+
+**オプション:**
+| オプション | 型 | デフォルト | 説明 |
+|------------|------|---------|------|
+| `period` | `number` | `14` | 1 回の回帰に使う本数（2 以上） |
+| `stdDev` | `number` | `2` | 回帰線から `upper` / `lower` までの残差標準偏差の倍数 |
+| `source` | `PriceSource` | `'close'` | 価格ソース |
+
+**戻り値:** `Series<LinearRegressionValue | null>`（最初の `period − 1` 本は null）
+
+```typescript
+interface LinearRegressionValue {
+  value: number;          // 直近 `period` 本に当てはめた直線の、この足での値（TA-Lib LINEARREG と一致）
+  upper: number;          // value + stdDev × residualStdDev
+  lower: number;          // value − stdDev × residualStdDev
+  slope: number;          // 1 本あたりの価格変化
+  intercept: number;      // ウィンドウ先頭の足での直線の値
+  rSquared: number;       // 決定係数（0〜1）
+  residualStdDev: number; // √(Σ 残差² / period)：直線まわりの価格のばらつき
+}
+```
+
+足ごとに別々の回帰なので、`value`・`upper`・`lower` を足ごとにつなぐと価格に沿って曲がる帯になります（`linearRegression` プリセット「Linear Regression Band」）。回帰チャネルは 1 本の直線です。最後の足の回帰を使い、ウィンドウ内の足 `t = 0 … period − 1` に `intercept + slope × t` の直線を、その上下 `stdDev × residualStdDev` にチャネル線を引きます。`linearRegressionChannel` プリセット（「Linear Regression Channel」、period 100）は、これを直近 `period` 本に描きます。
+
+インクリメンタル版 `createLinearRegression({ period, stdDev, source })` も足ごとに同じ値を返します。
 
 ---
 
@@ -425,6 +483,8 @@ interface StochasticsValue {
   d: number | null;  // %Dライン
 }
 ```
+
+系列ラベルは 3 つの期間をすべて示します: `Stoch(kPeriod, dPeriod, slowing)`（デフォルトは `"Stoch(14, 3, 3)"`）。`fastStochastics` と `slowStochastics` は自身の名前と、指定できる 2 つの期間で示します: `"Fast Stoch(14, 3)"`、`"Slow Stoch(14, 3)"`。
 
 ---
 
@@ -1179,34 +1239,55 @@ interface MarketProfileValue {
 
 ---
 
-#### `cvd(candles)`
+#### `cvd(candles, options?)`
 
-Cumulative Volume Delta（累積出来高デルタ） — 各バーのレンジ内で終値がどこに位置するかから買い圧力・売り圧力を推定し、デルタを累積します。
+Cumulative Volume Delta（累積出来高デルタ） — 各バーの買い（上昇）出来高から売り（下落）出来高を引いたデルタの累積です。`lowerTimeframeCandles` を渡すと、各バーのデルタをそのバーに含まれる下位足から求めます。渡さない場合はバー自身の方向から求めます。`anchor` で累積をゼロから始め直すタイミングを指定します。
 
 ```typescript
-const cvdData = cvd(candles);
+// 日足。各日のデルタを日中足（5分足など）から求める
+const cvdData = cvd(dailyCandles, { lowerTimeframeCandles: intradayCandles });
+
+// 1時間足自身から求め、UTCの日ごとに始め直す
+const intraday = cvd(hourlyCandles, { anchor: "day" });
+
 const current = cvdData[cvdData.length - 1].value;
 const previous = cvdData[cvdData.length - 2].value;
 
 // CVD上昇 = 買い圧力優勢
-if (current !== null && previous !== null && current > previous) {
+if (current > previous) {
   // 買い圧力が優勢
 }
 ```
 
+**オプション:**
+| オプション | 型 | デフォルト | 説明 |
+|-----------|------|-----------|------|
+| `lowerTimeframeCandles` | `Candle[] \| NormalizedCandle[]` | — | 同じ期間の下位足。時刻の昇順で、同じ時刻は不可。`candles` と同じく期間の始まりの時刻 |
+| `anchor` | `"none" \| "session" \| "day" \| "week" \| "month" \| "year"` | `session` があれば `"session"`、なければ `"none"` | 累積をゼロから始め直すタイミング。暦の期間はUTC、週は月曜始まり |
+| `session` | `SessionDefinition` | — | `"session"` アンカーのセッション。セッションごとの最初のバーで、セッションのタイムゾーンに従って始め直す。セッション時間外のバーは現在の累積に加算し続ける。他のアンカーとは併用不可 |
+
 **計算方法:**
-- `buyVolume = volume × (close - low) / (high - low)`
-- `sellVolume = volume - buyVolume`
-- `delta = buyVolume - sellVolume`
-- `CVD = デルタの累積和`
+- 各バー（`lowerTimeframeCandles` があれば下位足、なければチャートのバー）は、`close > open` なら出来高全体を上昇出来高、`close < open` なら下落出来高とする。
+- `close == open` のとき: 前のバーの終値より高ければ上昇、低ければ下落、等しければ前のバーと同じ側。前のバーがない最初のバーは上昇とする。下位足は、チャートのバーの境界をまたいでも直前の下位足と比べる。
+- `delta = 各チャートバーの上昇出来高 - 下落出来高`
+- `CVD = デルタの累積和`（`anchor` の期間ごとに始め直す）
+
+`candles` と `lowerTimeframeCandles` はどちらも期間の始まりの時刻で記録してください（10:00〜11:00 の1時間足は 10:00）。期間の終わりの時刻で記録したバーでは、各チャートバーに次の期間の下位足が入ります。
+
+下位足は、その時刻を区間に含むチャートバーに入れます。チャートバーの区間はそのバーの時刻から次のバーが始まるまでですが、バーの間隔（隣り合うチャートバーの時刻の差の中央値。1時間足なら1時間、週末の抜けた日足なら1日）より長くはなりません。最後のバーの区間はこの間隔の長さです。どの区間にも入らない下位足は無視します。最初のバーより前のもの、最後のバーの区間より後のもの（チャートより新しいデータ）、バーの間の空白にあるもの（通常取引時間のバーに対する時間外取引のデータなど）です。チャートバーが1本だけのときは間隔を測れないため、それ以降の下位足はすべてそのバーに入れます。下位足が1本も入らないチャートバー（下位足の履歴より古いバーなど）は、そのバー自身の方向を使います。
+
+下位足がない場合、各バーのデルタは `+volume` か `-volume` です。上昇で終えたバーでも売りが多かった場合があり、粗い推定です。下位足を渡すと推定が細かくなりますが、どちらも約定が板のどちら側で起きたかは見ていません。それにはティックデータが必要です。
 
 **戻り値:** `Series<number>`
+
+**例外:** `anchor` が不明な値、`session` なしの `"session"`、`session` と他のアンカーの併用、`lowerTimeframeCandles` が時刻の昇順でないか、同じ時刻の下位足が2本ある場合。
 
 **解釈:**
 - CVD上昇: 買い圧力優勢（アキュミュレーション）
 - CVD下降: 売り圧力優勢（ディストリビューション）
 - CVDと価格のダイバージェンスは反転の可能性を示唆
-- 同事線（レンジ = 0）: delta = 0
+
+**ストリーミング:** `incremental.createCvd({ anchor?, session? })` はバーごとに同じ値を返します。下位足からデルタを求めるには下位足を渡します。すべてのチャートバーに下位足が入り、チャートバーの区間から外れる下位足がなく、アンカーの各期間がチャートバーの境界で始まる場合、チャートバーの最後の下位足を渡した後の値は、そのチャートバーのバッチの値と一致します。
 
 ---
 
@@ -1229,6 +1310,7 @@ if (last.cvd > last.signal!) {
 |-----------|------|-----------|------|
 | `smoothing` | `number` | `1` | CVDのEMA平滑化期間（1 = 平滑化なし） |
 | `signalPeriod` | `number` | `9` | シグナルラインのEMA期間 |
+| `lowerTimeframeCandles`, `anchor`, `session` | | | [`cvd`](#cvdcandles-options) と同じ |
 
 **戻り値:** `Series<CvdWithSignalValue>`
 
@@ -1238,6 +1320,8 @@ interface CvdWithSignalValue {
   signal: number | null;    // シグナルライン（CVDのEMA）、ウォームアップ中はnull
 }
 ```
+
+系列ラベルはシグナルラインを示します: `CVD + EMA(signalPeriod)`（デフォルトは `"CVD + EMA(9)"`）。ラベルが `"CVD"` の `cvd` と取り違えません。
 
 ---
 
@@ -1461,12 +1545,40 @@ const logReturns = returns(candles, { period: 1, type: 'log' });
 ```typescript
 const result = pivotPoints(candles);
 const fib = pivotPoints(candles, { method: 'fibonacci' });
+// 日中足に日次のレベル（UTC の 1 日ごとに水平）
+const daily = pivotPoints(intradayCandles, { period: 'day' });
 ```
 
 **オプション:**
 | オプション | 型 | デフォルト | 説明 |
 |------------|------|---------|------|
 | `method` | `'standard' \| 'fibonacci' \| 'woodie' \| 'camarilla' \| 'demark'` | `'standard'` | 計算方式 |
+| `period` | `'auto' \| 'day' \| 'week' \| 'month' \| 'bar'` | `'bar'` | レベルの元になる高値・安値・終値の期間（下記参照） |
+
+各足には、前の期間のレベルが入る。`'bar'` では前の足。`'day'`・`'week'`・
+`'month'` では、完了した前の期間なので、レベルは期間中ずっと同じで、期間の
+境目で切り替わる。最初の期間にはレベルがない。期間は、データがその始まりから
+そろっているときだけ数える。最初の足が期間の始まりでないとき（`'week'` で
+水曜から始まるデータなど）は、次の期間にもレベルがない。
+
+境目は `resample()` と同じく UTC：日は 00:00 UTC、週は月曜 00:00 UTC、月は
+1 日から。UTC より東のタイムゾーンの 0 時で刻んだ足（JST の 0 時は前日の
+15:00 UTC）は前の UTC 日に入るので、期間の境目が 1 本ずれる。
+
+`'auto'` は足の間隔の中央値で期間を選ぶ：15 分以下は `'day'`、それより長く
+1 日未満は `'week'`、1 日以上は `'month'`。`indicatorPresets` と
+`livePresets` の `pivotPoints` は `'auto'` が既定。`createPivotPoints` も
+同じオプションを取り、`'auto'` は足を流す前に、`periodFrom`（または
+`warmUp`）オプションの足から同じ方法で決める。ライブプリセットは
+`LiveCandle` の履歴からそれを受け取る。どちらもなく 1 本ずつ流すと、最初の
+2 本の足の間隔で決める。
+
+Woodie は今の期間の始値に重みを置く：`(H + L + 2 × 始値) / 4`。
+DeMark は、前の期間が自分の始値より上で終わったか下で終わったかで、
+その期間の高値か安値に重みを置く。R1 と S1 だけを返す。
+
+系列のラベルには、`'standard'` 以外の方式と、使った期間が入る
+（例：`"Pivot(fibonacci, weekly)"`）。
 
 **戻り値:** `Series<PivotPointsValue>`
 
@@ -1886,6 +1998,8 @@ interface LiquiditySweepValue {
 interface LiquiditySweep {
   type: "bullish" | "bearish";
   sweptLevel: number;                      // スイープされたスイングレベル
+  sweptLevelIndex?: number;                // そのレベルを作ったスイングバーのインデックス
+  sweptLevelTime?: number;                 // そのレベルを作ったスイングバーの時刻
   sweepExtreme: number;                    // スイープ中の極値
   sweepIndex: number;                      // スイープ発生インデックス
   sweepTime: number;                       // スイープ発生時刻
@@ -1895,6 +2009,8 @@ interface LiquiditySweep {
   sweepDepthPercent: number;               // スイングレベルからの深度（%）
 }
 ```
+
+`liquiditySweep()` は `sweptLevelIndex` と `sweptLevelTime` を常に設定します。ストリーミング版の `createLiquiditySweep()` では、`sweptLevelIndex` は `sweepIndex` と同じく、そのインスタンスが最初に受け取ったバーを 0 として数えます（復元した状態からはその続きを数えます）。以前のバージョンで作られた `getState()` のスナップショットから復元したスイープには、どちらのフィールドもありません。また、そうしたスナップショットから復元したスイングレベルはインデックスを持っていても時刻を持たないため、そのレベルが後でスイープされると `sweptLevelIndex` はあっても `sweptLevelTime` はありません。
 
 ---
 
@@ -1931,6 +2047,31 @@ if (hasRecentSweepSignal(candles, "bullish")) {
 | `options` | `LiquiditySweepOptions` | `{}` | 流動性スイープオプション |
 
 **戻り値:** `boolean`
+
+---
+
+#### `fairValueGap(candles, options)`
+
+フェアバリューギャップ（FVG）の検出。3本のバーで、1本目の高値が3本目の安値より下にある（強気）か、1本目の安値が3本目の高値より上にある（弱気）ときにできる価格の空白です。価格はこの空白を埋めに戻ってくることがよくあります。
+
+```typescript
+const fvg = fairValueGap(candles, { minGapAtr: 0.5 });
+const lastFvg = fvg[fvg.length - 1].value;
+if (lastFvg.newFvg) {
+  console.log(`新規 ${lastFvg.newFvg.type} FVG: ${lastFvg.newFvg.low}-${lastFvg.newFvg.high}`);
+}
+```
+
+**オプション:**
+| オプション | 型 | デフォルト | 説明 |
+|-----------|------|---------|-------------|
+| `minGapPercent` | `number` | `0` | ギャップの最小の高さ（価格に対する%） |
+| `minGapAtr` | `number` | `0` | ギャップの最小の高さ。ギャップが完成したバーの ATR の何倍かで指定します（`0` でオフ）。その ATR がウォームアップ中のあいだはギャップを記録しません |
+| `atrPeriod` | `number` | `14` | `minGapAtr` で使う ATR の期間（`minGapAtr` が 0 より大きいときだけ使用） |
+| `maxActiveFvgs` | `number` | `10` | 片側ごとに追跡するアクティブなギャップの最大数 |
+| `partialFill` | `boolean` | `true` | 価格がギャップに入った時点で埋まったと見なす（`false` ではギャップ全体を抜けたときだけ） |
+
+**戻り値:** `Series<FvgValue>`。各バーの値は `newBullishFvg`、`newBearishFvg`、`newFvg`、`activeBullishFvgs`、`activeBearishFvgs`、`filledFvgs` を持ちます。各ギャップは `FvgGap`（`{ type, high, low, startIndex, startTime, filled, filledIndex, filledTime }`）です。ヘルパーの `getUnfilledFvgs(candles, options)` と `getNearestFvg(candles, options)` も同じオプションを受け取ります。
 
 ---
 
@@ -6456,7 +6597,7 @@ const result = adaptiveBollinger(candles, { period: 20, baseStdDev: 2 });
 
 ### `adaptiveMa(candles, options?)`
 
-効率比（ER）に基づいてスムージング速度を調整する移動平均。トレンド市場では高速スムージング、レンジ市場では低速スムージングを使用します。
+Kaufman の適応型移動平均。効率比（ER）に基づいてスムージング速度を調整します。トレンド市場では高速スムージング、レンジ市場では低速スムージングを使用します。デフォルトの定数では、ラインは `period: erPeriod` の `kama` と同じです。この関数は各バーの ER とスムージング定数も返します。系列ラベルは `KAMA + ER(erPeriod)` です。ラベルが `KAMA(period)` の `kama` と取り違えません。
 
 ```typescript
 const result = adaptiveMa(candles, { erPeriod: 10 });
@@ -6748,7 +6889,7 @@ live.addCandle(partialCandle, { partial: true });
 |---|---|---|
 | `intervalMs` | `number?` | ローソク足の間隔（ms）。ティックモードでは必須、ローソク足モードでは省略。 |
 | `indicators` | `{ name: string; create: LiveIndicatorFactory; state?: unknown }[]?` | 初期登録する指標（`addIndicator` で後から追加可能）。 |
-| `history` | `NormalizedCandle[]?` | コンテキストのみに使う過去ローソク足（emit されない）。 |
+| `history` | `NormalizedCandle[]?` | コンテキストのみに使う過去ローソク足（emit されない）。新しい指標はこれと完了済みの足でウォームアップされる。その前にファクトリが `create(undefined, candles)` として呼ばれるので、指標はそこから設定を決められる（Pivot Points の `period: 'auto'`）。 |
 | `maxHistory` | `number?` | メモリに保持する完了ローソク足の上限。 |
 
 **メソッド:**
@@ -6796,7 +6937,7 @@ const rsiIndicator = factory(undefined); // 既存 state なし
 
 ### `indicatorPresets`
 
-`livePresets` に `compute(candles, params)` バッチ関数を加えた拡張版。104 エントリー。単一のレジストリで静的（一括計算）と ストリーミング（バーごと）の両モードに対応します。
+`livePresets` に `compute(candles, params)` バッチ関数を加えた拡張版。105 エントリー。単一のレジストリで静的（一括計算）と ストリーミング（バーごと）の両モードに対応します。
 
 ```typescript
 import { indicatorPresets } from "trendcraft";
@@ -6811,7 +6952,7 @@ const series = rsi.compute!(candles, { period: 14 });
 const factory = rsi.createFactory?.({ period: 14 });
 ```
 
-**エントリー形式 (`IndicatorPreset`):** LivePreset と同形の `meta` / `defaultParams` / `snapshotName` を持つ独立型。`compute?` と `createFactory?` はともにオプショナル（少なくとも一方は定義。インクリメンタル未対応の指標は `compute` のみで、104 エントリー中 25 個は `createFactory` を持たない）。
+**エントリー形式 (`IndicatorPreset`):** LivePreset と同形の `meta` / `defaultParams` / `snapshotName` を持つ独立型。`compute?` と `createFactory?` はともにオプショナル（少なくとも一方は定義。インクリメンタル未対応の指標は `compute` のみで、105 エントリー中 26 個は `createFactory` を持たない）。
 
 | フィールド | 型 | 説明 |
 |---|---|---|
@@ -6858,6 +6999,7 @@ const myCustom = tagSeries(myData, {
 | `overlay` | `boolean` | `true` = 価格スケールを共有（メインペインに重ね描画）。`false` = 独立スケール（サブペイン）が必要。 |
 | `yRange` | `[min, max]?` | Y 軸の固定レンジ（オシレーターなら例えば `[0, 100]`）。 |
 | `referenceLines` | `number[]?` | 水平参照線の値（RSI なら `[30, 70]` など）。 |
+| `lineLabels` | `string[]?` | 値が線のリストのとき、各線の名前をリストの順に並べたもの（EMA Ribbon なら `["EMA 8", "EMA 13", ...]`）。 |
 
 レンダラーは `overlay` をペイン配置に、`yRange` を軸設定に翻訳できます。描画を行わない利用者はメタデータを無視できます。
 
@@ -7038,6 +7180,7 @@ const last = phases[phases.length - 1].value;
 | `swingPeriod` | `5` | スイングポイント検出期間 |
 | `minRangeBars` | `20` | トレーディングレンジの最小バー数 |
 | `atrPeriod` | `14` | ATR期間 |
+| `rangeBreakBars` | `5` | レンジを終わらせる、レンジ外での連続した終値の本数 |
 | `volumeMaPeriod` | `20` | 出来高MA期間 |
 | `rangeTolerance` | `0.5` | レンジ境界許容のATR倍率 |
 
@@ -7321,10 +7464,13 @@ const phases = wyckoffPhases(candles, {
 | `atrPeriod` | `14` | ATR期間 |
 | `volumeMaPeriod` | `20` | 出来高MA期間 |
 | `rangeTolerance` | `0.5` | レンジ境界の許容誤差（ATR倍率） |
+| `rangeBreakBars` | `5` | アキュムレーション/ディストリビューションのレンジを終わらせる、レンジ外での連続した終値の本数 |
 
 **フェーズ:** `accumulation`（蓄積）, `markup`（上昇）, `distribution`（分配）, `markdown`（下落）, `unknown`（不明）
 
 **イベント:** `PS`（予備的サポート/供給）, `SC`（セリングクライマックス）, `AR`（自動的な反発）, `ST`（二次テスト）, `spring`（スプリング）, `test`（テスト）, `SOS`（強さの兆候）, `LPS`（最後のサポートポイント）, `BU`（バックアップ）, `PSY`（予備的供給）, `BC`（バイイングクライマックス）, `SOW`（弱さの兆候）, `LPSY`, `UT`（アップスラスト）, `UTAD`
+
+`spring` のあとに `test` が来ることがあります。spring から価格がいったん上昇した（spring の足の高値を上回って引けた）あと、レンジの下限に向けて戻りながらも spring の安値を割らず、spring より少ない出来高の足です。spring はすぐにレンジ内へ戻ります。そうならずに終値がアキュムレーションのレンジの下（ディストリビューションならレンジの上）に `rangeBreakBars` 本続けて出ると、レンジは崩れたものとみなし、フェーズは `unknown` に戻ります。
 
 `Series<WyckoffValue>` を返します。
 

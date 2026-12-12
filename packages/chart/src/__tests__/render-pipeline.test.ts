@@ -6,6 +6,10 @@ import { LayoutEngine } from "../core/layout";
 import { RendererRegistry } from "../core/renderer-registry";
 import { TimeScale } from "../core/scale";
 import { DARK_THEME } from "../core/types";
+import { createRegimeHeatmap } from "../plugins/regime-heatmap";
+import { createSessionZones } from "../plugins/session-zones";
+import { createSmcLayer } from "../plugins/smc-layer";
+import { createSrConfluence } from "../plugins/sr-confluence";
 import type { RenderContext } from "../renderer/render-pipeline";
 import { renderFrame } from "../renderer/render-pipeline";
 import { makeCandle, mockCtx } from "./helpers/mock-ctx";
@@ -232,5 +236,219 @@ describe("renderFrame — draw order", () => {
     expect(firstCandle).toBeGreaterThan(-1);
     expect(log.indexOf("below")).toBeGreaterThan(-1);
     expect(log.indexOf("below")).toBeLessThan(firstCandle);
+  });
+
+  // Logs "candle" for each candle body and lets a test log its own marks.
+  function orderLog(rc: RenderContext) {
+    const log: string[] = [];
+    const ctx = rc.ctx as unknown as {
+      fillStyle: string;
+      fillRect: (...a: number[]) => void;
+      fillText: (text: string, x: number, y: number) => void;
+    };
+    ctx.fillRect = () => {
+      if (ctx.fillStyle === DARK_THEME.upColor || ctx.fillStyle === DARK_THEME.downColor) {
+        log.push("candle");
+      } else if (ctx.fillStyle.startsWith("rgba(")) {
+        log.push("fill");
+      }
+    };
+    ctx.fillText = (text: string) => {
+      log.push(`text:${text}`);
+    };
+    rc.data.setCandles(
+      Array.from({ length: 20 }, (_, i) =>
+        makeCandle(1609459200000 + i * 86400000, 100 + i, 105 + i, 95 + i, 1000),
+      ),
+    );
+    rc.timeScale.setTotalCount(20);
+    rc.timeScale.fitContent();
+    return log;
+  }
+
+  // Index of the 20th candle body; the current-price tag, drawn later in
+  // the candle colour, also logs "candle".
+  const lastBody = (log: string[]) =>
+    log.findIndex((_, i) => log.slice(0, i + 1).filter((e) => e === "candle").length === 20);
+
+  it("draws a 'below' primitive's renderAbove after the candles and the series", () => {
+    const rc = makeRenderContext();
+    const log = orderLog(rc);
+    rc.data.addSeries(
+      Array.from({ length: 20 }, (_, i) => ({ time: 1609459200000 + i * 86400000, value: 100 })),
+      { pane: "main", type: "line", color: "#123456" },
+      "line",
+    );
+    const ctx = rc.ctx as unknown as { strokeStyle: string; stroke: () => void };
+    ctx.stroke = () => {
+      if (ctx.strokeStyle === "#123456") log.push("series");
+    };
+    const update = vi.fn((s: null) => s);
+    rc.rendererRegistry.registerPrimitive({
+      name: "zone",
+      pane: "main",
+      zOrder: "below",
+      defaultState: null,
+      update,
+      render: () => {
+        log.push("render");
+      },
+      renderAbove: () => {
+        log.push("renderAbove");
+      },
+    });
+    renderFrame(rc);
+
+    expect(log.filter((e) => e === "render")).toHaveLength(1);
+    expect(log.filter((e) => e === "renderAbove")).toHaveLength(1);
+    expect(log.indexOf("render")).toBeLessThan(log.indexOf("candle"));
+    expect(log.indexOf("renderAbove")).toBeGreaterThan(lastBody(log));
+    // The line series strokes before the above pass.
+    expect(log.indexOf("series")).toBeGreaterThan(-1);
+    expect(log.indexOf("renderAbove")).toBeGreaterThan(log.lastIndexOf("series"));
+    // State updates once per pane per frame, not again for renderAbove.
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs an 'above' primitive's render and renderAbove once each, after the candles", () => {
+    const rc = makeRenderContext();
+    const log = orderLog(rc);
+    rc.rendererRegistry.registerPrimitive({
+      name: "note",
+      pane: "main",
+      zOrder: "above",
+      defaultState: null,
+      render: () => {
+        log.push("render");
+      },
+      renderAbove: () => {
+        log.push("renderAbove");
+      },
+    });
+    renderFrame(rc);
+
+    expect(log.filter((e) => e === "render" || e === "renderAbove")).toEqual([
+      "render",
+      "renderAbove",
+    ]);
+    expect(log.indexOf("render")).toBeGreaterThan(lastBody(log));
+  });
+
+  it("draws S/R Confluence bands under the candles and their labels over them", () => {
+    // Drawn with the bands, the strength labels at the right edge were
+    // hidden by the latest bars, the ones nearest the current price.
+    const rc = makeRenderContext();
+    const log = orderLog(rc);
+    rc.rendererRegistry.registerPrimitive(
+      createSrConfluence([{ price: 110, low: 108, high: 112, strength: 80, touchCount: 3 }]),
+    );
+    renderFrame(rc);
+
+    const label = log.indexOf("text:S80 · ×3");
+    expect(log.indexOf("fill")).toBeGreaterThan(-1);
+    expect(log.indexOf("fill")).toBeLessThan(log.indexOf("candle"));
+    expect(label).toBeGreaterThan(lastBody(log));
+  });
+
+  it("draws SMC zones under the candles and their labels and markers over them", () => {
+    const rc = makeRenderContext();
+    const log = orderLog(rc);
+    rc.rendererRegistry.registerPrimitive(
+      createSmcLayer({
+        orderBlocks: [
+          {
+            type: "bullish",
+            high: 112,
+            low: 108,
+            startIndex: 5,
+            endIndex: null,
+            strength: 60,
+            mitigated: false,
+          },
+        ],
+        fvgZones: [
+          {
+            type: "bearish",
+            high: 118,
+            low: 116,
+            startIndex: 10,
+            endIndex: 15,
+            strength: 50,
+            mitigated: false,
+          },
+        ],
+        sweepMarkers: [{ type: "bullish", index: 12, price: 106, label: "SSL" }],
+        bosLevels: [{ type: "bullish", price: 115, startIndex: 8, endIndex: 14, label: "BOS" }],
+      }),
+    );
+    renderFrame(rc);
+
+    const lastCandle = lastBody(log);
+    expect(log.indexOf("fill")).toBeGreaterThan(-1);
+    expect(log.indexOf("fill")).toBeLessThan(log.indexOf("candle"));
+    for (const text of ["Bull OB", "FVG", "BOS", "SSL"]) {
+      expect(log.indexOf(`text:${text}`)).toBeGreaterThan(lastCandle);
+    }
+  });
+  it("draws the Regime Heatmap shading under the candles and its badge over them", () => {
+    // Drawn with the shading, the badge in the top-left corner was hidden
+    // by any bar that reached the top of the pane.
+    const rc = makeRenderContext();
+    const log = orderLog(rc);
+    rc.rendererRegistry.registerPrimitive(
+      createRegimeHeatmap(
+        Array.from({ length: 20 }, (_, i) => ({
+          time: 1609459200000 + i * 86400000,
+          value: { regime: 2, label: "trending-up", confidence: 0.72 },
+        })),
+      ),
+    );
+    renderFrame(rc);
+
+    expect(log.indexOf("fill")).toBeGreaterThan(-1);
+    expect(log.indexOf("fill")).toBeLessThan(log.indexOf("candle"));
+    expect(log.indexOf("text:trending-up · 72%")).toBeGreaterThan(lastBody(log));
+  });
+
+  it("draws Session Zones shading under the candles and the zone labels over them", () => {
+    const rc = makeRenderContext();
+    const log = orderLog(rc);
+    rc.rendererRegistry.registerPrimitive(
+      createSessionZones(
+        Array.from({ length: 20 }, (_, i) => ({
+          time: 1609459200000 + i * 86400000,
+          value: { zone: i < 10 ? "London Open KZ" : null, inKillZone: i < 10 },
+        })),
+      ),
+    );
+    renderFrame(rc);
+
+    expect(log.indexOf("fill")).toBeGreaterThan(-1);
+    expect(log.indexOf("fill")).toBeLessThan(log.indexOf("candle"));
+    expect(log.indexOf("text:LON")).toBeGreaterThan(lastBody(log));
+  });
+
+  it("still runs renderAbove when the same primitive's render throws", () => {
+    const rc = makeRenderContext();
+    const log = orderLog(rc);
+    rc.rendererRegistry.registerPrimitive({
+      name: "broken",
+      pane: "main",
+      zOrder: "above",
+      defaultState: null,
+      render: () => {
+        throw new Error("boom");
+      },
+      renderAbove: () => {
+        log.push("renderAbove");
+      },
+    });
+    renderFrame(rc);
+
+    expect(log).toContain("renderAbove");
+    expect(rc.emit).toHaveBeenCalledWith(
+      "error",
+      expect.objectContaining({ message: "primitive:broken threw while rendering: boom" }),
+    );
   });
 });

@@ -2,10 +2,10 @@
  * Parity tests for incremental Linear Regression vs the batch
  * `linearRegression()` implementation.
  *
- * The incremental version maintains running sumY / sumY² / sumXY using a
- * sliding-window update rule, so we want to ensure the resulting four
- * outputs (value, slope, intercept, rSquared) match the batch ones bar
- * for bar across multiple periods and price sources.
+ * The incremental version refits each window from a price buffer, so we
+ * want to ensure its outputs (value, band, slope, intercept, rSquared,
+ * residual standard deviation) match the batch ones bar for bar across
+ * multiple periods and price sources.
  */
 
 import { describe, expect, it } from "vitest";
@@ -54,6 +54,9 @@ function expectSeriesMatch(
     expect(a.slope).toBeCloseTo(b.slope, digits);
     expect(a.intercept).toBeCloseTo(b.intercept, digits);
     expect(a.rSquared).toBeCloseTo(b.rSquared, digits);
+    expect(a.residualStdDev).toBeCloseTo(b.residualStdDev, digits);
+    expect(a.upper).toBeCloseTo(b.upper, digits);
+    expect(a.lower).toBeCloseTo(b.lower, digits);
   }
 }
 
@@ -67,6 +70,26 @@ describe("createLinearRegression", () => {
       expectSeriesMatch(incr, batch, 6);
     });
   }
+
+  it("stdDev=1.5 matches batch", () => {
+    const batch = linearRegression(candles, { period: 20, stdDev: 1.5 });
+    const incr = processAll(createLinearRegression({ period: 20, stdDev: 1.5 }), candles);
+    expectSeriesMatch(incr, batch, 6);
+  });
+
+  it("resumes a snapshot taken without stdDev at the default band", () => {
+    const a = createLinearRegression({ period: 14 });
+    for (let i = 0; i < 80; i++) a.next(candles[i]);
+    const state = a.getState();
+    const { stdDev: _dropped, ...params } = state.meta.params as Record<string, unknown>;
+    const b = createLinearRegression(
+      {},
+      { fromState: { ...state, meta: { ...state.meta, params } } },
+    );
+    const v = b.next(candles[80]).value!;
+    const ref = linearRegression(candles, { period: 14 })[80].value!;
+    expect(v.upper).toBeCloseTo(ref.upper, 8);
+  });
 
   it("source=hlc3 matches batch", () => {
     const batch = linearRegression(candles, { period: 20, source: "hlc3" });

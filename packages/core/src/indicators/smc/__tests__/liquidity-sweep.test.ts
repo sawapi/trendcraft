@@ -213,6 +213,49 @@ describe("liquiditySweep", () => {
     });
   });
 
+  describe("Swept level origin", () => {
+    it("reports the swing bar that set the level, past shallower breaches", () => {
+      const candles = makeCandles([
+        { o: 103, h: 104, l: 102, c: 103 }, // 0
+        { o: 103, h: 104, l: 101, c: 102 }, // 1
+        { o: 102, h: 103, l: 100, c: 102 }, // 2 - swing low at 100
+        { o: 102, h: 104, l: 101, c: 103 }, // 3 - confirms it
+        { o: 103, h: 105, l: 101.5, c: 104 }, // 4
+        { o: 104, h: 105, l: 99.5, c: 101 }, // 5 - 0.5% below: too shallow
+        { o: 101, h: 102, l: 99, c: 101 }, // 6 - 1% below: too shallow
+        { o: 101, h: 102, l: 97, c: 101 }, // 7 - 3% below, recovers: the sweep
+      ]);
+
+      const result = liquiditySweep(candles, { swingPeriod: 1, minSweepDepth: 2 });
+
+      const sweeps = result.filter((r) => r.value.isSweep);
+      expect(sweeps).toHaveLength(1);
+      const sweep = sweeps[0].value.sweep;
+      expect(sweep?.sweepIndex).toBe(7);
+      expect(sweep?.sweptLevel).toBe(100);
+      expect(sweep?.sweptLevelIndex).toBe(2);
+      expect(sweep?.sweptLevelTime).toBe(candles[2].time);
+    });
+
+    it("reports the swing bar, not an earlier bar at the same price", () => {
+      const candles = makeCandles([
+        { o: 99, h: 110, l: 98, c: 100 }, // 0 - same high as the swing, earlier
+        { o: 100, h: 108, l: 99, c: 104 }, // 1
+        { o: 104, h: 106, l: 100, c: 105 }, // 2
+        { o: 105, h: 110, l: 103, c: 106 }, // 3 - swing high at 110
+        { o: 106, h: 107, l: 104, c: 105 }, // 4 - confirms it
+        { o: 105, h: 112, l: 104, c: 108 }, // 5 - above 110, closes back below
+      ]);
+
+      const result = liquiditySweep(candles, { swingPeriod: 1 });
+
+      const sweep = result[5].value.sweep;
+      expect(sweep?.type).toBe("bearish");
+      expect(sweep?.sweptLevel).toBe(110);
+      expect(sweep?.sweptLevelIndex).toBe(3);
+    });
+  });
+
   describe("Swing levels are adopted only once confirmable", () => {
     it("still sweeps the old level while a newer pivot is unconfirmed", () => {
       // Pivot high 105 at bar 2 (confirmable at bar 4) and pivot low 90 at

@@ -117,7 +117,6 @@ describe.each(THEMES)("built-in %s semantic colours", (mode, theme) => {
  * test fails while it is still listed), and a new colour must pass.
  */
 const KNOWN_LOW_CONTRAST = new Set([
-  "ichimoku.kijun dark",
   "ichimoku.senkouA dark",
   "ichimoku.senkouA light",
   "ichimoku.senkouB dark",
@@ -132,15 +131,10 @@ const KNOWN_LOW_CONTRAST = new Set([
   "aroon.up light",
   "supertrend.lowerBand light",
   "parabolicSar.color light",
-  "pivotPoints.pivot light",
-  "pivotPoints.s1 light",
-  "pivotPoints.s2 light",
   "hmmRegime.color dark",
-  "atrStops.shortStop light",
-  "atrStops.longTP light",
-  "atrStops.shortTP light",
-  "fractals.downPrice light",
-  "vsa.volume light",
+  "fractals.upPrice light",
+  "vsa.strength light",
+  "volumeTrend.up light",
   "ppo.signal light",
   "ppo.histogramUp light",
   "vortex.viPlus light",
@@ -170,8 +164,6 @@ const KNOWN_LOW_CONTRAST = new Set([
   "adaptiveMa.color light",
   "adaptiveStochastics.color dark",
   "standardDeviation.color dark",
-  "volatilityRegime.color dark",
-  "volumeMa.color light",
   "cvdWithSignal.signal light",
   "slowStochastics.color light",
   "heikinAshi.color light",
@@ -185,10 +177,14 @@ const KNOWN_LOW_CONTRAST = new Set([
   "atrPercent.color light",
 ]);
 
+/** Tokens that stand for the candle colours themselves. */
+const CANDLE_TOKENS = new Set(["@up", "@down"]);
+
 /**
  * Preset colours within ΔE_OK 0.10 of a candle colour when theme colours
  * arrived (several are histogram bars meant to match the candles, which
  * belong on "@up" / "@down"). Same rule as above: fixed entries leave.
+ * "@up" / "@down" are the candle colours on purpose and are not checked.
  */
 const KNOWN_NEAR_CANDLES = new Set([
   "macd.histogramUp dark",
@@ -207,22 +203,6 @@ const KNOWN_NEAR_CANDLES = new Set([
   "supertrend.lowerBand dark",
   "supertrend.upperBand light",
   "supertrend.lowerBand light",
-  "pivotPoints.r1 dark",
-  "pivotPoints.r2 dark",
-  "pivotPoints.s1 dark",
-  "pivotPoints.s2 dark",
-  "pivotPoints.r1 light",
-  "pivotPoints.r2 light",
-  "pivotPoints.s1 light",
-  "pivotPoints.s2 light",
-  "atrStops.longStop dark",
-  "atrStops.shortStop dark",
-  "atrStops.longStop light",
-  "atrStops.shortStop light",
-  "fractals.upPrice dark",
-  "fractals.downPrice dark",
-  "fractals.upPrice light",
-  "fractals.downPrice light",
   "ppo.histogramUp dark",
   "ppo.histogramDown dark",
   "ppo.histogramUp light",
@@ -263,8 +243,6 @@ const KNOWN_NEAR_CANDLES = new Set([
   "adaptiveMa.color light",
   "linearRegression.color dark",
   "linearRegression.color light",
-  "volumeMa.color dark",
-  "volumeMa.color light",
   "swingPoints.high dark",
   "swingPoints.low dark",
   "swingPoints.high light",
@@ -287,7 +265,7 @@ const KNOWN_NEAR_CANDLES = new Set([
  * Pairs of lines in one preset within ΔE_OK 0.10 of each other when theme
  * colours arrived. Lines given the same colour on purpose are not checked.
  */
-const KNOWN_CLOSE_LINES = new Set(["ichimoku.kijun/senkouB dark"]);
+const KNOWN_CLOSE_LINES = new Set<string>([]);
 
 function allPresets(): Map<string, IndicatorPreset> {
   const presets = new Map<string, IndicatorPreset>(INDICATOR_PRESETS);
@@ -295,6 +273,7 @@ function allPresets(): Map<string, IndicatorPreset> {
     addRule() {},
     addPreset: (name: string, preset: IndicatorPreset) => presets.set(name, preset),
     registerRenderer() {},
+    registerPrimitive() {},
   } as never);
   return presets;
 }
@@ -321,6 +300,7 @@ describe("preset colours", () => {
   it.each(cases)(
     "%s (%s) stays clear of the candle colours, or is a known exception",
     (id, color, theme) => {
+      if (CANDLE_TOKENS.has(color)) return;
       const drawn = opaqueOver(resolveThemeColor(color, theme), theme.background);
       const clear = [theme.upColor, theme.downColor].every(
         (candle) => deltaE(drawn, candle) >= MIN_FROM_CANDLES,

@@ -4,7 +4,7 @@
  */
 
 import { withAlpha } from "../core/color-utils";
-import type { DataLayer, InternalSeries } from "../core/data-layer";
+import { type DataLayer, type InternalSeries, lastValueIndex } from "../core/data-layer";
 import { getDecimationTarget, lttb } from "../core/decimation";
 import { barLeft, DrawHelper, oddPixelWidth } from "../core/draw-helper";
 import type { RendererRegistry } from "../core/renderer-registry";
@@ -19,9 +19,9 @@ import { renderBoxes } from "../series/box";
 import { renderCloud } from "../series/cloud";
 import { renderHeatmap } from "../series/heatmap";
 import { BarBatch, renderHistogram } from "../series/histogram";
-import { renderChannelLine, renderLine } from "../series/line";
+import { renderChannelLevels, renderChannelLine, renderLine } from "../series/line";
 import { renderMarkers } from "../series/marker";
-import { plainChannelColors } from "./series-color";
+import { CANDLE_COLOR_HISTOGRAMS, plainChannelColors } from "./series-color";
 
 /** Cached DrawHelper for custom plugin renderers — avoids per-frame allocation */
 let _pluginDrawHelper: DrawHelper | null = null;
@@ -48,9 +48,74 @@ export function getCachedChannels(
   // so in-place mutations always trigger recomputation.
   if (s._channels && s._channelsLen === s.data.length) return s._channels;
   const channels = defaultRegistry.decomposeAll(s.data, rule);
+  if (s._future) appendFuture(channels, s._future, lastValueIndex(s.data) + 1, rule);
   s._channels = channels;
   s._channelsLen = s.data.length;
   return channels;
+}
+
+/**
+ * Rules `dispatchSeries` draws in a way of their own; every other rule with
+ * more than one channel is drawn as plain lines, one per channel.
+ */
+const OWN_DRAWING_RULES = new Set([
+  "number",
+  "band",
+  "ichimoku",
+  "parabolicSar",
+  "supertrend",
+  "hmmRegime",
+  "volumeProfile",
+]);
+
+/**
+ * Rules whose channels are levels that hold for a run of bars and then
+ * jump: pivot levels per period, the opening range and the previous
+ * session's range per session, and the last confirmed swing high and low.
+ * A line through every bar would join one level to the next with a slanted
+ * stroke at each change, a price the series never held.
+ */
+const LEVEL_RULES = new Set(["pivotPoints", "openingRange", "sessionBreakout", "swingPoints"]);
+
+/**
+ * The colour of each line `dispatchSeries` draws for a series it draws as
+ * plain lines, by channel name, or `undefined` when the series is drawn
+ * another way. The legend uses it so a line's swatch shows the colour the
+ * line is drawn in, before the first frame as well as after.
+ */
+export function plainLineColors(
+  s: InternalSeries,
+  theme: ThemeColors,
+): Map<string, string> | undefined {
+  const rule = s._rule !== undefined ? s._rule : defaultRegistry.detect(s.data);
+  if (!rule || OWN_DRAWING_RULES.has(rule.name)) return undefined;
+  if (rule.seriesType === "histogram" || rule.seriesType === "box") return undefined;
+  const names = [...getCachedChannels(s, rule).keys()];
+  const colors = plainChannelColors(names, s.config, theme);
+  return new Map(names.map((name, i) => [name, colors[i]]));
+}
+
+/**
+ * Extend each channel past the series' last point with the values ahead:
+ * entry `k` lands at index `first + k`, the bar slot `k + 1` bars after the
+ * last point. A channel the values ahead do not carry stays as it is.
+ */
+function appendFuture(
+  channels: Map<string, (number | null)[]>,
+  future: readonly unknown[],
+  first: number,
+  rule: IntrospectionRule,
+): void {
+  future.forEach((value, k) => {
+    if (value === null || value === undefined) return;
+    const parts = rule.decompose(value);
+    for (const [key, arr] of channels) {
+      const v = parts[key];
+      if (v === undefined) continue;
+      while (arr.length < first + k) arr.push(null);
+      arr[first + k] = v;
+    }
+  });
 }
 
 /**
@@ -265,16 +330,20 @@ export function dispatchSeries(
     }
     if (channels.size === 1) {
       // An explicit `color` fills every bar, as for a plain histogram;
-      // otherwise bars take the theme's up / down volume colours.
+      // otherwise bars take the theme's up / down volume colours. Weis Wave
+      // and Gap Analysis take the candle colours: their colour carries the
+      // reading (a wave's direction, a gap's side), so it stays as distinct
+      // as the candles' and apart from the faint volume bars.
       const own = config.color;
+      const byCandle = CANDLE_COLOR_HISTOGRAMS.has(rule.name);
       const [values] = channels.values();
       const direction =
         rule.name === "weisWave"
           ? (i: number) => (s.data[i]?.value as { direction?: string } | null)?.direction === "down"
           : undefined;
       renderHistogram(ctx, values, timeScale, priceScale, {
-        upColor: own ?? theme?.volumeUp ?? color,
-        downColor: own ?? theme?.volumeDown ?? color,
+        upColor: own ?? (byCandle ? theme?.upColor : theme?.volumeUp) ?? color,
+        downColor: own ?? (byCandle ? theme?.downColor : theme?.volumeDown) ?? color,
         isDown: direction,
       });
       return;
@@ -430,13 +499,16 @@ export function dispatchSeries(
     return;
   }
 
-  // Generic multi-channel: render each channel as a line
+  // Generic multi-channel: render each channel as a line. A level series
+  // holds each value for a run of bars, so each run is its own flat
+  // segment rather than a line joined to the next level.
   const channels = getCachedChannels(s, rule);
   const names = [...channels.keys()];
   const colors = plainChannelColors(names, config, theme ?? DARK_THEME);
   const drawn = new Map<string, string>();
+  const renderChannel = LEVEL_RULES.has(rule.name) ? renderChannelLevels : renderChannelLine;
   names.forEach((name, i) => {
-    renderChannelLine(ctx, channels.get(name) ?? [], timeScale, priceScale, {
+    renderChannel(ctx, channels.get(name) ?? [], timeScale, priceScale, {
       color: colors[i],
       lineWidth,
     });

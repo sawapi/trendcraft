@@ -29,12 +29,20 @@ export type PresetMeta = {
 };
 
 /** Factory function type (duck-typed, matches LiveIndicatorFactory from core) */
-export type LiveIndicatorFactoryFn = (fromState?: unknown) => {
+export type LiveIndicatorFactoryFn = (
+  fromState?: unknown,
+  history?: readonly SourceCandle[],
+) => {
   next(candle: SourceCandle): { value: unknown };
   peek(candle: SourceCandle): { value: unknown };
   getState(): unknown;
   readonly count: number;
   readonly isWarmedUp: boolean;
+  /**
+   * Values for the bar slots after the last candle (`createIchimoku()`'s
+   * cloud ahead); with `candle`, after that candle as a bar still forming.
+   */
+  future?(candle?: SourceCandle): readonly unknown[];
 };
 
 // ============================================
@@ -61,13 +69,18 @@ export function resolveValue(snapshot: Record<string, unknown>, path: string): u
   return typeof v === "number" ? v : null;
 }
 
-/** Compute back-fill data by running a factory over candle history */
+/**
+ * Compute back-fill data by running a factory over candle history. The
+ * factory is shown the candles first, so a setting that depends on the
+ * whole history (Pivot Points' `period: "auto"`) is settled as the batch
+ * function settles it.
+ */
 export function computeBackfill(
   createFactory: (params: Record<string, unknown>) => LiveIndicatorFactoryFn,
   params: Record<string, unknown>,
   candles: readonly SourceCandle[],
 ): DataPoint<unknown>[] {
-  const instance = createFactory(params)();
+  const instance = createFactory(params)(undefined, candles);
   const points: DataPoint<unknown>[] = [];
   for (const candle of candles) {
     points.push({ time: candle.time, value: instance.next(candle).value });
@@ -104,7 +117,11 @@ export function buildSeriesConfig(
   // resolved against the preset meta.
   return {
     ...overrides,
-    pane: overrides?.pane ?? (meta.overlay ? "main" : snapshotName),
+    // The indicator's meta knows only price overlay or a pane of its own;
+    // the volume pane is the chart's, so the chart preset names it.
+    pane:
+      overrides?.pane ??
+      (chartPreset?.pane === "volume" ? "volume" : meta.overlay ? "main" : snapshotName),
     // A preset keyed by the indicator id (AO) cannot be found again by the
     // shape-based introspection, so its series type and bar colouring are
     // resolved here.
@@ -128,5 +145,6 @@ export function buildSeriesConfig(
       overrides?.color,
       chartPreset?.channelColors,
     ),
+    channelLabels: overrides?.channelLabels ?? chartPreset?.channelLabels,
   };
 }

@@ -163,6 +163,53 @@ describe("createLiquiditySweep", () => {
     expect(sweeps).toBeGreaterThan(0);
   });
 
+  it("reports the same sweep, swept-level origin included, as batch on every bar", () => {
+    let withOrigin = 0;
+    for (const swingPeriod of [1, 3, 5]) {
+      for (const minSweepDepth of [0, 0.5]) {
+        const options = { swingPeriod, minSweepDepth };
+        const batch = liquiditySweep(candles, options);
+        const live = createLiquiditySweep(options);
+        for (let i = 0; i < candles.length; i++) {
+          const sweep = live.next(candles[i]).value.sweep;
+          expect(sweep).toEqual(batch[i].value.sweep);
+          if (sweep) {
+            expect(sweep.sweptLevelIndex).toBeLessThan(sweep.sweepIndex);
+            expect(sweep.sweptLevelTime).toBe(candles[sweep.sweptLevelIndex ?? -1].time);
+            withOrigin++;
+          }
+        }
+      }
+    }
+    expect(withOrigin).toBeGreaterThan(0);
+  });
+
+  it("resumes a snapshot taken before the swept-level origin was kept", () => {
+    const a = createLiquiditySweep(opts);
+    for (let i = 0; i < 200; i++) a.next(candles[i]);
+    // Strip what older versions did not store.
+    const old = JSON.parse(JSON.stringify(a.getState()));
+    for (const key of ["recentSwingHigh", "recentSwingLow"]) {
+      if (old.state[key]) delete old.state[key].time;
+    }
+    for (const sweep of old.state.recentSweeps) {
+      delete sweep.sweptLevelIndex;
+      delete sweep.sweptLevelTime;
+    }
+    const b = createLiquiditySweep(opts, { fromState: old });
+    let compared = 0;
+    for (let i = 200; i < candles.length; i++) {
+      const va = a.next(candles[i]).value;
+      const vb = b.next(candles[i]).value;
+      expect(vb.isSweep).toBe(va.isSweep);
+      if (va.sweep && vb.sweep) {
+        expect(vb.sweep.sweptLevelIndex).toBe(va.sweep.sweptLevelIndex);
+        compared++;
+      }
+    }
+    expect(compared).toBeGreaterThan(0);
+  });
+
   it("detects the same set of sweeps as batch", () => {
     const liveMap = collectLive(candles, opts);
     const batchMap = collectBatch(candles, opts);

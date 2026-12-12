@@ -78,6 +78,13 @@ export type WyckoffPhaseOptions = {
   volumeMaPeriod?: number;
   /** ATR multiplier for range boundary tolerance (default: 0.5) */
   rangeTolerance?: number;
+  /**
+   * Consecutive closes outside an accumulation or distribution range that
+   * end it (default: 5). A spring or an upthrust comes back into the range
+   * quickly; closes outside the range for several bars in a row mean the
+   * range has broken.
+   */
+  rangeBreakBars?: number;
 };
 
 // ---------------------------------------------------------------------------
@@ -106,6 +113,16 @@ type DetectorState = {
   scPrice: number | null;
   arPrice: number | null;
   bcPrice: number | null;
+  // Spring bar, for the Phase C test that follows it
+  springLow: number | null;
+  springHigh: number | null;
+  springVolume: number;
+  // Price has closed above the spring bar's high since the spring
+  springRallied: boolean;
+  springTested: boolean;
+  // Consecutive closes outside the range on the side the phase must hold
+  // (below an accumulation range, above a distribution range)
+  closesOutside: number;
 };
 
 function createInitialState(): DetectorState {
@@ -121,6 +138,12 @@ function createInitialState(): DetectorState {
     scPrice: null,
     arPrice: null,
     bcPrice: null,
+    springLow: null,
+    springHigh: null,
+    springVolume: 0,
+    springRallied: false,
+    springTested: false,
+    closesOutside: 0,
   };
 }
 
@@ -169,6 +192,25 @@ function isNearLevel(price: number, level: number, tolerance: number): boolean {
   return Math.abs(price - level) <= tolerance;
 }
 
+/**
+ * Track consecutive closes outside the trading range, on the side the phase
+ * has to hold, and report when the range no longer applies.
+ *
+ * A spring (or an upthrust) leaves the range only briefly: it quickly
+ * reverses and closes back inside. A move that keeps closing outside the
+ * range for `limit` bars in a row (`rangeBreakBars`) has not come back, so it
+ * is a breakdown (or breakout), not a spring (or upthrust), and the
+ * accumulation or distribution it was part of is over.
+ *
+ * The range counts as established once the AR has set its second bound;
+ * before that, a move beyond the first bound is how the SC or BC forms.
+ */
+function isRangeAbandoned(state: DetectorState, closedOutside: boolean, limit: number): boolean {
+  if (!hasEvent(state, "AR")) return false;
+  state.closesOutside = closedOutside ? state.closesOutside + 1 : 0;
+  return state.closesOutside >= limit;
+}
+
 // ---------------------------------------------------------------------------
 // Main function
 // ---------------------------------------------------------------------------
@@ -179,6 +221,14 @@ function isNearLevel(price: number, level: number, tolerance: number): boolean {
  * Combines VSA bar analysis, swing point detection, and break-of-structure
  * signals to identify accumulation/distribution phases and their component
  * events (PS, SC, AR, ST, Spring, SOS, etc.).
+ *
+ * A spring can be followed by a test: once price has rallied off the spring
+ * (a close above the spring bar's high), a later return toward the range low
+ * that holds above the spring low on less volume than the spring is reported
+ * as `test`. When price closes below an accumulation range (or above a
+ * distribution range) for `rangeBreakBars` bars in a row (default 5), the
+ * range has broken rather than sprung back, and the phase returns to
+ * `"unknown"`.
  *
  * @param candles - Array of candles (raw or normalized)
  * @param options - Detection options
@@ -204,12 +254,14 @@ export function wyckoffPhases(
     atrPeriod = 14,
     volumeMaPeriod = 20,
     rangeTolerance = 0.5,
+    rangeBreakBars = 5,
   } = options;
   assertNonNegative("Wyckoff rangeTolerance", rangeTolerance);
   assertPeriod("Wyckoff minRangeBars", minRangeBars);
   assertPeriod("Wyckoff swingPeriod", swingPeriod);
   assertPeriod("Wyckoff atrPeriod", atrPeriod);
   assertPeriod("Wyckoff volumeMaPeriod", volumeMaPeriod);
+  assertPeriod("Wyckoff rangeBreakBars", rangeBreakBars);
 
   const normalized = ensureNormalized(candles);
 
@@ -266,34 +318,46 @@ export function wyckoffPhases(
         currentEvent = "PSY";
       }
     } else if (state.phase === "accumulation") {
-      currentEvent = detectAccumulationEvent(
-        state,
-        c,
-        barType,
-        isSwingHigh,
-        isSwingLow,
-        bosVal,
-        tolerance,
-      );
+      const closedBelow = state.rangeLow != null && c.close < state.rangeLow;
+      if (isRangeAbandoned(state, closedBelow, rangeBreakBars)) {
+        // Support gave way instead of springing back: no longer accumulation
+        resetState(state, "unknown", i, null, null);
+      } else {
+        currentEvent = detectAccumulationEvent(
+          state,
+          c,
+          barType,
+          isSwingHigh,
+          isSwingLow,
+          bosVal,
+          tolerance,
+        );
 
-      // Transition to markup
-      if (hasEvent(state, "SOS") && hasEvent(state, "LPS")) {
-        state.phase = "markup";
+        // Transition to markup
+        if (hasEvent(state, "SOS") && hasEvent(state, "LPS")) {
+          state.phase = "markup";
+        }
       }
     } else if (state.phase === "distribution") {
-      currentEvent = detectDistributionEvent(
-        state,
-        c,
-        barType,
-        isSwingHigh,
-        isSwingLow,
-        bosVal,
-        tolerance,
-      );
+      const closedAbove = state.rangeHigh != null && c.close > state.rangeHigh;
+      if (isRangeAbandoned(state, closedAbove, rangeBreakBars)) {
+        // Resistance gave way instead of turning price back: no longer distribution
+        resetState(state, "unknown", i, null, null);
+      } else {
+        currentEvent = detectDistributionEvent(
+          state,
+          c,
+          barType,
+          isSwingHigh,
+          isSwingLow,
+          bosVal,
+          tolerance,
+        );
 
-      // Transition to markdown
-      if (hasEvent(state, "SOW") && hasEvent(state, "LPSY")) {
-        state.phase = "markdown";
+        // Transition to markdown
+        if (hasEvent(state, "SOW") && hasEvent(state, "LPSY")) {
+          state.phase = "markdown";
+        }
       }
     } else if (state.phase === "markup") {
       // Look for distribution start
@@ -344,6 +408,14 @@ function detectAccumulationEvent(
   bosVal: { bullishBos: boolean; bearishBos: boolean } | undefined,
   tolerance: number,
 ): WyckoffEvent | null {
+  // Whether price had rallied off the spring before this bar. The test has to
+  // come after that rally: the bars straight after the spring are still part
+  // of the spring's own move, not a return to support.
+  const ralliedOffSpring = state.springRallied;
+  if (state.springHigh != null && c.close > state.springHigh) {
+    state.springRallied = true;
+  }
+
   // SC: Selling Climax — swing low below PS with climactic volume
   if (
     !hasEvent(state, "SC") &&
@@ -389,11 +461,35 @@ function detectAccumulationEvent(
     c.close > state.rangeLow &&
     (barType === "spring" || barType === "test")
   ) {
+    state.springLow = c.low;
+    state.springHigh = c.high;
+    state.springVolume = c.volume;
     addEvent(state, "spring");
     return "spring";
   }
 
-  // Test: low volume test near range low
+  // Test of the spring (Phase C): after price has rallied off the spring, it
+  // returns toward support but holds above the spring low, on less volume
+  // than the spring. Supply that was flushed out on the spring does not come
+  // back, so the low holds.
+  if (
+    hasEvent(state, "spring") &&
+    ralliedOffSpring &&
+    !state.springTested &&
+    !hasEvent(state, "SOS") &&
+    state.springLow != null &&
+    state.rangeLow != null &&
+    c.low > state.springLow &&
+    c.volume < state.springVolume &&
+    isNearLevel(c.low, state.rangeLow, tolerance)
+  ) {
+    state.springTested = true;
+    addEvent(state, "test");
+    return "test";
+  }
+
+  // Test without a spring: low volume test near range low. Supply can also
+  // be tested inside the range, with no spring at all.
   if (
     hasEvent(state, "ST") &&
     !hasEvent(state, "test") &&
@@ -575,4 +671,10 @@ function resetState(
   state.scPrice = null;
   state.arPrice = null;
   state.bcPrice = null;
+  state.springLow = null;
+  state.springHigh = null;
+  state.springVolume = 0;
+  state.springRallied = false;
+  state.springTested = false;
+  state.closesOutside = 0;
 }

@@ -150,13 +150,26 @@ export function createLiveCandle(
     }
   }
 
-  function warmUpIndicator(instance: ReturnType<LiveIndicatorFactory>): void {
-    for (const candle of _history) {
+  /** The candles a new indicator is warmed up with, oldest first. */
+  function warmUpCandles(): NormalizedCandle[] {
+    return [..._history, ..._completedCandles];
+  }
+
+  /**
+   * Create an instance: from its saved state, or fresh and warmed up with
+   * the history, which the factory is shown first.
+   */
+  function createInstance(
+    create: LiveIndicatorFactory,
+    savedState: unknown,
+  ): ReturnType<LiveIndicatorFactory> {
+    if (savedState) return create(savedState);
+    const history = warmUpCandles();
+    const instance = create(undefined, history);
+    for (const candle of history) {
       instance.next(candle);
     }
-    for (const candle of _completedCandles) {
-      instance.next(candle);
-    }
+    return instance;
   }
 
   // --- Register initial indicators ---
@@ -171,10 +184,7 @@ export function createLiveCandle(
   if (options.indicators) {
     for (const cfg of options.indicators) {
       const savedState = cfg.state ?? stateMap.get(cfg.name);
-      const instance = cfg.create(savedState);
-      if (!savedState) {
-        warmUpIndicator(instance);
-      }
+      const instance = createInstance(cfg.create, savedState);
       indicators.set(cfg.name, { instance, factory: cfg.create });
     }
   }
@@ -264,10 +274,7 @@ export function createLiveCandle(
       if (indicators.has(name)) {
         throw new Error(`Indicator "${name}" already registered`);
       }
-      const instance = create(state);
-      if (!state) {
-        warmUpIndicator(instance);
-      }
+      const instance = createInstance(create, state);
       indicators.set(name, { instance, factory: create });
     },
 
