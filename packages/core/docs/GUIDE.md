@@ -1822,7 +1822,7 @@ chandelier.forEach(({ time, value }) => {
 **How it works:**
 - Long stop = Highest high - (multiplier × ATR)
 - Short stop = Lowest low + (multiplier × ATR)
-- Trails price, never moves against you
+- Measured from the highest high (long) or lowest low (short) of the lookback, so it follows price, but it can move against you: the long stop falls (and the short stop rises) when ATR widens or an old extreme leaves the window. For a trailing stop, keep the running maximum of the long stop, or the running minimum of the short stop, since entry yourself
 
 ### ATR-Based Stop Levels
 
