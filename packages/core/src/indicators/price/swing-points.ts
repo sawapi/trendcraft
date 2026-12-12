@@ -182,7 +182,21 @@ export function swingPoints(
 }
 
 /**
- * Get only swing high points from the series
+ * Get only the swing high points from the series.
+ *
+ * @param candles - Array of candles (raw or normalized)
+ * @param options - Swing point options
+ * @returns Swing highs in time order, each with its bar time, the bar's high
+ *   and its index in the time-sorted candles
+ *
+ * A swing high is known only `rightBars` bars after its own bar, so using
+ * these points at their own bar (in a backtest, say) looks ahead.
+ *
+ * @example
+ * ```ts
+ * const highs = getSwingHighs(candles, { leftBars: 5, rightBars: 5 });
+ * const lastHigh = highs[highs.length - 1]?.price;
+ * ```
  */
 export function getSwingHighs(
   candles: Candle[] | NormalizedCandle[],
@@ -207,8 +221,44 @@ export function getSwingHighs(
 }
 
 /**
- * Get only swing low points from the series
+ * Get only the swing low points from the series.
+ *
+ * @param candles - Array of candles (raw or normalized)
+ * @param options - Swing point options
+ * @returns Swing lows in time order, each with its bar time, the bar's low
+ *   and its index in the time-sorted candles
+ *
+ * A swing low is known only `rightBars` bars after its own bar, so using
+ * these points at their own bar (in a backtest, say) looks ahead.
+ *
+ * @example
+ * ```ts
+ * const lows = getSwingLows(candles, { leftBars: 5, rightBars: 5 });
+ * const lastLow = lows[lows.length - 1]?.price;
+ * ```
  */
+export function getSwingLows(
+  candles: Candle[] | NormalizedCandle[],
+  options: SwingPointOptions = {},
+): Array<{ time: number; price: number; index: number }> {
+  const swings = swingPoints(candles, options);
+  const result: Array<{ time: number; price: number; index: number }> = [];
+
+  const normalized = ensureNormalized(candles);
+
+  for (let i = 0; i < swings.length; i++) {
+    if (swings[i].value.isSwingLow) {
+      result.push({
+        time: swings[i].time,
+        price: normalized[i].low,
+        index: i,
+      });
+    }
+  }
+
+  return result;
+}
+
 /**
  * A swing point with alternating high/low pattern
  */
@@ -298,26 +348,4 @@ export function getAlternatingSwingPoints(
 
   // Return last `count` points
   return merged.slice(-count);
-}
-
-export function getSwingLows(
-  candles: Candle[] | NormalizedCandle[],
-  options: SwingPointOptions = {},
-): Array<{ time: number; price: number; index: number }> {
-  const swings = swingPoints(candles, options);
-  const result: Array<{ time: number; price: number; index: number }> = [];
-
-  const normalized = ensureNormalized(candles);
-
-  for (let i = 0; i < swings.length; i++) {
-    if (swings[i].value.isSwingLow) {
-      result.push({
-        time: swings[i].time,
-        price: normalized[i].low,
-        index: i,
-      });
-    }
-  }
-
-  return result;
 }

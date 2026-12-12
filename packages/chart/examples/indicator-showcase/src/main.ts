@@ -314,13 +314,17 @@ function mount(timeframe: Timeframe, mode: Mode, selection: Selection = EMPTY_SE
     scrollSlot.prepend(scrollSlot.lastChild as Node);
   }
   // Plugins and signals capture the candles they are built from, so they are
-  // rebuilt here against the new dataset rather than carried over.
-  pluginsPanel = createPluginsPanel(scrollSlot, currentCandles, chart, {
+  // rebuilt here against the new dataset rather than carried over. In Live
+  // mode they start from the seed bars that are on screen and follow the
+  // stream from there, never from bars that have not been played yet.
+  const shownCandles = simulator ? (simulator.seedCandles as NormalizedCandle[]) : currentCandles;
+  pluginsPanel = createPluginsPanel(scrollSlot, shownCandles, chart, {
     live: simulator?.live,
     initialActive: selection.plugins,
     onChange: updateNotice,
   });
-  signalsPanel = createSignalsPanel(scrollSlot, currentCandles, chart, {
+  signalsPanel = createSignalsPanel(scrollSlot, shownCandles, chart, {
+    live: simulator?.live,
     initialActive: selection.signals,
     rsiPane,
     smaLines,

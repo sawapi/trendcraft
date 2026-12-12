@@ -40,6 +40,12 @@ jobs:
       - run: pnpm typecheck
 
       - run: pnpm test
+        env:
+          # The chart's timing tests run alone in the next step.
+          SKIP_PERF_TESTS: "1"
+
+      - name: Chart performance tests (alone)
+        run: cd packages/chart && pnpm test:perf
 
   primary:
     # Checks that run once, on the project's primary Node from .node-version,

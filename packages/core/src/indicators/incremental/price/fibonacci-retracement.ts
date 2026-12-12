@@ -71,6 +71,31 @@ type FibonacciRetracementParams = {
   levels: number[];
 };
 
+/**
+ * Create an incremental Fibonacci Retracement indicator.
+ *
+ * Tracks the most recent confirmed swing high and swing low and computes the
+ * retracement levels between them on every bar. When the swing high is the
+ * more recent of the two, `trend` is `"up"` and each level lies `ratio ×
+ * range` below the high; otherwise `trend` is `"down"` and each level lies
+ * `ratio × range` above the low. Levels are keyed by the ratio as a string
+ * (for example `"0.618"`) and stay `null` until both a swing high and a swing
+ * low are confirmed.
+ *
+ * A swing is confirmed only `rightBars` bars after its own bar, so the output
+ * lags the batch `fibonacciRetracement` by `rightBars` bars.
+ *
+ * @example
+ * ```ts
+ * const fib = createFibonacciRetracement({ leftBars: 10, rightBars: 10 });
+ * for (const candle of stream) {
+ *   const { value } = fib.next(candle);
+ *   if (value.levels && value.trend === "up" && candle.low <= value.levels["0.618"]) {
+ *     console.log(`Pulled back to the 61.8% level at ${candle.time}`);
+ *   }
+ * }
+ * ```
+ */
 export function createFibonacciRetracement(
   options: FibonacciRetracementOptions = {},
   warmUpOptions?: {

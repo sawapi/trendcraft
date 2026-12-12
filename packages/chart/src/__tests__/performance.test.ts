@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { DataLayer } from "../core/data-layer";
 import { decimateCandles, lttb } from "../core/decimation";
 import { TimeScale } from "../core/scale";
@@ -41,13 +41,36 @@ function generateLineData(count: number): DataPoint<number>[] {
  * 100k points takes ~2ms locally and has measured 57ms on CI (when it ran
  * Node 20) against a 50ms budget, for a change that did not touch the chart.
  * So on CI every budget is multiplied by CI_SLACK.
+ *
+ * CI now runs this file alone, in its own step after the other tests
+ * (`pnpm test:perf`), and prints each measured time. Once those numbers have
+ * been collected over some runs, CI_SLACK can be narrowed to fit them.
  */
-const CI_SLACK = process.env.CI && process.env.CI !== "false" ? 3 : 1;
+const IN_CI = Boolean(process.env.CI && process.env.CI !== "false");
+const CI_SLACK = IN_CI ? 3 : 1;
 
 /** A time budget in ms, widened on CI (see CI_SLACK). */
 function budget(ms: number): number {
   return ms * CI_SLACK;
 }
+
+/** Each test's measured time against its limit (budget x CI_SLACK), printed on CI. */
+const measured: { test: string; ms: number; budgetMs: number }[] = [];
+
+/** Assert that `ms` is under the budget, and record it for the CI report. */
+function expectWithin(ms: number, budgetMs: number): void {
+  const limit = budget(budgetMs);
+  measured.push({ test: expect.getState().currentTestName ?? "", ms, budgetMs: limit });
+  expect(ms).toBeLessThan(limit);
+}
+
+afterAll(() => {
+  if (!IN_CI) return;
+  const rows = measured.map(
+    (m) => `${m.ms.toFixed(2).padStart(9)} ms / ${String(m.budgetMs).padStart(5)} ms  ${m.test}`,
+  );
+  console.log(`Chart performance (measured / limit on CI):\n${rows.join("\n")}`);
+});
 
 /** Run fn multiple times and return the median elapsed ms (avoids JIT warm-up outliers) */
 function medianMs(fn: () => void, runs = 5): number {
@@ -73,7 +96,7 @@ describe("Performance", () => {
     const median = medianMs(() => dl.setCandles(candles));
 
     expect(dl.candleCount).toBe(SIZE);
-    expect(median).toBeLessThan(budget(16));
+    expectWithin(median, 16);
   });
 
   it(`100 TimeScale scrolls with ${SIZE} candles < 16ms (median of 5 runs)`, () => {
@@ -88,7 +111,7 @@ describe("Performance", () => {
       }
     });
 
-    expect(median).toBeLessThan(budget(16));
+    expectWithin(median, 16);
   });
 
   it(`100 TimeScale zooms with ${SIZE} candles < 16ms (median of 5 runs)`, () => {
@@ -102,7 +125,7 @@ describe("Performance", () => {
       }
     });
 
-    expect(median).toBeLessThan(budget(16));
+    expectWithin(median, 16);
   });
 
   it(`LTTB decimation ${SIZE} → 800 points < 16ms (median of 5 runs)`, () => {
@@ -114,7 +137,7 @@ describe("Performance", () => {
     });
 
     expect(result.points.length).toBe(800);
-    expect(median).toBeLessThan(budget(16));
+    expectWithin(median, 16);
   });
 
   it(`Candle decimation ${SIZE} → 1000 bars < 16ms (median of 5 runs)`, () => {
@@ -126,7 +149,7 @@ describe("Performance", () => {
     });
 
     expect(result.candles.length).toBe(1000);
-    expect(median).toBeLessThan(budget(16));
+    expectWithin(median, 16);
   });
 
   it(`10K DataLayer.indexAtTime lookups on ${SIZE} candles < 16ms (median of 5 runs)`, () => {
@@ -142,7 +165,7 @@ describe("Performance", () => {
       }
     });
 
-    expect(median).toBeLessThan(budget(16));
+    expectWithin(median, 16);
   });
 
   // ---- Large-scale benchmarks (100k+) ----
@@ -154,7 +177,7 @@ describe("Performance", () => {
     const median = medianMs(() => dl.setCandles(candles));
 
     expect(dl.candleCount).toBe(LARGE);
-    expect(median).toBeLessThan(budget(100));
+    expectWithin(median, 100);
   });
 
   it(`LTTB decimation ${LARGE} → 1000 points < 50ms`, () => {
@@ -166,7 +189,7 @@ describe("Performance", () => {
     });
 
     expect(result.points.length).toBe(1000);
-    expect(median).toBeLessThan(budget(50));
+    expectWithin(median, 50);
   });
 
   it(`Candle decimation ${LARGE} → 1000 bars < 50ms`, () => {
@@ -178,7 +201,7 @@ describe("Performance", () => {
     });
 
     expect(result.candles.length).toBe(1000);
-    expect(median).toBeLessThan(budget(50));
+    expectWithin(median, 50);
   });
 
   it(`10K DataLayer.indexAtTime lookups on ${LARGE} candles < 16ms (median of 5 runs)`, () => {
@@ -194,7 +217,7 @@ describe("Performance", () => {
       }
     });
 
-    expect(median).toBeLessThan(budget(16));
+    expectWithin(median, 16);
   });
 
   it(`TimeScale operations with ${LARGE} candles < 16ms (median of 5 runs)`, () => {
@@ -210,7 +233,7 @@ describe("Performance", () => {
       }
     });
 
-    expect(median).toBeLessThan(budget(16));
+    expectWithin(median, 16);
   });
 
   it(`DataLayer.setCandles with ${XLARGE} candles < 500ms`, () => {
@@ -220,7 +243,7 @@ describe("Performance", () => {
     const median = medianMs(() => dl.setCandles(candles));
 
     expect(dl.candleCount).toBe(XLARGE);
-    expect(median).toBeLessThan(budget(500));
+    expectWithin(median, 500);
   });
 
   it(`LTTB decimation ${XLARGE} → 2000 points < 200ms`, () => {
@@ -232,7 +255,7 @@ describe("Performance", () => {
     });
 
     expect(result.points.length).toBe(2000);
-    expect(median).toBeLessThan(budget(200));
+    expectWithin(median, 200);
   });
 
   it(`updateCandle throughput: 1000 updates < 25ms (${SIZE} base)`, () => {
@@ -256,6 +279,6 @@ describe("Performance", () => {
     }, 5);
 
     // updateCandle is a hot path, so we keep an upper bound rather than skip.
-    expect(median).toBeLessThan(budget(25));
+    expectWithin(median, 25);
   });
 });

@@ -35,8 +35,8 @@ function rng(seed: number) {
 
 // Fictional tickers: two distinct syllables from this list ("KOVA", "ZIQU"),
 // 24 × 23 = 552 symbols, shuffled once with a fixed seed. The syllables were
-// chosen so that no pair spells a word. Index i maps to FICTIONAL[i % 552], so
-// any 500 consecutive indices are unique, whatever the Regenerate seed.
+// chosen so that no pair spells a word. Row i maps to FICTIONAL[i % 552], so
+// the 500 rows have unique names, and Regenerate keeps them.
 const SYLLABLES = [
   ...["KO", "VA", "VO", "ZI", "ZU", "XA", "XI", "VU", "XO", "WI", "HU", "QO"],
   ...["QI", "YI", "WO", "RU", "MU", "QU", "QA", "QE", "JU", "YE", "WE", "ZE"],
@@ -56,8 +56,12 @@ function tickerSymbol(i: number): string {
   return i < FIRST.length ? FIRST[i] : FICTIONAL[i % FICTIONAL.length];
 }
 
-function makeTicker(i: number, len: number, timestamps?: number[]): Ticker {
-  const r = rng(i + 1);
+/**
+ * Row `i`'s ticker. The symbol follows the row, so Regenerate keeps the names;
+ * `seed` picks the price series.
+ */
+function makeTicker(i: number, seed: number, len: number, timestamps?: number[]): Ticker {
+  const r = rng(seed + 1);
   const drift = (r() - 0.5) * 0.0015;
   const vol = 0.005 + r() * 0.012;
   const price = 100 + r() * 50;
@@ -114,6 +118,8 @@ const themeBtn = document.getElementById("theme") as HTMLButtonElement;
 let group: SparklineGroup | null = null;
 let handles: SparklineHandle[] = [];
 let regenSeed = 0;
+/** Counts render() calls, so a late timing callback can tell it is stale. */
+let renderId = 0;
 
 type Theme = "light" | "dark";
 
@@ -146,6 +152,14 @@ function render() {
   root.innerHTML = "";
 
   const t0 = performance.now();
+  // The real draws run in the next frame (see the end of this function).
+  // This callback is queued first, so it runs first in that frame and marks
+  // where that frame's work starts; the wait for the frame is not counted.
+  const id = ++renderId;
+  let frameStart = 0;
+  requestAnimationFrame(() => {
+    frameStart = performance.now();
+  });
   const count = Number(countSel.value);
   const sessionMode = sessionSel.value;
   const useJpx = sessionMode === "jpx";
@@ -166,7 +180,7 @@ function render() {
 
   const len = useJpx ? jpxTimestamps.length : 60;
   const tickers = Array.from({ length: count }, (_, i) =>
-    makeTicker(i + regenSeed * count, len, useJpx ? jpxTimestamps : undefined),
+    makeTicker(i, i + regenSeed * count, len, useJpx ? jpxTimestamps : undefined),
   );
 
   group = createSparklineGroup({ container: root, hover: true });
@@ -175,7 +189,8 @@ function render() {
   groupEl.className = "group";
   const header = document.createElement("div");
   header.className = "group-header";
-  header.textContent = `${tickers.length} tickers`;
+  // The prices are generated, so say so next to the familiar names.
+  header.textContent = `${tickers.length} tickers · synthetic prices`;
   groupEl.appendChild(header);
   const rowsEl = document.createElement("div");
   rowsEl.className = "rows";
@@ -239,8 +254,17 @@ function render() {
 
   root.appendChild(groupEl);
 
-  const t1 = performance.now();
-  statsEl.textContent = `Rendered ${tickers.length} sparklines in ${(t1 - t0).toFixed(1)} ms (${((t1 - t0) / tickers.length).toFixed(2)} ms/ea)`;
+  // The rows reach the page only after the loop, so each sparkline is drawn
+  // for real in the group's next-frame render. Count this function's own
+  // time plus that frame's draws: this callback is queued after theirs and
+  // runs in the same frame.
+  const syncMs = performance.now() - t0;
+  statsEl.textContent = `Rendering ${tickers.length} sparklines…`;
+  requestAnimationFrame(() => {
+    if (id !== renderId) return;
+    const ms = syncMs + (performance.now() - frameStart);
+    statsEl.textContent = `Rendered ${tickers.length} sparklines in ${ms.toFixed(1)} ms (${(ms / tickers.length).toFixed(2)} ms/ea)`;
+  });
 }
 
 modeSel.addEventListener("change", render);

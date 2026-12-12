@@ -134,35 +134,6 @@ export function calculateBuyingPower(capital: number, leverage: number): number 
 }
 
 /**
- * Update margin state based on current position value.
- *
- * Recalculates equity and margin ratio. The caller is responsible for
- * checking `isMarginCall` via {@link checkMarginCall} and setting it
- * on the returned state.
- *
- * For longs the position is an asset worth its market value. For shorts
- * the account's claim is what covering would return — the entry proceeds
- * plus unrealized P&L (`entryValue + (entryValue - positionValue)`), with
- * `positionValue` being the current cover cost. The margin ratio divides
- * by `positionValue` in both cases (market exposure).
- *
- * @param state - Current margin state
- * @param positionValue - Current market value of the position (cover cost for shorts)
- * @param capital - Remaining cash not deployed in the position
- * @param direction - Position direction (default: "long")
- * @param entryValue - Entry notional (entry price × shares); required for shorts
- * @returns Updated margin state
- *
- * @example
- * ```ts
- * let state = createMarginState(10000, 2.0);
- * // Bought $20000 worth at 2x (cash 0 left), now position is worth $18000
- * state = updateMarginState(state, 18000, 0);
- * // state.equity === 0 + 18000 - 10000 - 0 = 8000
- * // state.marginRatio === 8000 / 18000 ≈ 0.44
- * ```
- */
-/**
  * Mark-to-market account equity: `cash + position claim − loan − interest`.
  *
  * The position claim is direction-signed — a long's claim is its market value,
@@ -194,6 +165,35 @@ export function accountEquity(
   return capital + positionClaim - borrowedAmount - accumulatedInterest;
 }
 
+/**
+ * Update margin state based on current position value.
+ *
+ * Recalculates equity and margin ratio. The caller is responsible for
+ * checking `isMarginCall` via {@link checkMarginCall} and setting it
+ * on the returned state.
+ *
+ * For longs the position is an asset worth its market value. For shorts
+ * the account's claim is what covering would return — the entry proceeds
+ * plus unrealized P&L (`entryValue + (entryValue - positionValue)`), with
+ * `positionValue` being the current cover cost. The margin ratio divides
+ * by `positionValue` in both cases (market exposure).
+ *
+ * @param state - Current margin state
+ * @param positionValue - Current market value of the position (cover cost for shorts)
+ * @param capital - Remaining cash not deployed in the position
+ * @param direction - Position direction (default: "long")
+ * @param entryValue - Entry notional (entry price × shares); required for shorts
+ * @returns Updated margin state
+ *
+ * @example
+ * ```ts
+ * let state = createMarginState(10000, 2.0);
+ * // Bought $20000 worth at 2x (cash 0 left), now position is worth $18000
+ * state = updateMarginState(state, 18000, 0);
+ * // state.equity === 0 + 18000 - 10000 - 0 = 8000
+ * // state.marginRatio === 8000 / 18000 ≈ 0.44
+ * ```
+ */
 export function updateMarginState(
   state: MarginState,
   positionValue: number,

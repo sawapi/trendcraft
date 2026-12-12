@@ -19,6 +19,7 @@ import {
   definePrimitive,
   filterPricePatterns,
 } from "@trendcraft/chart";
+import type { LiveSource } from "@trendcraft/chart/replay";
 import type { NormalizedCandle, PatternSignal } from "trendcraft";
 import {
   bollingerBands,
@@ -470,11 +471,29 @@ export function createSignalsPanel(
     rsiPane?: RsiPaneProvider;
     /** Mounts the SMA lines of signals with `smaLines`; without it they are not drawn. */
     smaLines?: SmaLineProvider;
+    /**
+     * In Live mode, the stream the signals follow. `candles` is then the seed
+     * history, and each completed bar recomputes the active signals from the
+     * bars streamed so far, so no signal is drawn from a bar not yet shown.
+     */
+    live?: LiveSource;
   } = {},
 ): SignalsPanelHandle {
   chartRef = chart;
-  const active = new Map<string, PluginHandle>();
+  /**
+   * Signals that are on, with their drawing. In Live mode a signal can be on
+   * with no drawing yet (`null`) until the streamed bars produce an event.
+   */
+  const active = new Map<string, PluginHandle | null>();
+  /** RSI pane each active signal was connected with, reused when it is rebuilt. */
+  const paneIds = new Map<string, string>();
+  /** The bars each signal's current drawing was built from. */
+  const drawnFrom = new Map<string, NormalizedCandle[]>();
   const toggles = new Map<string, () => void>();
+  const live = opts.live;
+  /** The bars shown so far: the seed plus the bars streamed in Live mode (a copy). */
+  const currentCandles = (): NormalizedCandle[] =>
+    live ? [...(live.completedCandles as NormalizedCandle[])] : candles;
   const panelRoot = document.createElement("div");
   panelRoot.dataset.role = "signals-panel";
   container.appendChild(panelRoot);
@@ -535,25 +554,32 @@ export function createSignalsPanel(
     const rsiPane = spec.usesRsiPane ? opts.rsiPane : undefined;
     const smaLines = spec.smaLines ? opts.smaLines : undefined;
     const toggle = () => {
-      const existing = active.get(spec.id);
-      if (existing) {
-        existing.remove();
+      if (active.has(spec.id)) {
+        active.get(spec.id)?.remove();
         active.delete(spec.id);
+        paneIds.delete(spec.id);
+        drawnFrom.delete(spec.id);
         applyActive(false);
         rsiPane?.release();
         smaLines?.release();
       } else {
         const rsiPaneId = rsiPane?.acquire() ?? DEFAULT_RSI_PANE_ID;
         if (spec.smaLines) smaLines?.acquire(spec.smaLines);
-        const handle = spec.connect(candles, { rsiPaneId });
-        if (!handle) {
+        const bars = currentCandles();
+        const handle = spec.connect(bars, { rsiPaneId });
+        if (!handle && !live) {
           rsiPane?.release();
           smaLines?.release();
           console.warn(`Signal ${spec.id} produced no events for the current dataset`);
           flashEmpty();
           return;
         }
+        // In Live mode a signal with no events yet stays on and is drawn
+        // once the streamed bars produce one.
+        if (!handle) flashEmpty();
         active.set(spec.id, handle);
+        paneIds.set(spec.id, rsiPaneId);
+        if (handle) drawnFrom.set(spec.id, bars);
         applyActive(true);
       }
     };
@@ -565,12 +591,36 @@ export function createSignalsPanel(
     if (!active.has(id)) toggles.get(id)?.();
   }
 
+  // Rebuild each active signal from the bars streamed so far. The old
+  // drawing goes first, because a signal registers its drawing under a fixed
+  // name. A rebuild that finds no events draws the previous bars again.
+  const unsubscribe = live?.on("candleComplete", () => {
+    const bars = currentCandles();
+    for (const [id, handle] of active) {
+      const spec = SPECS.find((s) => s.id === id);
+      if (!spec) continue;
+      const env = { rsiPaneId: paneIds.get(id) ?? DEFAULT_RSI_PANE_ID };
+      try {
+        handle?.remove();
+        let next = spec.connect(bars, env);
+        const previous = drawnFrom.get(id);
+        if (next) drawnFrom.set(id, bars);
+        else if (previous) next = spec.connect(previous, env);
+        active.set(id, next);
+      } catch (e) {
+        active.set(id, null);
+        console.error(`Signal ${id} could not be rebuilt`, e);
+      }
+    }
+  });
+
   return {
     getActiveIds() {
       return [...active.keys()];
     },
     destroy() {
-      for (const h of active.values()) h.remove();
+      unsubscribe?.();
+      for (const h of active.values()) h?.remove();
       active.clear();
       panelRoot.remove();
     },
