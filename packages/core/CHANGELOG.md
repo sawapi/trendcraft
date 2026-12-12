@@ -222,6 +222,9 @@ This changes every value of `cvd()`, `cvdWithSignal()`, the `cvd` and
 - `session`: the session for the `"session"` anchor; given alone, it sets
   the anchor to `"session"`.
 
+The options type is exported as `CvdOptions`, and the anchor values as
+`CvdAnchor`.
+
 `incremental.createCvd()` takes `anchor` and `session`. Its snapshot
 version is now 2: a snapshot taken before this release throws
 `version mismatch` on resume and needs a re-warm. The `cvd` and
