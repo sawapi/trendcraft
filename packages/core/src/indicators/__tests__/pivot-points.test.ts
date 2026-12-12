@@ -307,10 +307,82 @@ describe("pivotPoints with a period", () => {
   });
 
   it("does not take a day the data begins inside as a full day", () => {
-    // From the second bar of day 1: day 1 lacks its 00:00 bar.
-    const result = pivotPoints(sixHourly.slice(1), { period: "day" });
-    for (let i = 0; i < 7; i++) expect(result[i].value.pivot).toBeNull();
-    expect(result[7].value.pivot).toBeCloseTo((120 + 104 + 118) / 3, 10);
+    // From the third bar of day 1: two of its bars are missing, more than
+    // the six-hour gap between its bars.
+    const result = pivotPoints(sixHourly.slice(2), { period: "day" });
+    for (let i = 0; i < 6; i++) expect(result[i].value.pivot).toBeNull();
+    expect(result[6].value.pivot).toBeCloseTo((120 + 104 + 118) / 3, 10);
+  });
+
+  // Weekday-only daily bars from `from` (UTC midnight), `count` of them.
+  const weekdayBars = (from: number, count: number): NormalizedCandle[] => {
+    const bars: Bar[] = [];
+    for (let d = 0; bars.length < count; d++) {
+      const time = from + d * DAY;
+      const dow = new Date(time).getUTCDay();
+      if (dow === 0 || dow === 6) continue;
+      bars.push({ time, open: 100 + d, high: 103 + d, low: 97 + d, close: 101 + d });
+    }
+    return toCandles(bars);
+  };
+
+  it("uses a first month that starts after a holiday", () => {
+    // From Tuesday 2024-01-02: New Year's Day is missing, as on an exchange.
+    const bars = weekdayBars(Date.UTC(2024, 0, 2), 50);
+    const result = pivotPoints(bars, { period: "month" });
+    const jan = bars.filter((b) => b.time < Date.UTC(2024, 1, 1));
+    const feb1 = result.findIndex((r) => r.time === Date.UTC(2024, 1, 1));
+    const high = Math.max(...jan.map((b) => b.high));
+    const low = Math.min(...jan.map((b) => b.low));
+    const close = jan[jan.length - 1].close;
+    expect(result[feb1].value.pivot).toBeCloseTo((high + low + close) / 3, 10);
+  });
+
+  it("does not use a first month the data begins halfway into", () => {
+    const bars = weekdayBars(Date.UTC(2024, 0, 15), 50);
+    const result = pivotPoints(bars, { period: "month" });
+    for (const r of result) {
+      if (r.time < Date.UTC(2024, 2, 1)) expect(r.value.pivot).toBeNull();
+    }
+    const mar1 = result.findIndex((r) => r.time === Date.UTC(2024, 2, 1));
+    expect(result[mar1].value.pivot).not.toBeNull();
+  });
+
+  it("takes a first month that starts up to one bar gap late as a full one", () => {
+    // Fri 2024-10-04: three sessions (Oct 1-3) missing, no longer than the
+    // weekend gaps inside October, so the rule cannot tell it from a holiday.
+    const bars = weekdayBars(Date.UTC(2024, 9, 4), 30);
+    const result = pivotPoints(bars, { period: "month" });
+    const nov1 = result.findIndex((r) => r.time === Date.UTC(2024, 10, 1));
+    expect(result[nov1].value.pivot).not.toBeNull();
+  });
+
+  // Hourly bars of a 14:30–20:30 UTC session on weekdays, from `firstHour`
+  // of the first day.
+  const sessionBars = (firstHour: number): NormalizedCandle[] => {
+    const bars: Bar[] = [];
+    for (let d = 1; d <= 5; d++) {
+      for (let h = 0; h < 7; h++) {
+        if (d === 1 && h < firstHour) continue;
+        const time = MONDAY + d * DAY + 14.5 * HOUR + h * HOUR;
+        const p = 100 + d * 10 + h;
+        bars.push({ time, open: p, high: p + 2, low: p - 2, close: p + 1 });
+      }
+    }
+    return toCandles(bars);
+  };
+
+  it("uses a first day that starts at a session open after 00:00 UTC", () => {
+    const result = pivotPoints(sessionBars(0), { period: "day" });
+    // Day 1 (Tuesday) is 7 bars; day 2's first bar uses it.
+    expect(result[7].value.pivot).toBeCloseTo((118 + 108 + 117) / 3, 10);
+  });
+
+  it("does not use a first day the data begins mid-session", () => {
+    // Day 1 starts three hours into the session.
+    const result = pivotPoints(sessionBars(3), { period: "day" });
+    for (let i = 0; i < 11; i++) expect(result[i].value.pivot).toBeNull();
+    expect(result[11].value.pivot).not.toBeNull();
   });
 
   it("uses calendar months", () => {

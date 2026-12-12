@@ -32,11 +32,17 @@ export type PivotPointsOptions = {
    * - `'bar'`: each bar's levels come from the bar before it.
    * - `'day'` / `'week'` / `'month'`: each bar gets the levels of the
    *   previous completed UTC day, Monday-start UTC week or UTC calendar
-   *   month, so they stay the same for the whole period. A period counts
-   *   only when the data covers it from its start: the first period has no
-   *   levels, and when the first bar is not at the start of its period
-   *   (data from a Wednesday with `'week'`), the next period has none
-   *   either.
+   *   month, so they stay the same for the whole period. The first period
+   *   has no levels. It still sets the second period's levels unless the
+   *   data begins clearly inside it: later into its period than the next
+   *   period's first bar, by more than the longest gap between its bars
+   *   (data from the 15th with `'month'`, or from mid-session with
+   *   `'day'`). A holiday at the start, or a session that opens after
+   *   00:00 UTC, does not count against it. The rule cannot tell a few
+   *   missing bars from a holiday: data that starts up to about one bar
+   *   gap late (a weekend for daily bars) counts as a full period. If the
+   *   data may start partway into a period, drop the bars before the
+   *   first full one.
    * - `'auto'`: `'day'` for bars up to 15 minutes apart, `'week'` for
    *   wider intraday bars, `'month'` for daily and longer bars, judged
    *   from the median gap between bars.

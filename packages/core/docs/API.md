@@ -1584,10 +1584,17 @@ const daily = pivotPoints(intradayCandles, { period: 'day' });
 Each bar gets the levels of the previous period. With `'bar'` that is the
 previous bar. With `'day'`, `'week'` or `'month'` it is the previous
 completed period, so the levels stay the same for the whole period and step
-at its boundary; the first period has none. A period counts only when the
-data covers it from its start, so when the first bar is not at the start of
-its period (data from a Wednesday with `'week'`), the next period has no
-levels either.
+at its boundary; the first period has none. The period the data begins in
+still sets the second period's levels, unless the data begins clearly inside
+it: later into its period than the next period's first bar, by more than the
+longest gap between its bars (data from the 15th with `'month'`, or from
+mid-session with `'day'`); then the second period has no
+levels either. A holiday at the start, or a session that opens after 00:00
+UTC, does not count against it. The rule cannot tell a few missing bars from
+a holiday: data that starts up to about one bar gap late (a weekend for
+daily bars, one bar for 24/7 data) counts as a full period, and the second
+period's levels then come from it. If the data may start partway into a
+period, drop the bars before the first full one.
 
 Boundaries are in UTC, as in `resample()`: a day starts at 00:00 UTC, a week
 on Monday 00:00 UTC, a month on the 1st. Bars stamped at local midnight east

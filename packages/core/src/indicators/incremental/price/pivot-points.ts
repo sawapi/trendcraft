@@ -73,12 +73,20 @@ export type PivotPointsState = {
   /** OHLC of the last completed period; the levels are computed from it. */
   prev: PivotPeriodOhlc | null;
   /**
-   * The period in progress: its start time, its OHLC so far, and whether
-   * the data begins after its start (only the first period can). A period
-   * the data begins inside of is not used for levels. While `"auto"` has
-   * seen only one bar, `start` is that bar's time.
+   * The period in progress: its start time, its OHLC so far and the time of
+   * its last bar. While `"auto"` has seen only one bar, `start` is that
+   * bar's time.
+   *
+   * Only the period the data begins in has a `lead`: how long after the
+   * period's start its first bar came, and the longest gap between its
+   * bars so far (`maxGap`). When the next period begins, the first period
+   * counts as complete if it started no later, relative to its own start,
+   * than the next one did by more than that gap. Every later period is
+   * entered at the bar that crosses its boundary and has `lead: null`.
    */
-  current: (PivotPeriodOhlc & { start: number; partial: boolean }) | null;
+  current:
+    | (PivotPeriodOhlc & { start: number; last: number; lead: number | null; maxGap: number })
+    | null;
   /** The period in use: `"auto"` resolved, or `null` until it has seen two bars. */
   period: ResolvedPivotPeriod | null;
   count: number;
@@ -225,6 +233,27 @@ function computePivotLevels(
 
 type Tracker = Omit<PivotPointsState, "count">;
 
+/**
+ * Whether the period the data begins in can be used for levels, judged at
+ * the first bar of the next period.
+ *
+ * A first bar that is not at the period's UTC start is usual: a daily
+ * series starts after a holiday, an intraday one at the session open. So
+ * the period counts as complete when it began no later into its period
+ * than the next period does into its own, give or take the longest gap
+ * between its bars, which is how long the data itself shows the market
+ * can be closed. Data that begins a week into a month, or mid-session,
+ * starts later than that and is not used.
+ */
+function firstPeriodComplete(
+  first: { lead: number; maxGap: number },
+  nextStart: number,
+  nextFirstBar: number,
+): boolean {
+  const nextLead = nextFirstBar - nextStart;
+  return first.lead - nextLead <= first.maxGap;
+}
+
 /** The tracker after `candle`; `tracker` itself is left as it is. */
 function advance(tracker: Tracker, candle: NormalizedCandle): Tracker {
   let { prev, current, period } = tracker;
@@ -233,12 +262,17 @@ function advance(tracker: Tracker, candle: NormalizedCandle): Tracker {
     // first bar decides on the second bar.
     period = pivotPeriodForSpacing(candle.time - current.start);
     const start = periodStart(current.start, period);
-    current = { ...current, start, partial: start !== current.start };
+    current = { ...current, start, lead: current.start - start };
   }
   const start = period === null ? candle.time : periodStart(candle.time, period);
   if (current === null || period === "bar" || start !== current.start) {
-    if (current !== null && !current.partial) {
-      prev = { open: current.open, high: current.high, low: current.low, close: current.close };
+    if (current !== null) {
+      const complete =
+        current.lead === null ||
+        firstPeriodComplete({ lead: current.lead, maxGap: current.maxGap }, start, candle.time);
+      if (complete) {
+        prev = { open: current.open, high: current.high, low: current.low, close: current.close };
+      }
     }
     current = {
       start,
@@ -246,14 +280,18 @@ function advance(tracker: Tracker, candle: NormalizedCandle): Tracker {
       high: candle.high,
       low: candle.low,
       close: candle.close,
-      // Only the period the data begins in can be partial: every later one
-      // is entered at the bar that crosses its boundary.
-      partial: current === null && start !== candle.time,
+      last: candle.time,
+      // Only the period the data begins in gets a lead: every later one is
+      // entered at the bar that crosses its boundary.
+      lead: current === null ? candle.time - start : null,
+      maxGap: 0,
     };
   } else {
     current = {
       start: current.start,
-      partial: current.partial,
+      lead: current.lead,
+      maxGap: current.lead === null ? 0 : Math.max(current.maxGap, candle.time - current.last),
+      last: candle.time,
       open: current.open,
       high: Math.max(current.high, candle.high),
       low: Math.min(current.low, candle.low),
@@ -274,10 +312,15 @@ function levelsOf(method: PivotMethod, tracker: Tracker): PivotPointsValue {
  * Each bar gets the levels computed from the previous period's high, low
  * and close (and open, for Woodie and DeMark). With the default
  * `period: "bar"` that period is the previous bar; with `"day"`, `"week"`
- * or `"month"` the levels stay the same for a whole UTC period. A period
- * counts only when the data covers it from its start, so when the first
- * bar is not at the start of its period, that period and the next have no
- * levels.
+ * or `"month"` the levels stay the same for a whole UTC period. The first
+ * period has no levels. The period the data begins in is used for the
+ * second period's levels unless the data begins clearly inside it: later
+ * into its period than the next period's first bar, by more than the
+ * longest gap between its bars (data from the 15th of a month, or from
+ * mid-session). A holiday or a session open after 00:00 UTC does not
+ * count against it, and neither does data that starts up to about one bar
+ * gap late (a weekend for daily bars), which the rule cannot tell from a
+ * holiday.
  *
  * `"auto"` is settled before any bar is fed, from the median gap of
  * `warmUpOptions.periodFrom` (or of `warmUp`), the same way `pivotPoints()`
