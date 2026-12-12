@@ -738,6 +738,45 @@ const result = atr(candles, { period: 14 });
 
 ---
 
+#### `historicalVolatility(candles, options)`
+
+ヒストリカル・ボラティリティ（終値ベース）。`period` 本の対数リターンの標本標準偏差を年率にし、% で返す（`標準偏差 × √annualFactor × 100`）。
+
+```typescript
+const hv = historicalVolatility(candles, { period: 20 });
+// 6.5 時間のセッションの 1 時間足（1 日 7 本）：1 年は 252 × 7 本
+const hvHourly = historicalVolatility(candles, { annualFactor: 252 * 7 });
+```
+
+**オプション:**
+| オプション | 型 | デフォルト | 説明 |
+|------------|------|---------|------|
+| `period` | `number` | `20` | 窓に入るリターンの数（2 以上） |
+| `annualFactor` | `number` | `252` | 1 年あたりの足の数。252 は株式市場の日足向け。ほかの足では 1 年の本数を渡す（暗号資産の日足は 365、日中足は 252 × 1 セッションの本数） |
+| `source` | `PriceSource` | `'close'` | リターンを取る価格 |
+
+**戻り値:** `Series<number | null>`（年率 %、`period` 本のリターンがそろうまで null）
+
+---
+
+#### `garmanKlass(candles, options)`
+
+Garman-Klass ボラティリティ。各足の始値・高値・安値・終値から推定し、終値ベースより効率がよい。`historicalVolatility()` と同じく年率 % で返す。
+
+```typescript
+const gk = garmanKlass(candles, { period: 20 });
+```
+
+**オプション:**
+| オプション | 型 | デフォルト | 説明 |
+|------------|------|---------|------|
+| `period` | `number` | `20` | 窓に入る足の数 |
+| `annualFactor` | `number` | `252` | 1 年あたりの足の数（`historicalVolatility()` を参照） |
+
+**戻り値:** `Series<number | null>`（年率 %）
+
+---
+
 #### `donchianChannel(candles, options)`
 
 ドンチャンチャネル。

@@ -739,6 +739,45 @@ const result = atr(candles, { period: 14 });
 
 ---
 
+#### `historicalVolatility(candles, options)`
+
+Historical (close-to-close) volatility: the sample standard deviation of log returns over `period`, annualized and in percent (`StdDev × √annualFactor × 100`).
+
+```typescript
+const hv = historicalVolatility(candles, { period: 20 });
+// Hourly bars of a 6.5-hour session (7 bars a day): 252 × 7 bars a year
+const hvHourly = historicalVolatility(candles, { annualFactor: 252 * 7 });
+```
+
+**Options:**
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `period` | `number` | `20` | Returns in the window (at least 2) |
+| `annualFactor` | `number` | `252` | Bars per year. 252 fits daily bars of a stock market; for other bars give the number of bars a year (365 for daily crypto, 252 × bars per session for intraday) |
+| `source` | `PriceSource` | `'close'` | Price the returns are taken from |
+
+**Returns:** `Series<number | null>` (annualized %, null until there are `period` returns)
+
+---
+
+#### `garmanKlass(candles, options)`
+
+Garman-Klass volatility: an estimator from each bar's open, high, low and close, more efficient than close-to-close volatility. Annualized and in percent, like `historicalVolatility()`.
+
+```typescript
+const gk = garmanKlass(candles, { period: 20 });
+```
+
+**Options:**
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `period` | `number` | `20` | Bars in the window |
+| `annualFactor` | `number` | `252` | Bars per year (see `historicalVolatility()`) |
+
+**Returns:** `Series<number | null>` (annualized %)
+
+---
+
 #### `donchianChannel(candles, options)`
 
 Donchian Channel.
