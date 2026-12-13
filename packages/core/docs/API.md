@@ -6264,7 +6264,8 @@ console.log('Info:', result.info);
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `GapDetectionOptions.maxGapMultiplier` | `number` | `3` | Max gap as multiple of expected interval |
-| `GapDetectionOptions.skipWeekends` | `boolean` | `true` | Skip weekends in gap calculation |
+| `GapDetectionOptions.skipWeekends` | `boolean` | `true` | Skip weekends in gap calculation (ignored when `calendar` is given) |
+| `GapDetectionOptions.calendar` | `{ isTradingDay(date): boolean }` | — | Measure gaps in trading time: closed days between two bars, and the usual break between sessions, are taken off before `maxGapMultiplier` is applied. Overnight, weekend and holiday breaks are not reported; a hole running into them, or a missing trading day, is once the missing time is over the threshold. `isTradingDay` receives 00:00 UTC of each date (read it with `getUTC*`). No session hours: a lunch break is still a gap, and for sessions across 00:00 UTC (FX, Sydney) weekends are reported, so leave it out there. Throws without `isTradingDay` |
 | `SpikeDetectionOptions.maxPriceChangePercent` | `number` | `20` | Max single-bar price change (%) |
 | `VolumeAnomalyOptions.zScoreThreshold` | `number` | `4` | Z-score threshold |
 | `VolumeAnomalyOptions.lookback` | `number` | `20` | Lookback period for mean/std |

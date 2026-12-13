@@ -6202,7 +6202,8 @@ console.log('情報:', result.info);
 | オプション | 型 | デフォルト | 説明 |
 |------------|------|---------|------|
 | `GapDetectionOptions.maxGapMultiplier` | `number` | `3` | 予想間隔の倍数としての最大ギャップ |
-| `GapDetectionOptions.skipWeekends` | `boolean` | `true` | ギャップ計算で週末をスキップ |
+| `GapDetectionOptions.skipWeekends` | `boolean` | `true` | ギャップ計算で週末をスキップ（`calendar` を渡したときは使わない） |
+| `GapDetectionOptions.calendar` | `{ isTradingDay(date): boolean }` | — | 間隔を取引時間で測る。2 本の足の間の休場日と、ふだんのセッション間の休み（データ内の中央値）を差し引いてから `maxGapMultiplier` で判定する。夜・週末・休場日の休みは報告しない。それにかかる穴や、取引日の抜けは、抜けた時間がしきい値を超えれば報告する。`isTradingDay` には各日付の 00:00 UTC が渡る（`getUTC*` で読む）。取引時間は持たないので、昼休みは報告される。UTC 0 時をまたぐセッション（FX、シドニー）では週末も報告されるので、その場合は渡さない。`isTradingDay` がないと例外を投げる |
 | `SpikeDetectionOptions.maxPriceChangePercent` | `number` | `20` | 1バーの最大価格変動 (%) |
 | `VolumeAnomalyOptions.zScoreThreshold` | `number` | `4` | Zスコア閾値 |
 | `VolumeAnomalyOptions.lookback` | `number` | `20` | 平均/標準偏差の計算期間 |

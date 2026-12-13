@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+### Added — `detectGaps` and `validateCandles` read a trading calendar
+
+`GapDetectionOptions` takes a `calendar`: any object with
+`isTradingDay(date)`. Gaps are then measured in trading time. The closed
+days between two bars are taken off the elapsed time, and so is the usual
+break between sessions (the lower quartile over consecutive sessions in
+the data).
+What remains is judged by `maxGapMultiplier`, as it is within one day. So
+overnight, weekend and holiday breaks are not reported. A hole that runs
+into or across them, or a missing trading day, is reported once it is long
+enough. A year of US 5-minute bars, with no bar missing, gave 204 warnings
+without a calendar and 4 with one: the three early closes and the night
+the clocks went back, each longer than the usual break.
+
+Without a calendar, intraday bars got a warning every night, and the docs
+suggested attaching `isTradingDay` for holiday-aware gap detection although
+nothing read it.
+
+`isTradingDay` receives 00:00 UTC of each date. The calendar has no session
+hours, so a lunch break is still a gap, and for a market whose sessions
+run across 00:00 UTC (FX, Sydney) weekends and holidays are reported: the
+calendar is for markets whose sessions sit within a UTC date. When a calendar is given, `skipWeekends` is not used. A calendar
+without `isTradingDay`, such as a `TradingCalendar` preset, throws a
+`TypeError`.
 ### Changed — the average ATR% is named `avgAtrPercent`
 
 Screening's `atrPercent` was the average ATR% over the last 252 bars,
