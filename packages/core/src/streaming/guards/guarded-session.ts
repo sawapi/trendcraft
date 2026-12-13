@@ -237,7 +237,13 @@ export function createGuardedSession(
     },
 
     close(): SessionEvent[] {
-      return inner.close();
+      const events = inner.close();
+      const candleEvent = events.find((e) => e.type === "candle");
+      if (!candleEvent) return events;
+      // The flushed candle goes through the guards as one completed by a
+      // trade would, judged at the candle's end: the earliest time a trade
+      // completing it could have come.
+      return applyGuards(events, candleEvent.candle.time + sessionOptions.intervalMs);
     },
 
     riskGuard,

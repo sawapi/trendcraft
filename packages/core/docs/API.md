@@ -5610,6 +5610,8 @@ session.riskGuard?.reportTrade(-200, Date.now());
 | `riskGuard` | `RiskGuard \| null` | RiskGuard instance (null if not configured) |
 | `timeGuard` | `TimeGuard \| null` | TimeGuard instance (null if not configured) |
 
+`close()` flushes the forming candle and passes its events through the guards as `onTrade()` does, judged at the candle's end (`candle.time + intervalMs`): an entry there that a later trade would have had blocked is blocked.
+
 ---
 
 ### Layer 6: Position Management
@@ -5775,6 +5777,8 @@ ws.on("trade", (data) => {
 | `closePosition(time, price)` | `ManagedEvent[]` | Manually close current position |
 | `updateStopLoss(price)` | `void` | Update stop loss price |
 | `updateTakeProfit(price)` | `void` | Update take profit price |
+
+`close()` flushes the forming candle and closes a position still open at that candle's close (`force-close`). An `entry` event from that last candle is returned but opens no position, since it would open and close on the same candle.
 
 ---
 

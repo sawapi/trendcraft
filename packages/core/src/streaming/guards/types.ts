@@ -6,7 +6,7 @@
  */
 
 import type { NormalizedCandle } from "../../types";
-import type { IndicatorSnapshot, SessionState, TradingSession } from "../types";
+import type { IndicatorSnapshot, SessionEvent, SessionState, TradingSession } from "../types";
 
 // ============================================
 // RiskGuard Types (Circuit Breaker)
@@ -333,6 +333,11 @@ export type GuardedTradingSession = Omit<TradingSession, "getState"> & {
   riskGuard: RiskGuard | null;
   /** TimeGuard instance (null if not configured) */
   timeGuard: TimeGuard | null;
+  /**
+   * Close the session: flush the forming candle and pass its events through
+   * the guards, judged at the candle's end (`candle.time + intervalMs`).
+   */
+  close(): SessionEvent[];
   /** Serialize full guarded session state */
   getState(): GuardedSessionState;
 };

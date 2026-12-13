@@ -5555,6 +5555,8 @@ session.riskGuard?.reportTrade(-200, Date.now());
 | `riskGuard` | `RiskGuard \| null` | RiskGuardインスタンス（未設定時はnull） |
 | `timeGuard` | `TimeGuard \| null` | TimeGuardインスタンス（未設定時はnull） |
 
+`close()` は形成中の足を確定させ、そのイベントを `onTrade()` と同じようにガードに通します。判定の時刻は足の終わり（`candle.time + intervalMs`）です。次のトレードで確定していれば止められたエントリーは、close() でも止められます。
+
 ---
 
 ### Layer 6: ポジション管理
@@ -5720,6 +5722,8 @@ ws.on("trade", (data) => {
 | `closePosition(time, price)` | `ManagedEvent[]` | 手動でポジションを決済 |
 | `updateStopLoss(price)` | `void` | ストップロス価格を更新 |
 | `updateTakeProfit(price)` | `void` | テイクプロフィット価格を更新 |
+
+`close()` は形成中の足を確定させ、まだ開いているポジションをその足の終値で決済します（`force-close`）。その最後の足で出た `entry` イベントは返しますが、ポジションは開きません。同じ足で開いて閉じることになるためです。
 
 ---
 

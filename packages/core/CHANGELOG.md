@@ -355,6 +355,22 @@ passed. Candles that complete inside the zone
 still each bring one, as before. `GuardedSessionState` gains an optional
 `lastTradeTime`; a state saved without it still loads.
 
+### Changed — `close()` of a guarded or managed session no longer bypasses the guards
+
+`GuardedSession.close()` returned the events of the flushed candle without
+the guards, so an entry the next trade would have had blocked (outside the
+trading window, over the risk limits) came through when the candle was
+completed by `close()` instead. It now goes through the same guards,
+judged at the candle's end (`candle.time + intervalMs`).
+
+`ManagedSession.close()` opened a position on an entry from that last
+candle and closed it at once on the same candle, recording a trade made of
+fees alone: with a 0.1% commission rate and 100,000 of capital at 105, a
+trade from 105 to 105 with a P&L of -199.92, which also counted toward the
+risk guard's daily trades. The `entry` event is still returned, but no
+position is opened. A position opened before is still closed at the last
+candle's close.
+
 ## [0.7.0] - 2026-12-13
 
 This release adds pivot levels per day, week or month, the Ichimoku cloud
