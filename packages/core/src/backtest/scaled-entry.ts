@@ -553,14 +553,21 @@ export function runBacktestScaled(
     } else {
       // === Position management ===
 
-      // Fold this bar into the peak and trough before trigger checks
-      // (mirrors the single-entry engine's ordering)
-      if (candle.high > position.peakPrice) {
-        position.peakPrice = candle.high;
-      }
-      if (candle.low < position.troughPrice) {
-        position.troughPrice = candle.low;
-      }
+      // Fold this bar into the peak and trough before trigger checks, except
+      // in `intraday` mode, where the order of the high and the low within
+      // the bar is unknown: the trailing stop is then checked against the
+      // bars before this one and the bar is folded afterwards (mirrors the
+      // single-entry engine).
+      const foldBar = (pos: ScaledPosition): void => {
+        if (candle.high > pos.peakPrice) {
+          pos.peakPrice = candle.high;
+        }
+        if (candle.low < pos.troughPrice) {
+          pos.troughPrice = candle.low;
+        }
+      };
+      const deferFold = slTpMode === "intraday";
+      if (!deferFold) foldBar(position);
 
       let shouldExit = false;
       let exitPrice = candle.close;
@@ -787,6 +794,8 @@ export function runBacktestScaled(
           }
         }
       }
+
+      if (deferFold && position !== null) foldBar(position);
     }
     equityCurve[i] = markToMarketEquity(candle.close);
   }

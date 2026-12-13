@@ -246,8 +246,9 @@ describe("Scale Out", () => {
       expect(result.trades[0].exitPrice).toBeCloseTo(105, 0);
       expect(result.trades[0].isPartial).toBe(true);
 
-      // Second trade is stop loss at 92
-      expect(result.trades[1].exitPrice).toBeCloseTo(92, 0);
+      // Second trade is the stop loss. The 90 bar opens at 89.1, below the
+      // 92 stop, so it gaps through and fills at the open.
+      expect(result.trades[1].exitPrice).toBeCloseTo(89.1, 6);
       expect(result.trades[1].returnPercent).toBeLessThan(0);
     });
 
@@ -272,8 +273,9 @@ describe("Scale Out", () => {
       // First trade is partial at 105
       expect(result.trades[0].exitPrice).toBeCloseTo(105, 0);
 
-      // Second trade is breakeven exit at 100
-      expect(result.trades[1].exitPrice).toBeCloseTo(100, 0);
+      // Second trade is the breakeven exit. The 99 bar opens at 98.01, below
+      // the 100 stop, so it gaps through and fills at the open.
+      expect(result.trades[1].exitPrice).toBeCloseTo(98.01, 6);
     });
   });
 

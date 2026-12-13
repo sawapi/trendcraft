@@ -179,7 +179,8 @@ describe("backtest position sizing", () => {
     expect(ctx.entryPrice).toBe(100);
     expect(ctx.proposedShares).toBeCloseTo(10_000, 6);
     expect(ctx.direction).toBe("long");
-    expect(ctx.index).toBe(21);
+    // The signal bar, not the fill bar (21) whose range is not yet known
+    expect(ctx.index).toBe(20);
     expect(ctx.atr).toBeCloseTo(2, 6);
     expect(closedTradesAtEntry).toBe(0);
   });
@@ -260,5 +261,57 @@ describe("backtest position sizing", () => {
     expect(result.trades.length).toBe(1);
     // 100 shares × +20 = +2,000
     expect(result.finalCapital).toBeCloseTo(CAPITAL + 2_000, 6);
+  });
+
+  describe("sizes from the signal bar, not the fill bar", () => {
+    // UP_20 with the fill bar (21) widened to 70-130. Its open is still 100,
+    // known at the fill; its high, low and the ATR that includes them are
+    // not known when the order is placed at bar 20.
+    const WIDE_FILL_BAR = UP_20.map((c, i) => (i === 21 ? { ...c, high: 130, low: 70 } : c));
+
+    it("atr-based uses the signal bar's ATR with next-bar-open", () => {
+      const result = runBacktest(WIDE_FILL_BAR, ENTRY, EXIT, {
+        capital: CAPITAL,
+        fillMode: "next-bar-open",
+        sizing: { method: "atr-based", riskPercent: 1, atrMultiplier: 2 },
+      });
+      // ATR 2 at bar 20 → stop distance 4 → 10k / 4 = 2500 shares → +20
+      // each = +50k, as on UP_20. The fill bar's ATR (about 6.1) sized it
+      // about a third of that.
+      expect(result.trades.length).toBe(1);
+      expect(result.finalCapital).toBeCloseTo(1_050_000, 6);
+    });
+
+    it("custom sizing sees the signal bar with next-bar-open", () => {
+      let ctx: BacktestSizingContext | null = null;
+      runBacktest(WIDE_FILL_BAR, ENTRY, EXIT, {
+        capital: CAPITAL,
+        fillMode: "next-bar-open",
+        sizing: {
+          method: "custom",
+          calculate: (c) => {
+            ctx = c;
+            return 100;
+          },
+        },
+      });
+      const seen = ctx as unknown as BacktestSizingContext;
+      expect(seen.index).toBe(20);
+      expect(seen.candle).toEqual(WIDE_FILL_BAR[20]);
+      expect(seen.atr).toBeCloseTo(2, 6);
+      // The fill price is known at the fill
+      expect(seen.entryPrice).toBe(100);
+    });
+
+    it("atr-based uses the signal bar's ATR when a limit order fills later", () => {
+      const result = runBacktest(WIDE_FILL_BAR, ENTRY, EXIT, {
+        capital: CAPITAL,
+        orderType: { type: "limit", price: 100 },
+        sizing: { method: "atr-based", riskPercent: 1, atrMultiplier: 2 },
+      });
+      expect(result.trades.length).toBe(1);
+      expect(result.trades[0].entryTime).toBe(WIDE_FILL_BAR[21].time);
+      expect(result.finalCapital).toBeCloseTo(1_050_000, 6);
+    });
   });
 });

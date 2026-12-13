@@ -6,6 +6,7 @@
 
 import type { NormalizedCandle } from "../types";
 import type { OptimizationMetric } from "../types/optimization";
+import { isMinimizingMetric } from "./metrics";
 
 /**
  * A walk-forward window together with the history in front of it.
@@ -121,6 +122,11 @@ function averageDefined(values: number[]): number {
  * drift apart again — the anchored copy had lost "mar" from its key list and
  * averaged NaN periods as 0.
  *
+ * The ratio is 1 when out-of-sample is as good as in-sample or better, and
+ * falls toward 0 as it gets worse. For `maxDrawdown` (smaller is better) it
+ * is in-sample drawdown / out-of-sample drawdown, capped at 1, with each
+ * drawdown floored at 1 percentage point.
+ *
  * @example
  * ```ts
  * const inSample = {
@@ -182,6 +188,13 @@ export function aggregateInOutMetrics(
     // Includes Infinity on both sides (no losing trade in or out of
     // sample), where the ratio below would be Infinity / Infinity = NaN.
     stabilityRatio = 1;
+  } else if (isMinimizingMetric(primaryMetric)) {
+    // Smaller is better (maxDrawdown, in percent, never negative): a deeper
+    // drawdown out of sample than in sample lowers the ratio, a shallower one
+    // caps at 1. Both sides are floored at 1 percentage point, so a
+    // near-zero in-sample drawdown does not turn a tiny out-of-sample one
+    // into zero stability (0% against 0.1% scores 1, 0% against 4% 0.25).
+    stabilityRatio = Math.min(1, Math.max(avgIn, 1) / Math.max(avgOut, 1));
   } else if (avgIn === 0) {
     stabilityRatio = avgOut >= 0 ? 1 : 0;
   } else if (avgIn < 0 && avgOut < 0) {

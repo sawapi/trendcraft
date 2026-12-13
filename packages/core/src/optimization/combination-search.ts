@@ -18,6 +18,7 @@ import {
   checkConstraint,
   compareMetricBestFirst,
   getMetricValue,
+  isMinimizingMetric,
 } from "./metrics";
 
 /**
@@ -256,6 +257,8 @@ export function combinationSearch(
     requiredEntryConditions = [],
   } = options;
   assertOptimizerKeywords("combinationSearch", { metric, constraints });
+  // maxDrawdown is better when smaller.
+  const minimize = isMinimizingMetric(metric);
 
   // Find required conditions in the pools
   const requiredEntryDefs = entryConditions.filter((c) => requiredEntryConditions.includes(c.name));
@@ -399,7 +402,7 @@ export function combinationSearch(
         // Update best if passes constraints AND has a score.
         if (passedConstraints && scored) {
           validCombinations++;
-          if (score > bestScore) {
+          if (bestResult === null || compareMetricBestFirst(score, bestScore, minimize) < 0) {
             bestScore = score;
             bestResult = entry;
           }
@@ -413,7 +416,7 @@ export function combinationSearch(
 
   // Sort results by score, best first: Infinity (a profit factor with no
   // losing trade) on top, NaN (an undefined ratio) at the end.
-  results.sort((a, b) => compareMetricBestFirst(a.score, b.score));
+  results.sort((a, b) => compareMetricBestFirst(a.score, b.score, minimize));
 
   return {
     bestResult,

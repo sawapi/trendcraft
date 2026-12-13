@@ -24,6 +24,8 @@ import {
   checkConstraint,
   compareMetricBestFirst,
   getMetricValue,
+  isMinimizingMetric,
+  isUnrankedRun,
 } from "./metrics";
 
 /**
@@ -149,6 +151,8 @@ export function gridSearch(
     paramFilter,
   } = options;
   assertOptimizerKeywords("gridSearch", { metric, constraints });
+  // maxDrawdown is better when smaller.
+  const minimize = isMinimizingMetric(metric);
 
   // Check total combinations
   const totalCombinations = countCombinations(parameterRanges);
@@ -167,7 +171,7 @@ export function gridSearch(
 
   // Run backtests and collect results
   const results: OptimizationResultEntry[] = [];
-  let bestScore = Number.NEGATIVE_INFINITY;
+  let bestScore: number | null = null;
   let bestParams: Record<string, number> | null = null;
   let validCombinations = 0;
 
@@ -229,7 +233,9 @@ export function gridSearch(
       // undefined score cannot be ranked.
       // Infinity is a score: a profit factor with no losing trade, which
       // ranks above every finite one.
-      const scored = !Number.isNaN(score);
+      // A run without trades has no drawdown, so for a metric where smaller
+      // is better it would beat every strategy that actually traded.
+      const scored = !Number.isNaN(score) && !isUnrankedRun(backtest.tradeCount, metric);
       if (keepAllResults || (passedConstraints && scored)) {
         results.push(entry);
       }
@@ -237,7 +243,7 @@ export function gridSearch(
       // Update best if passes constraints AND has a score.
       if (passedConstraints && scored) {
         validCombinations++;
-        if (score > bestScore) {
+        if (bestScore === null || compareMetricBestFirst(score, bestScore, minimize) < 0) {
           bestScore = score;
           bestParams = { ...params };
         }
@@ -249,12 +255,19 @@ export function gridSearch(
   }
 
   // Sort results by score, best first: Infinity (a profit factor with no
-  // losing trade) on top, NaN (an undefined ratio) at the end.
-  results.sort((a, b) => compareMetricBestFirst(a.score, b.score));
+  // losing trade) on top, NaN (an undefined ratio) at the end. For
+  // maxDrawdown, the smallest drawdown comes first, and runs without trades
+  // (kept only with keepAllResults) come after every run that traded.
+  results.sort((a, b) => {
+    const ua = isUnrankedRun(a.backtest.tradeCount, metric);
+    const ub = isUnrankedRun(b.backtest.tradeCount, metric);
+    if (ua !== ub) return ua ? 1 : -1;
+    return compareMetricBestFirst(a.score, b.score, minimize);
+  });
 
   return {
     bestParams: validCombinations > 0 ? bestParams : null,
-    bestScore: bestScore === Number.NEGATIVE_INFINITY ? null : bestScore,
+    bestScore,
     metric,
     totalCombinations,
     validCombinations,

@@ -862,7 +862,7 @@ const result = gridSearch(candles, (params) => ({
   param('short', 5, 20, 5),   // param(name, min, max, step): 5, 10, 15, 20
   param('long', 25, 75, 25),  // 25, 50, 75
 ], {
-  metric: 'sharpe',  // or 'calmar' | 'mar' | 'profitFactor' | 'recoveryFactor' | 'returns' | 'winRate' | 'tradeCount' | 'maxDrawdown'
+  metric: 'sharpe',  // or 'calmar' | 'mar' | 'profitFactor' | 'recoveryFactor' | 'returns' | 'winRate' | 'tradeCount' | 'maxDrawdown' (minimized)
   constraints: [constraint('winRate', '>=', 40), constraint('maxDrawdown', '<=', 30)],
 });
 
@@ -870,7 +870,7 @@ const result = gridSearch(candles, (params) => ({
 const top10 = result.results.slice(0, 10);
 ```
 
-Returns `GridSearchResult` with `results[]`, `totalCombinations`, `validCombinations`, `bestParams: Record<string, number> | null`, `bestScore: number | null`, `metric`. `bestParams`/`bestScore` are `null` when no combination passed constraints — guard with `result.bestScore ?? 0` or `result.validCombinations > 0`.
+Returns `GridSearchResult` with `results[]`, `totalCombinations`, `validCombinations`, `bestParams: Record<string, number> | null`, `bestScore: number | null`, `metric`. `bestParams`/`bestScore` are `null` when no combination passed constraints — guard with `result.bestScore ?? 0` or `result.validCombinations > 0`. `maxDrawdown` is minimized; runs without trades never become best, are dropped from `results` (sorted last with `keepAllResults`) and are ignored by `extractSensitivityData`/`computeRecommendedParams`; every other metric is maximized. Walk-forward stability follows the same direction.
 
 ### `gridSearchFromJSON(candles, strategy, ranges, registry, options?)`
 JSON-first variant. `strategy: StrategyJSON`, `ranges: PathParameterRange[]` where each range is `{ path: "entry.0.shortPeriod", min, max, step }`. Path syntax is `<bucket>.<leafIndex>.<paramName>` — `bucket` is `"entry"` or `"exit"`, `leafIndex` is depth-first leaf order across AND/OR/NOT, `paramName` is the registry param key. Returns the same `GridSearchResult` shape, with `bestParams` keyed by path so callers plug it back into `applyParamOverrides(strategy, bestParams)` to get the tuned strategy. Throws on invalid paths (use `gridSearchFromJSONSafe` for `Result`-returning variant).

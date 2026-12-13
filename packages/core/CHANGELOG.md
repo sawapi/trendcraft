@@ -75,6 +75,82 @@ follows them. The function returned nothing unless it had
 `lookback: 60`, a squeeze on bar 69 was reported with the full data but not
 for the first 70. Each bar is now judged on the candles up to it alone.
 
+### Breaking — optimizing on `maxDrawdown` picked the deepest drawdown
+
+`gridSearch()`, `combinationSearch()` and the walk-forward analyses ranked
+`metric: "maxDrawdown"` like every other metric, larger first, so they
+returned the parameters with the deepest drawdown. With a 20% dip that
+holding 2 bars avoids and holding 8 or 14 bars rides through, the search
+returned a 20% drawdown as best instead of 0%. Walk-forward stability was
+inverted the same way (10% in sample and 20% out of sample scored 1, fully
+stable), and the "out-of-sample positive" test of the walk-forward
+recommendation always passed, since a drawdown is never negative.
+
+`maxDrawdown` is now minimized. A grid-search run without trades has no
+drawdown and would win every time, so with `maxDrawdown` it never becomes
+`bestParams`, is not counted in `validCombinations`, is dropped from
+`results` (sorted after every run that traded when `keepAllResults` is
+set), and is ignored by `extractSensitivityData()` and
+`computeRecommendedParams()`. `combinationSearch()` already skipped runs
+without trades. Walk-forward stability for `maxDrawdown` is in-sample
+drawdown ÷ out-of-sample drawdown, each floored at 1 percentage point and
+capped at 1 (0.5 in the example above; 0% against 0.1% scores 1, not 0),
+and the recommendation checks for a positive average out-of-sample return
+instead. Other metrics are unchanged.
+
+Migration: nothing to change in code. Runs optimized on `maxDrawdown` now
+return the shallowest drawdown; re-run them if you stored their results.
+
+### Breaking — `atr-based` and `custom` sizing read the fill bar's range
+
+With `fillMode: "next-bar-open"` or an `orderType`, `runBacktest()` sized
+an entry with the ATR and candle of the bar it filled on. That bar's high,
+low and close, and an ATR that includes them, are not known when the order
+is placed, and a wide fill bar shrank the position after the fact: on flat
+bars with ATR 2, widening only the fill bar to 70–130 cut an `atr-based`
+entry (1% risk, 2× ATR) from 2,500 shares to about 814.
+
+Sizing now uses the signal bar, the bar the entry was decided on: its ATR
+for `atr-based`, and its candle, index and ATR in the `custom` callback's
+context (`ctx.index` is the signal bar, one before the fill with
+`next-bar-open`). `ctx.entryPrice` is still the fill price. `same-bar-close`
+entries are unchanged, since there the signal bar is the fill bar.
+
+Migration: a `custom` callback that reads `candles[ctx.index]`, `ctx.candle`
+or `ctx.atr` now sees the signal bar. With `next-bar-open`, the fill bar is
+`ctx.index + 1`, and `ctx.entryPrice` is the fill price (that bar's open
+with slippage). Reading that bar's high, low or close sizes on prices not
+known when the order is placed.
+
+### Breaking — `slTpMode: "intraday"` filled gapped stops at the stop and assumed the high came first
+
+Two fixes to how `runBacktest()` and `runBacktestScaled()` read a bar in
+`slTpMode: "intraday"`:
+
+- A stop on a bar that opened beyond it filled at the stop price, a price
+  that never traded. With a 5% stop on a long from 100 and a next bar of
+  80–82, the exit was 95 (−5%) instead of 80. A stop loss, ATR stop,
+  trailing or breakeven stop now fills at the open when the bar gaps
+  through it (`fillMode: "same-bar-close"`; with `"next-bar-open"` every
+  exit already fills at the next open). A take-profit (fixed, ATR, partial
+  or scale-out) on a bar that gaps past it still fills at its target price,
+  not at the better open: deliberately, as the conservative side.
+- Trailing stops (`trailingStop`, `atrTrailingStop`, `atrRisk`
+  trailing) raised their peak with a bar's high and then fired on the same
+  bar's low, and a breakeven stop armed by a bar's high fired on its low,
+  as if the high always came first. Now a trailing stop is checked against
+  the peak (trough for a short) of the bars before the current one, and a
+  breakeven stop from the bar after the one that armed it. A bar of 119 /
+  120 / 104 / 104 after a peak of 115 with a 10% trail used to exit at 108;
+  it now holds (stop 103.5) and exits on the next bar.
+
+`"close-only"` mode is unchanged: the close comes after the bar's high and
+low, so the current bar's peak still counts there.
+
+Migration: nothing to change in code. Backtests with `slTpMode:
+"intraday"` and stops give different exits; re-run them if you compare
+against stored results.
+
 ### Fixed — docs: the `alignSeries` recipe showed a week's close before it happened
 
 The recipe for putting a weekly indicator on daily bars (the cookbook,

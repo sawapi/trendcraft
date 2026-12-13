@@ -10,6 +10,7 @@ import {
   param,
   summarizeGridSearch,
 } from "../grid-search";
+import { computeRecommendedParams, extractSensitivityData } from "../strategy-dna";
 
 /**
  * Generate test candles with upward trend
@@ -572,5 +573,92 @@ describe("gridSearch ranks a profit factor with no losing trade first", () => {
     expect(result.bestParams).toEqual({ enterAt: 5 });
     expect(result.bestScore).toBe(Number.POSITIVE_INFINITY);
     expect(result.results.map((r) => r.score)).toEqual([Number.POSITIVE_INFINITY, 0]);
+  });
+});
+
+describe("gridSearch with metric maxDrawdown", () => {
+  // Flat at 100, a dip to 80 at bars 12-13, then back to 100. Entering at
+  // bar 5 and holding `hold` bars rides into the dip or exits before it.
+  const DAY = 86_400_000;
+  const closes = Array.from({ length: 30 }, (_, i) => (i === 12 || i === 13 ? 80 : 100));
+  const candles: NormalizedCandle[] = closes.map((close, i) => ({
+    time: Date.UTC(2024, 0, 1) + i * DAY,
+    open: close,
+    high: close,
+    low: close,
+    close,
+    volume: 1000,
+  }));
+  const createStrategy = (params: Record<string, number>) => ({
+    // trade = 0 never enters, so the run has no trades and no drawdown.
+    entry: {
+      type: "preset",
+      name: "enterAt5",
+      evaluate: (_i, _c, index) => params.trade === 1 && index === 5,
+    } as PresetCondition,
+    exit: {
+      type: "preset",
+      name: "exitAfter",
+      evaluate: (_i, _c, index) => index === 5 + params.hold,
+    } as PresetCondition,
+    options: { capital: 100000 } as BacktestOptions,
+  });
+
+  it("picks the smallest drawdown and ranks results ascending", () => {
+    const result = gridSearch(
+      candles,
+      createStrategy,
+      [param("trade", 1, 1, 1), param("hold", 2, 14, 6)],
+      { metric: "maxDrawdown" },
+    );
+    const drawdowns = result.results.map((r) => r.metrics.maxDrawdown);
+    // hold 2 exits before the dip; holds 8 and 14 ride it down 20%.
+    expect(Math.min(...drawdowns)).toBe(0);
+    expect(Math.max(...drawdowns)).toBeCloseTo(20, 6);
+    expect(result.bestParams).toEqual({ trade: 1, hold: 2 });
+    expect(result.bestScore).toBe(0);
+    expect(drawdowns).toEqual([...drawdowns].sort((a, b) => a - b));
+  });
+
+  it("does not let a run without trades win on its zero drawdown", () => {
+    const result = gridSearch(
+      candles,
+      createStrategy,
+      [param("trade", 0, 1, 1), param("hold", 8, 8, 1)],
+      { metric: "maxDrawdown" },
+    );
+    expect(result.bestParams).toEqual({ trade: 1, hold: 8 });
+    expect(result.bestScore).toBeCloseTo(20, 6);
+    expect(result.validCombinations).toBe(1);
+    expect(result.results.every((r) => r.backtest.tradeCount > 0)).toBe(true);
+  });
+
+  it("ranks runs without trades last when keepAllResults keeps them", () => {
+    const result = gridSearch(
+      candles,
+      createStrategy,
+      [param("trade", 0, 1, 1), param("hold", 2, 8, 6)],
+      { metric: "maxDrawdown", keepAllResults: true },
+    );
+    expect(result.results.map((r) => r.params)).toEqual([
+      { trade: 1, hold: 2 },
+      { trade: 1, hold: 8 },
+      { trade: 0, hold: 2 },
+      { trade: 0, hold: 8 },
+    ]);
+    expect(result.bestParams).toEqual({ trade: 1, hold: 2 });
+    // The recommendation and the safe zones skip them too, in whatever
+    // order the results come.
+    const shuffled = [...result.results].reverse();
+    expect(computeRecommendedParams({ ...result, results: shuffled }).params).toEqual({
+      trade: 1,
+      hold: 2,
+    });
+    const { safeZones } = extractSensitivityData(shuffled, "maxDrawdown");
+    expect(safeZones.find((z) => z.paramName === "trade")).toEqual({
+      paramName: "trade",
+      min: 1,
+      max: 1,
+    });
   });
 });

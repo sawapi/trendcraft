@@ -3117,9 +3117,9 @@ const result = runBacktest(candles, entry, exit, {
 | `'full-capital'` | — | 全額投入（デフォルト、従来動作） |
 | `'fixed-fractional'` | `fractionPercent` | 現在資金の固定割合を投入 |
 | `'risk-based'` | `riskPercent` | 設定済みストップ（`stopLoss` または `atrRisk.atrStopMultiplier`）に対して資金の一定割合をリスクに取る。ストップ未設定時は full-capital にフォールバック。ロングのストップが 0 以下になる場合（`stopLoss >= 100`）は、ストップを 0 とみなしてサイジングする |
-| `'atr-based'` | `riskPercent`, `atrMultiplier?` (2), `atrPeriod?` (14) | ATR由来のストップ距離に対してリスクを取る。ATRウォームアップ中のエントリーはスキップ |
+| `'atr-based'` | `riskPercent`, `atrMultiplier?` (2), `atrPeriod?` (14) | ATR由来のストップ距離に対してリスクを取る。ATR はシグナルの足の値を使う。ATRウォームアップ中のエントリーはスキップ |
 | `'kelly'` | `winRate`, `winLossRatio`, `kellyFraction?` (0.5), `maxKellyPercent?` (25) | ユーザー指定の統計値によるケリー基準。エッジがない場合はエントリーをスキップ |
-| `'custom'` | `calculate(ctx)` | エントリーごとのコールバック。`BacktestSizingContext`（現在資金、エントリー価格、全額投入時の株数、ATR、約定済みトレード）を受け取り株数を返す。0を返すとスキップ |
+| `'custom'` | `calculate(ctx)` | エントリーごとのコールバック。`BacktestSizingContext`（現在資金、約定価格、全額投入時の株数、シグナルの足のローソク足・インデックス・ATR、約定済みトレード）を受け取り株数を返す。0を返すとスキップ |
 
 リスク量は常に現在の（複利の）現金資金を基準に計算され、結果は買付余力に
 クランプされます。`margin` 設定時は `risk-based` / `atr-based` が買付余力
@@ -3129,6 +3129,11 @@ const result = runBacktest(candles, entry, exit, {
 `result.settings.sizing` に丸ごと記録されます（`custom` はメソッド名のみ）。
 Strategy JSON では `backtest.sizing` に `custom` 以外のメソッドを指定
 できます（コールバックはシリアライズ不可のため）。
+
+サイジングはエントリーを決めた足の情報で行います。`fillMode: 'next-bar-open'`
+や `orderType` では後の足で約定し、その足の高値・安値・終値は注文の時点では
+わからないため、`atr-based` と `custom` はシグナルの足の ATR とローソク足を
+使います。約定の足から使うのは約定価格だけです。
 
 #### 先読みバイアス対策
 
@@ -3145,6 +3150,14 @@ TrendCraftはバックテストにおける先読みバイアスを防ぐオプ�
 |--------|------|----------------|
 | `'close-only'` | 終値のみで判定（デフォルト、推奨） | なし |
 | `'intraday'` | 高値/安値で判定（レガシー） | あり |
+
+`'intraday'` では、ストップを越えて始まった足（窓開け）のストップは、ストップの
+価格ではなく始値で約定します。一方、利確の価格を越えて始まった足の利確は、
+有利な始値ではなく利確の価格で約定します。窓開けで結果がよくならないよう、
+意図してこの非対称にしています。足の中で高値と安値のどちらが先かはわからないため、
+トレーリングストップはその足より前の足の最高値（ショートでは最安値）で判定し、
+足の高値で有効になったブレークイーブンストップは次の足から判定します。
+`'close-only'` では終値が足の高値・安値のあとに来るため、その足も含めて判定します。
 
 **先読みバイアス対策設定の例:**
 
@@ -4167,6 +4180,8 @@ console.log('シャープレシオ:', result.results[0].metrics.sharpe);
 
 **指標:** `'sharpe' | 'calmar' | 'mar' | 'profitFactor' | 'recoveryFactor' | 'returns' | 'winRate' | 'tradeCount' | 'maxDrawdown'`
 
+`maxDrawdown` は最小化します（ドローダウンが小さいほど上位）。取引のない実行はドローダウンが 0 になるため、`maxDrawdown` では `bestParams`・`bestScore` にならず、`validCombinations` にも数えません。`results` からは除き、`keepAllResults` を指定したときは取引のあった実行すべてのあとに並べます。`extractSensitivityData()` と `computeRecommendedParams()` も無視します（`combinationSearch()` はどの指標でも取引のない実行を飛ばします）。ほかの指標は最大化します。ウォークフォワード分析も同じ向きで扱い、`maxDrawdown` の `stabilityRatio` は「インサンプルのドローダウン ÷ アウトオブサンプルのドローダウン」（どちらも下限 1 ポイント、上限 1）です。
+
 **戻り値:** `GridSearchResult`
 
 ```typescript
@@ -4618,7 +4633,7 @@ interface AWFResult {
   aggregateMetrics: {
     avgInSample: Record<OptimizationMetric, number>;
     avgOutOfSample: Record<OptimizationMetric, number>;
-    stabilityRatio: number;      // OOS / IS パフォーマンス比率
+    stabilityRatio: number;      // OOS / IS パフォーマンス比率、上限 1（maxDrawdown では IS / OOS）
     oosReturnStdDev: number;     // OOS リターンのボラティリティ
   };
   stabilityAnalysis: {

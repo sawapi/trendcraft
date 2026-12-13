@@ -315,6 +315,9 @@ export function clampCandleToPostFill(
  * Check stop loss trigger with direction awareness
  * For long: price drops to stop level (same as checkStopTrigger)
  * For short: price rises to stop level
+ *
+ * In `intraday` mode a bar that opens beyond the stop has gapped through
+ * it: no trade happened at the stop price, so the stop fills at the open.
  */
 export function checkStopTriggerDirectional(
   candle: NormalizedCandle,
@@ -324,9 +327,17 @@ export function checkStopTriggerDirectional(
 ): { price: number } | null {
   if (direction === "short") {
     // Short stop loss: triggered when price rises above stop
-    return checkProfitTrigger(candle, stopPrice, slTpMode);
+    const triggered = checkProfitTrigger(candle, stopPrice, slTpMode);
+    if (triggered && slTpMode === "intraday" && candle.open > stopPrice) {
+      return { price: candle.open };
+    }
+    return triggered;
   }
-  return checkStopTrigger(candle, stopPrice, slTpMode);
+  const triggered = checkStopTrigger(candle, stopPrice, slTpMode);
+  if (triggered && slTpMode === "intraday" && candle.open < stopPrice) {
+    return { price: candle.open };
+  }
+  return triggered;
 }
 
 /**

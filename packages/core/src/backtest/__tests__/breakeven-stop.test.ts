@@ -498,8 +498,8 @@ describe("Breakeven Stop", () => {
       });
 
       // Index 2: Entry executes at open (100), price rises to 106 (activates breakeven)
-      // Breakeven threshold 3% = 103, high 106 >= 103 → activated
-      // Low = 100 <= 100 (breakeven stop) → exit triggered, pendingExit set
+      // Breakeven threshold 3% = 103, high 106 >= 103 → activated. The stop
+      // armed by this bar's high is not checked against this bar's low.
       candles.push({
         time: baseTime + 2 * MS_PER_DAY,
         open: entryPrice,
@@ -509,9 +509,19 @@ describe("Breakeven Stop", () => {
         volume: 1000000,
       });
 
-      // Index 3: Exit executes at this bar's open (102)
+      // Index 3: Low 99 <= 100 (breakeven stop) → exit triggered, pendingExit set
       candles.push({
         time: baseTime + 3 * MS_PER_DAY,
+        open: 104,
+        high: 104,
+        low: 99,
+        close: 99,
+        volume: 1000000,
+      });
+
+      // Index 4: Exit executes at this bar's open (102)
+      candles.push({
+        time: baseTime + 4 * MS_PER_DAY,
         open: 102,
         high: 104,
         low: 95,
@@ -528,7 +538,7 @@ describe("Breakeven Stop", () => {
 
       expect(result.tradeCount).toBe(1);
       const trade = result.trades[0];
-      // Exit happens at index 3's open (102), not at breakeven stop price (100)
+      // Exit happens at index 4's open (102), not at breakeven stop price (100)
       expect(trade.exitPrice).toBeCloseTo(102, 0);
       expect(trade.returnPercent).toBeGreaterThan(0); // Small profit due to gap up at open
     });
