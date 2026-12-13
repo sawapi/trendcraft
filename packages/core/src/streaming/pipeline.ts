@@ -3,7 +3,8 @@
  *
  * Combines incremental indicators with streaming conditions to create
  * a complete signal evaluation pipeline. Processes one candle at a time
- * with O(1) per-candle cost.
+ * with O(1) per-candle cost. Feed each candle once, in time order: the
+ * pipeline does not check (the aggregator and LiveCandle in front of it do).
  *
  * @example
  * ```ts

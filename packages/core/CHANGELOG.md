@@ -296,6 +296,81 @@ for the same bar was. `onSignal` now gets the signals of the session's own
 pipeline, so it is called on the bars of the session's `entry`, `exit` and
 `signal` events, with a copy of the snapshot those events hold. The events `onTrade()` and `close()` return do not change.
 
+### Changed — streaming input that goes back in time is ignored
+
+The streaming building blocks took a late or resent input as new. A trade
+from a period the candle aggregator had already completed rebuilt that
+candle and returned it again: trades at 22:14, 22:15 and then 22:14 gave
+the 22:14 candle twice. The resampler merged a resent candle a second
+time, counting its volume twice. `createLiveCandle().addCandle()` took a
+resent completed candle as one more candle and advanced every indicator
+again: closes 10, 12, 11 with the 11 sent twice and then 13.5 gave an
+SMA(3) of 11.83 instead of 12.17, and a cumulative indicator (OBV, VWAP)
+never recovers from the extra step.
+
+Now:
+
+- `createCandleAggregator().addTrade()` ignores a trade from a period it has
+  already completed, by a later trade or by `flush()`. A trade older than the latest
+  one of the current period still counts toward the high, low and volume,
+  but no longer sets the close.
+- `createCandleResampler().addCandle()` ignores a candle whose time is not
+  later than the last one it took, or of the period `flush()` returned.
+  `createStreamingMtf` resamples through it.
+- `createLiveCandle()` ignores a completed or partial candle whose time is
+  not later than the last completed one (or the last `history` candle), a
+  partial candle earlier than the forming one, and in tick mode a trade of
+  such a period. The last `history` candle counts
+  as completed: if it is still forming, leave it out of `history`, or its
+  later updates are ignored.
+- Each of the three counts what it ignored in `getState().ignoredInputs`.
+- `createPipeline()` still does not check; its docs now say to feed each
+  candle once, in time order. The sessions feed it from the aggregator.
+
+Ignoring rather than throwing keeps a live feed running: late and repeated
+messages are routine there, and the candle they belong to has already been
+handed on. A resent completed candle is ignored, not used to replace the
+first one, since incremental indicators cannot step back a candle. The
+aggregator and resampler states gain an optional `lastTradeTime` /
+`lastCandleTime`, and all three states an optional `ignoredInputs`; a
+state saved without them still loads.
+
+### Changed — the time guard forces the exit even when no candle closes in the zone
+
+A `GuardedSession` (and so a `ManagedSession`) emitted `force-close` only
+when a candle completed inside the force-close zone. With candles longer
+than the zone none does: with hourly candles, a 00:00–06:00 UTC window, a
+5-minute zone and a trade every minute, a position entered when the first
+candle closed at 01:00 was still open at 23:59.
+
+`force-close` now also comes on the first trade after a zone begins, with
+the forming candle when none completed. In the example above the position
+is closed by the 05:55 trade, at the close of the forming 05:00 candle. If
+the trades skip the zone entirely (no trade between the zone's start and
+the window's end), the first trade after it gets the event, with the
+reason `"Trading window ended"`; likewise for a blackout the trades skip
+(`"Blackout passed: <reason>"`). A late trade, older than the latest one, is
+judged at the latest trade time, so it does not reopen a zone that has
+passed. Candles that complete inside the zone
+still each bring one, as before. `GuardedSessionState` gains an optional
+`lastTradeTime`; a state saved without it still loads.
+
+### Changed — `close()` of a guarded or managed session no longer bypasses the guards
+
+`GuardedSession.close()` returned the events of the flushed candle without
+the guards, so an entry the next trade would have had blocked (outside the
+trading window, over the risk limits) came through when the candle was
+completed by `close()` instead. It now goes through the same guards,
+judged at the candle's end (`candle.time + intervalMs`).
+
+`ManagedSession.close()` opened a position on an entry from that last
+candle and closed it at once on the same candle, recording a trade made of
+fees alone: with a 0.1% commission rate and 100,000 of capital at 105, a
+trade from 105 to 105 with a P&L of -199.92, which also counted toward the
+risk guard's daily trades. The `entry` event is still returned, but no
+position is opened. A position opened before is still closed at the last
+candle's close.
+
 ## [0.7.0] - 2026-12-13
 
 This release adds pivot levels per day, week or month, the Ichimoku cloud

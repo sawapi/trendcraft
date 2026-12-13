@@ -71,6 +71,38 @@ function getTimeUntilWindowEnd(localTimeMs: number, window: TradingWindow): numb
 }
 
 /**
+ * Whether a force-close zone of one of the trading windows begins after
+ * `from` and at or before `to`. A zone begins `forceCloseBeforeEndMs`
+ * before its window ends, or with the window when the window is shorter.
+ * Lets a caller that sees only some moments (trades) notice a zone it did
+ * not see a moment of. Always false when `forceCloseBeforeEndMs` is 0.
+ *
+ * @internal
+ */
+export function forceCloseZoneBeginsBetween(
+  options: TimeGuardOptions,
+  from: number,
+  to: number,
+): boolean {
+  const forceCloseBeforeEndMs = options.forceCloseBeforeEndMs ?? 0;
+  if (forceCloseBeforeEndMs <= 0 || to <= from) return false;
+  const localFrom = getLocalTimeOfDay(from, options.timezoneOffsetMs ?? 0);
+  for (const window of options.tradingWindows) {
+    const length =
+      window.startMs <= window.endMs
+        ? window.endMs - window.startMs
+        : MS_PER_DAY - window.startMs + window.endMs;
+    const zoneStart =
+      (((window.endMs - Math.min(forceCloseBeforeEndMs, length)) % MS_PER_DAY) + MS_PER_DAY) %
+      MS_PER_DAY;
+    // The first time after `from` whose time of day is the zone's start.
+    const ahead = (((zoneStart - localFrom) % MS_PER_DAY) + MS_PER_DAY) % MS_PER_DAY || MS_PER_DAY;
+    if (from + ahead <= to) return true;
+  }
+  return false;
+}
+
+/**
  * Create a TimeGuard instance for trading session time management.
  *
  * @param options - Time guard configuration

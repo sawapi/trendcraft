@@ -1104,6 +1104,8 @@ const resampler = streaming.createCandleResampler({ targetIntervalMs: 300_000 })
 const candle5m = candle1m ? resampler.addCandle(candle1m) : null;
 ```
 
+A trade from a period the aggregator has already completed (or flushed) is ignored, and so is a candle the resampler gets whose time is not later than the last one (a resend). Each counts what it ignored in `getState().ignoredInputs`. `createPipeline` does not check: feed it each candle once, in time order.
+
 ### Layer 2: Signal Detectors
 
 ```typescript
@@ -1214,6 +1216,8 @@ const guarded = streaming.createGuardedSession(sessionOpts, {
   riskGuard: { maxDailyLoss: -50000 },
   timeGuard: { tradingWindows: [{ startMs: 9 * 3600_000, endMs: 15 * 3600_000 }] },
 });
+// 'force-close' comes with each candle completed in the force-close zone and on the
+// first trade after the zone begins, even when no candle completes there (hourly candles).
 
 // Portfolio Guard (standalone; not part of createGuardedSession)
 const portfolioGuard = streaming.createPortfolioGuard({
@@ -1545,7 +1549,7 @@ const state = live.getState();
 const restored = createLiveCandle(liveOptions, state);
 ```
 
-Events: `tick`, `candleComplete`. A `LiveIndicatorFactory` is `(fromState?, history?) => instance`; a fresh indicator is created with the warm-up candles as `history` (Pivot Points' `period: 'auto'` reads them) and then fed them. Types (on the `streaming` namespace, e.g. `streaming.LiveCandleOptions`): `LiveCandle`, `LiveCandleOptions`, `LiveCandleState`, `IndicatorSnapshot`, `LiveIndicatorFactory`, `Trade`.
+A candle whose time is not later than the last completed one is ignored, so a resent candle does not advance the indicators twice; the last `history` candle counts as completed, so leave a still-forming bar out of `history`. `getState().ignoredInputs` counts ignored inputs. Events: `tick`, `candleComplete`. A `LiveIndicatorFactory` is `(fromState?, history?) => instance`; a fresh indicator is created with the warm-up candles as `history` (Pivot Points' `period: 'auto'` reads them) and then fed them. Types (on the `streaming` namespace, e.g. `streaming.LiveCandleOptions`): `LiveCandle`, `LiveCandleOptions`, `LiveCandleState`, `IndicatorSnapshot`, `LiveIndicatorFactory`, `Trade`.
 
 ## Series Metadata & Indicator Registries (SeriesMeta / tagSeries / livePresets / indicatorPresets)
 

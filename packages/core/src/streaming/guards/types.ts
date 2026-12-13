@@ -6,7 +6,7 @@
  */
 
 import type { NormalizedCandle } from "../../types";
-import type { IndicatorSnapshot, SessionState, TradingSession } from "../types";
+import type { IndicatorSnapshot, SessionEvent, SessionState, TradingSession } from "../types";
 
 // ============================================
 // RiskGuard Types (Circuit Breaker)
@@ -144,7 +144,12 @@ export type BlackoutPeriod = {
  * ```
  */
 export type TimeGuardOptions = {
-  /** Trading time windows (local time offsets from midnight) */
+  /**
+   * Trading time windows (local time offsets from midnight). When windows
+   * overlap, `check()` uses the first window that contains the time, while
+   * the force-close a guarded session raises between trades looks at every
+   * window's force-close zone, so the two can differ.
+   */
   tradingWindows: TradingWindow[];
   /** Force-close positions N ms before each window ends */
   forceCloseBeforeEndMs?: number;
@@ -203,6 +208,11 @@ export type GuardedSessionState = {
   sessionState: SessionState;
   riskGuardState?: RiskGuardState;
   timeGuardState?: TimeGuardState;
+  /**
+   * Time of the latest trade, to notice a force-close zone that began
+   * between two trades. Absent in a state saved by an older version.
+   */
+  lastTradeTime?: number | null;
 };
 
 /**
@@ -215,7 +225,10 @@ export type BlockedEvent = {
 };
 
 /**
- * Force-close event — emitted when positions should be closed (e.g., near window end)
+ * Force-close event — emitted when positions should be closed (e.g., near window end).
+ * Comes with each candle completed in a force-close zone or blackout, and on
+ * the first trade after a zone or blackout begins even when no candle
+ * completes there; `candle` is then the forming candle.
  */
 export type ForceCloseEvent = {
   type: "force-close";
@@ -320,6 +333,11 @@ export type GuardedTradingSession = Omit<TradingSession, "getState"> & {
   riskGuard: RiskGuard | null;
   /** TimeGuard instance (null if not configured) */
   timeGuard: TimeGuard | null;
+  /**
+   * Close the session: flush the forming candle and pass its events through
+   * the guards, judged at the candle's end (`candle.time + intervalMs`).
+   */
+  close(): SessionEvent[];
   /** Serialize full guarded session state */
   getState(): GuardedSessionState;
 };

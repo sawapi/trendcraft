@@ -59,6 +59,10 @@ export function createCandleResampler(
   let low = fromState?.low ?? null;
   let close = fromState?.close ?? null;
   let volume = fromState?.volume ?? 0;
+  // The latest candle time taken, kept across flush(). A state saved before
+  // it was recorded falls back to the current period's start.
+  let lastCandleTime = fromState?.lastCandleTime ?? currentPeriodStart;
+  let ignoredInputs = fromState?.ignoredInputs ?? 0;
 
   function buildCandle(): NormalizedCandle {
     return {
@@ -91,6 +95,21 @@ export function createCandleResampler(
     addCandle(candle: NormalizedCandle): NormalizedCandle | null {
       assertFiniteCandle(candle);
       const periodStart = getIntervalStart(candle.time, targetIntervalMs);
+
+      // A candle that is not later than the last one taken is ignored: a
+      // resent candle would count its volume twice, and an earlier one could
+      // reopen a period that has already been returned. So is a candle of
+      // the period flush() returned.
+      if (
+        lastCandleTime !== null &&
+        (candle.time <= lastCandleTime ||
+          (currentPeriodStart === null &&
+            periodStart === getIntervalStart(lastCandleTime, targetIntervalMs)))
+      ) {
+        ignoredInputs++;
+        return null;
+      }
+      lastCandleTime = candle.time;
 
       // First candle ever
       if (currentPeriodStart === null) {
@@ -140,6 +159,8 @@ export function createCandleResampler(
         low,
         close,
         volume,
+        lastCandleTime,
+        ignoredInputs,
       };
     },
   };

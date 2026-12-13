@@ -40,10 +40,11 @@
  * ```
  */
 
+import type { NormalizedCandle } from "../../types";
 import { createTradingSession } from "../session";
 import type { SessionEvent, SessionOptions, Trade } from "../types";
 import { createRiskGuard } from "./risk-guard";
-import { createTimeGuard } from "./time-guard";
+import { createTimeGuard, forceCloseZoneBeginsBetween } from "./time-guard";
 import type {
   GuardedSessionOptions,
   GuardedSessionState,
@@ -98,44 +99,98 @@ export function createGuardedSession(
     ? createTimeGuard(guardOptions.timeGuard, fromState?.timeGuardState)
     : null;
 
+  // Time of the latest trade, to notice a force-close zone that began
+  // between two trades.
+  let lastTradeTime: number | null = fromState?.lastTradeTime ?? null;
+
+  /** The inner session's forming candle, or null before its first trade. */
+  function formingCandle(): NormalizedCandle | null {
+    const agg = inner.getState().aggregatorState;
+    if (agg.currentPeriodStart === null || agg.open === null) return null;
+    return {
+      time: agg.currentPeriodStart,
+      open: agg.open,
+      high: agg.high ?? agg.open,
+      low: agg.low ?? agg.open,
+      close: agg.close ?? agg.open,
+      volume: agg.volume,
+    };
+  }
+
+  /**
+   * The force-close event for a trade at `time`, or null.
+   *
+   * It is due on every candle that completes in a force-close zone (or a
+   * blackout), and on the first trade after one begins even when no candle
+   * completes: a candle longer than the zone (an hourly candle and a 5-minute
+   * zone) may never complete inside it, and the trades may skip a zone or a
+   * blackout entirely. Without a completed candle, the event carries the
+   * forming one.
+   */
+  function forceCloseEvent(events: SessionEvent[], time: number): SessionEvent | null {
+    if (!timeGuard || !guardOptions.timeGuard) return null;
+    const timeCheck = timeGuard.check(time);
+    const last = lastTradeTime;
+    const zoneCrossed =
+      last !== null && forceCloseZoneBeginsBetween(guardOptions.timeGuard, last, time);
+    const blackoutCrossed =
+      last === null
+        ? undefined
+        : timeGuard
+            .getState()
+            .blackoutPeriods.find((b) => b.startTime > last && b.startTime <= time);
+    const began =
+      last === null
+        ? timeCheck.shouldForceClose
+        : (timeCheck.shouldForceClose && !timeGuard.check(last).shouldForceClose) ||
+          zoneCrossed ||
+          blackoutCrossed !== undefined;
+
+    const candleEvent = events.find(
+      (e) => e.type === "candle" || e.type === "entry" || e.type === "exit" || e.type === "partial",
+    );
+    if (candleEvent && timeCheck.shouldForceClose) {
+      return {
+        type: "force-close",
+        reason: timeCheck.reason ?? "Trading window ending soon",
+        candle: candleEvent.candle,
+        snapshot: "snapshot" in candleEvent ? candleEvent.snapshot : {},
+      };
+    }
+    if (!began) return null;
+    const candle = candleEvent?.candle ?? formingCandle();
+    if (!candle) return null;
+    return {
+      type: "force-close",
+      reason: timeCheck.shouldForceClose
+        ? (timeCheck.reason ?? "Trading window ending soon")
+        : zoneCrossed || !blackoutCrossed
+          ? "Trading window ended"
+          : blackoutCrossed.reason
+            ? `Blackout passed: ${blackoutCrossed.reason}`
+            : "Blackout period passed",
+      candle,
+      snapshot: candleEvent && "snapshot" in candleEvent ? candleEvent.snapshot : {},
+    };
+  }
+
   /**
    * Filter and transform events from the inner session:
    * - Block entry events when guards deny trading
-   * - Inject force-close events when time guard signals
+   * - Inject a force-close event when the time guard calls for one
    * - Pass through all other events unchanged
    */
-  function applyGuards(events: SessionEvent[], trade: Trade): SessionEvent[] {
+  function applyGuards(events: SessionEvent[], time: number): SessionEvent[] {
     const result: SessionEvent[] = [];
-    let forceCloseEmitted = false;
 
-    // Check time guard for force-close (once per onTrade call)
-    if (timeGuard) {
-      const timeCheck = timeGuard.check(trade.time);
-      if (timeCheck.shouldForceClose && !forceCloseEmitted) {
-        // Find the candle from events, or use the first candle-bearing event
-        const candleEvent = events.find(
-          (e) =>
-            e.type === "candle" || e.type === "entry" || e.type === "exit" || e.type === "partial",
-        );
-        if (candleEvent) {
-          const candle = candleEvent.candle;
-          const snapshot = "snapshot" in candleEvent ? candleEvent.snapshot : {};
-          result.push({
-            type: "force-close",
-            reason: timeCheck.reason ?? "Trading window ending soon",
-            candle,
-            snapshot,
-          });
-          forceCloseEmitted = true;
-        }
-      }
-    }
+    const forceClose = forceCloseEvent(events, time);
+    if (forceClose) result.push(forceClose);
 
     for (const event of events) {
       if (event.type === "entry") {
         // Check time guard
         if (timeGuard) {
-          const timeCheck = timeGuard.check(trade.time);
+          const timeCheck = timeGuard.check(time);
           if (!timeCheck.allowed) {
             result.push({
               type: "blocked",
@@ -148,7 +203,7 @@ export function createGuardedSession(
 
         // Check risk guard
         if (riskGuard) {
-          const riskCheck = riskGuard.check(trade.time);
+          const riskCheck = riskGuard.check(time);
           if (!riskCheck.allowed) {
             result.push({
               type: "blocked",
@@ -173,11 +228,22 @@ export function createGuardedSession(
   return {
     onTrade(trade: Trade): SessionEvent[] {
       const events = inner.onTrade(trade);
-      return applyGuards(events, trade);
+      // A late trade is judged at the latest trade time: the guards have
+      // already been applied up to then, and a time from the past would
+      // reopen a zone that has ended (or one already acted on).
+      const result = applyGuards(events, Math.max(trade.time, lastTradeTime ?? trade.time));
+      lastTradeTime = Math.max(lastTradeTime ?? trade.time, trade.time);
+      return result;
     },
 
     close(): SessionEvent[] {
-      return inner.close();
+      const events = inner.close();
+      const candleEvent = events.find((e) => e.type === "candle");
+      if (!candleEvent) return events;
+      // The flushed candle goes through the guards as one completed by a
+      // trade would, judged at the candle's end: the earliest time a trade
+      // completing it could have come.
+      return applyGuards(events, candleEvent.candle.time + sessionOptions.intervalMs);
     },
 
     riskGuard,
@@ -188,6 +254,7 @@ export function createGuardedSession(
         sessionState: inner.getState(),
         riskGuardState: riskGuard?.getState(),
         timeGuardState: timeGuard?.getState(),
+        lastTradeTime,
       };
     },
   };

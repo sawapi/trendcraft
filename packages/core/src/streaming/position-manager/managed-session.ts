@@ -232,9 +232,15 @@ export function createManagedSession(
   /**
    * Handle an entry event: calculate sizing and open position
    */
-  function handleEntry(event: Extract<SessionEvent, { type: "entry" }>): ManagedEvent[] {
-    // Skip if already holding a position
-    if (tracker.getPosition()) {
+  function handleEntry(
+    event: Extract<SessionEvent, { type: "entry" }>,
+    closing: boolean,
+  ): ManagedEvent[] {
+    // Skip if already holding a position. An entry from the candle close()
+    // flushes is reported but not taken: the session ends on that candle,
+    // so the position would open and close at the same price, a trade made
+    // of fees alone.
+    if (closing || tracker.getPosition()) {
       return [event];
     }
 
@@ -361,7 +367,7 @@ export function createManagedSession(
   /**
    * Process a batch of session events through position management
    */
-  function processEvents(events: SessionEvent[]): ManagedEvent[] {
+  function processEvents(events: SessionEvent[], closing = false): ManagedEvent[] {
     const result: ManagedEvent[] = [];
 
     for (const event of events) {
@@ -370,7 +376,7 @@ export function createManagedSession(
           result.push(...handleCandle(event));
           break;
         case "entry":
-          result.push(...handleEntry(event));
+          result.push(...handleEntry(event, closing));
           break;
         case "exit":
           result.push(...handleExit(event, "exit-signal"));
@@ -396,7 +402,7 @@ export function createManagedSession(
 
     close(): ManagedEvent[] {
       const events = guardedSession.close();
-      const result = processEvents(events);
+      const result = processEvents(events, true);
 
       // If position is still open after session close, force-close it
       if (tracker.getPosition()) {

@@ -384,7 +384,10 @@ export type ManagedSessionState = {
 export type ManagedSession = {
   /** Process a trade tick and return events */
   onTrade(trade: import("../types").Trade): ManagedEvent[];
-  /** Close session (flushes candle + closes position if open) */
+  /**
+   * Close session: flush the candle and close a position still open at its
+   * close. An entry from that last candle is returned but opens no position.
+   */
   close(): ManagedEvent[];
   /** Get the current open position (null if none) */
   getPosition(): ManagedPosition | null;
