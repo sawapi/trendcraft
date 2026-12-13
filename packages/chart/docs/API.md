@@ -467,7 +467,7 @@ type SeriesHandle = {
   readonly id: string;
   readonly config: Readonly<SeriesConfig>;        // resolved config (read back auto-assigned color etc.)
   update(point: DataPoint<unknown>, options?: SeriesUpdateOptions): void; // streaming update — append or patch last point
-  setData<T>(data: DataPoint<T>[]): void;         // replace all data
+  setData<T>(data: DataPoint<T>[]): void;         // replace all data; points go to the candle with their time
   setVisible(visible: boolean): void;
   remove(): void;                                  // idempotent
 };
@@ -712,6 +712,8 @@ Tree-shakeable visualization primitives bundled with the library:
 | `createSqueezeDots` / `connectSqueezeDots` | Squeeze dots along the pane baseline: red on squeeze bars, green on the bar the squeeze releases. Takes a per-bar state (`{ time, value: boolean }`, e.g. Bollinger Bands inside Keltner) or squeeze events such as `bollingerSqueeze()` output, which get no release dots (see `SqueezeDotsInput`) |
 
 Each `create*` returns a `PrimitivePlugin`; each `connect*` registers it and returns an update handle.
+
+The per-bar primitives (regime heatmap, session zones, Wyckoff phase, squeeze dots) draw each entry at the chart candle with its `time`, so data computed on part of the candles, such as a live history with `maxHistory`, lines up with its own bars.
 
 ## Framework wrappers
 

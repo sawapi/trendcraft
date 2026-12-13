@@ -129,7 +129,10 @@ export type SeriesHandle = {
    * values. A point at the last point's time replaces it.
    */
   update(point: DataPoint<unknown>, options?: SeriesUpdateOptions): void;
-  /** Replace all data */
+  /**
+   * Replace all data. Each point goes to the candle with its time; points
+   * after the last candle wait for the bars still to come.
+   */
   setData<T>(data: DataPoint<T>[]): void;
   /** Toggle visibility */
   setVisible(visible: boolean): void;

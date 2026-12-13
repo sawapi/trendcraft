@@ -27,6 +27,7 @@
  * ```
  */
 
+import { alignToCandles } from "../core/align-to-candles";
 import { barFillSpans, withPaneClip } from "../core/draw-helper";
 import { canvasFont } from "../core/font";
 import type { PrimitivePlugin, PrimitiveRenderContext } from "../core/plugin-types";
@@ -156,7 +157,7 @@ type PhaseSpan = {
 };
 
 /** Collapse consecutive bars sharing the same phase + range into single spans. */
-function collectPhaseSpans(phases: readonly WyckoffDataPoint[]): PhaseSpan[] {
+function collectPhaseSpans(phases: readonly (WyckoffDataPoint | undefined)[]): PhaseSpan[] {
   const spans: PhaseSpan[] = [];
   let current: PhaseSpan | null = null;
 
@@ -201,15 +202,19 @@ function collectPhaseSpans(phases: readonly WyckoffDataPoint[]): PhaseSpan[] {
 // ---- Render ----
 
 function renderWyckoffPhase(
-  { ctx, pane, timeScale, priceScale, fontFamily }: PrimitiveRenderContext,
+  { ctx, pane, timeScale, priceScale, dataLayer, fontFamily }: PrimitiveRenderContext,
   state: WyckoffPhaseState,
 ): void {
-  const { phases, vsa, candles, options } = state;
-  if (phases.length === 0) return;
+  const { options } = state;
+  if (state.phases.length === 0) return;
+  // Per-bar entries by the chart candle they belong to, matched on time.
+  const phases = alignToCandles(state.phases, dataLayer);
+  const vsa = alignToCandles(state.vsa, dataLayer);
+  const candles = alignToCandles(state.candles, dataLayer);
 
   const start = timeScale.startIndex;
   const end = timeScale.endIndex;
-  const last = phases[phases.length - 1]?.value;
+  const last = state.phases[state.phases.length - 1]?.value;
 
   withPaneClip(ctx, pane, () => {
     // ----- 1. Range boxes -----

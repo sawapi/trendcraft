@@ -31,6 +31,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   overlay pans and zooms with the chart. Finding each candle's next
   neighbour no longer scans the whole overlay, so drawing is no longer
   quadratic in the number of overlay candles.
+- **`setData` and the per-bar primitives place data by time.**
+  `SeriesHandle.setData` laid the new points on the candles by array
+  position, and so did the regime heatmap, session zones, Wyckoff phase
+  and squeeze dots, so data that did not start at the chart's first candle
+  was drawn shifted to the left. A series recomputed on the last 5 of 10
+  candles (`connectIndicators`' `recompute(candles.slice(5))`, for one)
+  drew over bars 0–4, and with `connectLivePrimitives` on a live source
+  with `maxHistory`, the shading moved left by as many bars as the source
+  had dropped. Each point now goes to the candle with its time: points
+  with no such candle are left out, and for `setData`, points after the
+  last candle are kept for the bars still to come, as before. Squeeze dots
+  still use the `candles` you pass to decide which bar follows a squeeze.
 
 ### Changed — size limits for the next release
 
