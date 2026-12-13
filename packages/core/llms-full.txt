@@ -1216,6 +1216,8 @@ const guarded = streaming.createGuardedSession(sessionOpts, {
   riskGuard: { maxDailyLoss: -50000 },
   timeGuard: { tradingWindows: [{ startMs: 9 * 3600_000, endMs: 15 * 3600_000 }] },
 });
+// 'force-close' comes with each candle completed in the force-close zone and on the
+// first trade after the zone begins, even when no candle completes there (hourly candles).
 
 // Portfolio Guard (standalone; not part of createGuardedSession)
 const portfolioGuard = streaming.createPortfolioGuard({

@@ -5484,7 +5484,7 @@ guard.addBlackout({
 
 | オプション | 型 | デフォルト | 説明 |
 |-----------|------|---------|-------------|
-| `tradingWindows` | `TradingWindow[]` | — (必須) | 取引時間枠（`{ startMs, endMs }` ローカル深夜からのオフセット） |
+| `tradingWindows` | `TradingWindow[]` | — (必須) | 取引時間枠（`{ startMs, endMs }` ローカル深夜からのオフセット）。枠が重なるとき、`check()` は時刻を含む最初の枠を使います。一方、ガード付きセッションがトレードの間で出す強制決済はすべての枠の強制決済の時間帯を見るので、両者が食い違うことがあります。 |
 | `forceCloseBeforeEndMs` | `number` | `0` | 各ウィンドウ終了のNミリ秒前にポジションを強制決済 |
 | `timezoneOffsetMs` | `number` | `0` | UTCからのタイムゾーンオフセット（ミリ秒、例: JST = `9 * 3600_000`） |
 | `blackoutPeriods` | `BlackoutPeriod[]` | `[]` | 絶対ブラックアウト期間（例: 経済指標発表） |
@@ -5502,6 +5502,8 @@ guard.addBlackout({
 #### `createGuardedSession(sessionOptions, guardOptions, fromState?)`
 
 `TradingSession` をリスクガードとタイムガードでラップします。エントリーシグナルはガードによるチェック後に発行され、取引時間枠の終了が近づくと強制決済イベントが挿入されます。
+
+`force-close` イベントは、強制決済の時間帯（ウィンドウの最後の `forceCloseBeforeEndMs`）やブラックアウトの中で確定する足ごとに出ます。足が確定しなくても、その時間帯が始まってから最初のトレードで出ます。1 時間足と 5 分の時間帯のように、足が時間帯より長いと、時間帯の中で確定する足がないことがあるためです。トレードが時間帯やブラックアウトを飛び越えたときは、その後の最初のトレードで出ます（reason は `"Trading window ended"` または `"Blackout passed: <理由>"`）。確定した足がないときは、形成中の足を持ちます。遅れて届いたトレード（最新のトレードより古いもの）は最新のトレードの時刻で判定するので、すでに過ぎた時間帯の強制決済は出ません。
 
 ```typescript
 import { streaming } from "trendcraft";

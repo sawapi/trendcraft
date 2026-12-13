@@ -5539,7 +5539,7 @@ guard.addBlackout({
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `tradingWindows` | `TradingWindow[]` | — (required) | Trading time windows (`{ startMs, endMs }` offsets from local midnight) |
+| `tradingWindows` | `TradingWindow[]` | — (required) | Trading time windows (`{ startMs, endMs }` offsets from local midnight). When windows overlap, `check()` uses the first window that contains the time, while the force-close a guarded session raises between trades looks at every window's force-close zone, so the two can differ. |
 | `forceCloseBeforeEndMs` | `number` | `0` | Force-close positions N ms before each window ends |
 | `timezoneOffsetMs` | `number` | `0` | Timezone offset from UTC in ms (e.g., JST = `9 * 3600_000`) |
 | `blackoutPeriods` | `BlackoutPeriod[]` | `[]` | Absolute blackout periods (e.g., economic announcements) |
@@ -5557,6 +5557,8 @@ guard.addBlackout({
 #### `createGuardedSession(sessionOptions, guardOptions, fromState?)`
 
 Wraps a `TradingSession` with risk and time guards. Entry signals are checked against guards before being emitted; force-close events are injected when trading windows are about to end.
+
+A `force-close` event comes with every candle that completes in a force-close zone (the last `forceCloseBeforeEndMs` of a window) or a blackout, and also on the first trade after such a zone begins when no candle completes: a candle longer than the zone, such as an hourly candle with a 5-minute zone, may never complete inside it. If the trades skip a zone or a blackout entirely, the first trade after it gets the event (reason `"Trading window ended"`, or `"Blackout passed: <reason>"`). Without a completed candle, the event carries the forming one. A late trade (older than the latest one) is judged at the latest trade time, so it does not bring a force-close for a zone that has already passed.
 
 ```typescript
 import { streaming } from "trendcraft";

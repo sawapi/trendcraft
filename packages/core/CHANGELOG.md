@@ -335,6 +335,26 @@ aggregator and resampler states gain an optional `lastTradeTime` /
 `lastCandleTime`, and all three states an optional `ignoredInputs`; a
 state saved without them still loads.
 
+### Changed — the time guard forces the exit even when no candle closes in the zone
+
+A `GuardedSession` (and so a `ManagedSession`) emitted `force-close` only
+when a candle completed inside the force-close zone. With candles longer
+than the zone none does: with hourly candles, a 00:00–06:00 UTC window, a
+5-minute zone and a trade every minute, a position entered when the first
+candle closed at 01:00 was still open at 23:59.
+
+`force-close` now also comes on the first trade after a zone begins, with
+the forming candle when none completed. In the example above the position
+is closed by the 05:55 trade, at the close of the forming 05:00 candle. If
+the trades skip the zone entirely (no trade between the zone's start and
+the window's end), the first trade after it gets the event, with the
+reason `"Trading window ended"`; likewise for a blackout the trades skip
+(`"Blackout passed: <reason>"`). A late trade, older than the latest one, is
+judged at the latest trade time, so it does not reopen a zone that has
+passed. Candles that complete inside the zone
+still each bring one, as before. `GuardedSessionState` gains an optional
+`lastTradeTime`; a state saved without it still loads.
+
 ## [0.7.0] - 2026-12-13
 
 This release adds pivot levels per day, week or month, the Ichimoku cloud
