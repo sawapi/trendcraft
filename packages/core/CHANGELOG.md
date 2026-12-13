@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Fixed — `detectTriangle()`, `detectWedge()` and `detectChannel()` looked only at the end of the data
+
+Each detector fitted trendlines to only the last 10 windows of swing points
+(per window size and swing scale), so patterns earlier in the series were
+never found, and a pattern found on a shorter series disappeared once more
+bars were added. On a 2,000-bar random walk, the first triangle was at bar
+1857 (34 found); conditions built on them, such as `triangleDetected`, could
+fire only near the end of a backtest.
+
+Every window is now examined: on the same data, 113 triangles, 176 wedges
+and 118 channels, the first at bars 163, 97 and 114. Detection on 20,000
+bars takes about 0.1 s per detector.
+
 ### Fixed — `processSignalsBatch()` counted signals as bars
 
 `processSignalsBatch()` passed only the bars that had a signal to the

@@ -2897,6 +2897,8 @@ patterns.forEach(p => {
 
 対称・上昇・下降トライアングルパターンをOLSトレンドラインフィッティングで検出。
 
+全期間を調べるので、データの一部で見つかったパターンは、後ろに足を足しても見つかる。`detectWedge`・`detectChannel` も同じ。
+
 ```typescript
 import { detectTriangle } from 'trendcraft';
 

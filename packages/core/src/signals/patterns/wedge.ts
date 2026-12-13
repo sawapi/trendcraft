@@ -137,9 +137,10 @@ export function detectWedge(
     const windowSizes = [3, 4, 5, 6];
 
     for (const winSize of windowSizes) {
-      // Slide window across all swing points, not just the most recent
+      // Slide the window across all swing points, from the first, so that adding
+      // bars never drops a pattern found earlier in the series
       const maxWindows = Math.max(highs.length - winSize + 1, 1);
-      for (let wi = Math.max(0, maxWindows - 10); wi < maxWindows; wi++) {
+      for (let wi = 0; wi < maxWindows; wi++) {
         const recentHighs = highs.slice(wi, wi + winSize).map((h) => ({
           index: h.index,
           price: h.price,

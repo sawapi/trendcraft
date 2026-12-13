@@ -2926,6 +2926,8 @@ patterns.forEach(p => {
 
 Detect symmetrical, ascending, and descending triangle patterns using OLS trendline fitting.
 
+The whole series is scanned, so a pattern found on part of the data is still found when more bars are added after it. `detectWedge` and `detectChannel` scan the same way.
+
 ```typescript
 import { detectTriangle } from 'trendcraft';
 
