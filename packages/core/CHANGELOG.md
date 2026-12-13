@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+### Breaking — `bollingerSqueeze()` signals once per squeeze
+
+`bollingerSqueeze()` now gives one signal per squeeze, on the bar it starts:
+the first bar whose bandwidth ranks at or below `threshold` after a bar
+that did not (a squeeze that lifts for even one bar and then resumes is
+signalled again). It used to signal again every 5 bars for as long as the
+squeeze lasted, although its comment said it signalled only on the first
+detection; a 5-bar repeat is neither a per-bar squeeze state nor the
+moment a squeeze starts. Code that counted the repeats, or treated them as
+"still in a squeeze", gets fewer signals: for the state on every bar,
+compare the bands yourself (Bollinger Bands inside the Keltner Channel, as
+in the `connectSqueezeDots` example of `@trendcraft/chart`).
+
+The first signals of a data set also no longer depend on how much data
+follows them. The function returned nothing unless it had
+`period + lookback` candles, although each bar is ranked against the
+`lookback` bars before it once half of them have a bandwidth: with
+`lookback: 60`, a squeeze on bar 69 was reported with the full data but not
+for the first 70. Each bar is now judged on the candles up to it alone.
+
 ### Fixed — docs: the `alignSeries` recipe showed a week's close before it happened
 
 The recipe for putting a weekly indicator on daily bars (the cookbook,

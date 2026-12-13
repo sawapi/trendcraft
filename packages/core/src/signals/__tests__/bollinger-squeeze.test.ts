@@ -129,20 +129,40 @@ describe("bollingerSqueeze", () => {
     expect(Array.isArray(signalsLong)).toBe(true);
   });
 
-  it("should not return consecutive signals too close together", () => {
+  it("does not signal the same squeeze again while it lasts", () => {
+    // Choppy ranges, then 100 bars of near-flat trading: one long squeeze.
+    const bar = (i: number, width: number): NormalizedCandle => ({
+      time: new Date(2024, 0, 1 + i).getTime(),
+      open: 100,
+      high: 100 + width,
+      low: 100 - width,
+      close: 100 + (i % 2 ? width : -width),
+      volume: 1000000,
+    });
+    const choppy = (i: number) => 3 + ((i * 7919) % 13) / 4;
+    const candles = Array.from({ length: 330 }, (_, i) =>
+      bar(i, i >= 150 && i < 250 ? 0.1 : choppy(i)),
+    );
+    const signals = bollingerSqueeze(candles, { lookback: 60, threshold: 5 });
+    const inFlat = signals.filter((sig) => {
+      const k = candles.findIndex((c) => c.time === sig.time);
+      return k >= 150 && k < 250;
+    });
+    expect(inFlat.length).toBe(1);
+  });
+
+  it("never depends on candles after the signal", () => {
     const candles: NormalizedCandle[] = [];
-    // Create a long period of constant low volatility
-    for (let i = 1; i <= 300; i++) {
-      candles.push(createCandle(i, 100 + Math.sin(i / 20) * 5));
+    for (let i = 1; i <= 260; i++) {
+      candles.push(createCandle(i, 100 + Math.sin(i / 7) * (1 + (i % 40) / 4)));
     }
-
-    const signals = bollingerSqueeze(candles, { threshold: 50 });
-
-    // Check that signals are at least 5 bars apart
-    for (let i = 1; i < signals.length; i++) {
-      const prevIdx = candles.findIndex((c) => c.time === signals[i - 1].time);
-      const currIdx = candles.findIndex((c) => c.time === signals[i].time);
-      expect(currIdx - prevIdx).toBeGreaterThanOrEqual(5);
+    const opts = { lookback: 60, threshold: 10 };
+    const full = bollingerSqueeze(candles, opts);
+    expect(full.length).toBeGreaterThan(0);
+    for (const sig of full) {
+      const k = candles.findIndex((c) => c.time === sig.time);
+      const prefix = bollingerSqueeze(candles.slice(0, k + 1), opts);
+      expect(prefix[prefix.length - 1]).toEqual(sig);
     }
   });
 
