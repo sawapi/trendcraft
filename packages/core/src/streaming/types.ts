@@ -486,7 +486,13 @@ export type LiveCandleOptions = {
   indicators?: { name: string; create: LiveIndicatorFactory; state?: unknown }[];
   /** Historical candles for warming up indicators */
   history?: NormalizedCandle[];
-  /** Max completed candles to retain (unbounded if omitted) */
+  /**
+   * Max completed candles to retain (unbounded if omitted). Once older ones
+   * are dropped, an indicator added later warms up from the kept candles
+   * only, without the history: a cumulative indicator (OBV) starts from
+   * there, and one whose lookback is longer than `maxHistory` gives `null`
+   * until enough new candles arrive.
+   */
   maxHistory?: number;
 };
 
@@ -530,6 +536,12 @@ export type LiveCandleState = {
   indicatorEntries: { name: string; state: unknown }[];
   /** Completed candles history */
   completedCandles: NormalizedCandle[];
+  /**
+   * Whether `completedCandles` still start right after the `history`, i.e.
+   * `maxHistory` has dropped none of them. Missing in states saved by older
+   * versions: a list already at `maxHistory` is then taken as trimmed.
+   */
+  historyJoinsCompleted?: boolean;
 };
 
 /**
@@ -564,7 +576,14 @@ export type LiveCandle = {
    * Pass `{ partial: true }` for forming candles (uses peek, no state advancement).
    */
   addCandle(candle: NormalizedCandle, options?: { partial?: boolean }): void;
-  /** Register a new indicator. Catches up via history + completedCandles if no state provided. */
+  /**
+   * Register a new indicator. Without `state` it catches up on the latest
+   * unbroken run of candles: the history and the completed candles, or the
+   * completed candles alone once `maxHistory` has dropped some of them (an
+   * indicator whose lookback is longer than what is kept stays unwarmed
+   * until enough new candles arrive). Indicators passed in `indicators`
+   * without a saved state warm up the same way.
+   */
   addIndicator(name: string, create: LiveIndicatorFactory, state?: unknown): void;
   /** Remove a registered indicator by name */
   removeIndicator(name: string): void;

@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Fixed — an indicator added to a `LiveCandle` late warmed up across a gap
+
+`LiveCandle.addIndicator()` warmed a new indicator up with the `history`
+followed by the completed candles. Once `maxHistory` had dropped the oldest
+completed candles, the two no longer met, and the indicator was fed the
+history, then the kept candles, skipping the ones dropped in between. A
+cumulative or long-memory indicator never recovered: an OBV added late
+kept a total that no unbroken run of candles gives. It now warms
+up with the latest unbroken run: the history and the completed candles
+while none has been dropped, the completed candles alone after that; an
+indicator whose lookback is longer than what is kept gives `null` until
+enough new candles arrive, rather than a value built across the gap.
+Indicators passed in `indicators` without a saved state warm up the same
+way. `getState()` now records whether candles were dropped
+(`historyJoinsCompleted`), so a restored instance keeps knowing, whatever
+`maxHistory` it is restored with; a state saved by an older version counts
+as trimmed when its completed list is already at `maxHistory`.
 ### Fixed — candles in epoch milliseconds out of time order gave wrong values
 
 Batch functions sort candles whose times are seconds or date strings when

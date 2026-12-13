@@ -6936,7 +6936,7 @@ live.addCandle(partialCandle, { partial: true });
 | `intervalMs` | `number?` | ローソク足の間隔（ms）。ティックモードでは必須、ローソク足モードでは省略。 |
 | `indicators` | `{ name: string; create: LiveIndicatorFactory; state?: unknown }[]?` | 初期登録する指標（`addIndicator` で後から追加可能）。 |
 | `history` | `NormalizedCandle[]?` | コンテキストのみに使う過去ローソク足（emit されない）。新しい指標はこれと完了済みの足でウォームアップされる。その前にファクトリが `create(undefined, candles)` として呼ばれるので、指標はそこから設定を決められる（Pivot Points の `period: 'auto'`）。 |
-| `maxHistory` | `number?` | メモリに保持する完了ローソク足の上限。 |
+| `maxHistory` | `number?` | メモリに保持する完了ローソク足の上限。古い足が捨てられたあとに `addIndicator` で足した指標は、`history` を使わず、残っている足だけで warm-up する。OBV のような累積の指標はそこから数え始め、期間が `maxHistory` より長い指標は、新しい足がそろうまで `null` を返す。 |
 
 **メソッド:**
 

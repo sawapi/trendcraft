@@ -6999,7 +6999,7 @@ live.addCandle(partialCandle, { partial: true });
 | `intervalMs` | `number?` | Candle interval in ms. Required for tick mode; omit for candle mode. |
 | `indicators` | `{ name: string; create: LiveIndicatorFactory; state?: unknown }[]?` | Initial indicators to register (can also add dynamically via `addIndicator`). |
 | `history` | `NormalizedCandle[]?` | Historical candles used only for context (not emitted). A new indicator is warmed up with them and the completed candles; its factory is called as `create(undefined, candles)` first, so an indicator can settle a setting from them (Pivot Points' `period: 'auto'`). |
-| `maxHistory` | `number?` | Cap on the number of completed candles kept in memory. |
+| `maxHistory` | `number?` | Cap on the number of completed candles kept in memory. Once older ones are dropped, an indicator added later with `addIndicator` warms up from the kept candles only, without `history`: a cumulative indicator such as OBV starts from there, and one whose lookback is longer than `maxHistory` gives `null` until enough new candles arrive. |
 
 **Methods:**
 
