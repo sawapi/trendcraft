@@ -75,6 +75,32 @@ follows them. The function returned nothing unless it had
 `lookback: 60`, a squeeze on bar 69 was reported with the full data but not
 for the first 70. Each bar is now judged on the candles up to it alone.
 
+### Breaking — optimizing on `maxDrawdown` picked the deepest drawdown
+
+`gridSearch()`, `combinationSearch()` and the walk-forward analyses ranked
+`metric: "maxDrawdown"` like every other metric, larger first, so they
+returned the parameters with the deepest drawdown. With a 20% dip that
+holding 2 bars avoids and holding 8 or 14 bars rides through, the search
+returned a 20% drawdown as best instead of 0%. Walk-forward stability was
+inverted the same way (10% in sample and 20% out of sample scored 1, fully
+stable), and the "out-of-sample positive" test of the walk-forward
+recommendation always passed, since a drawdown is never negative.
+
+`maxDrawdown` is now minimized. A grid-search run without trades has no
+drawdown and would win every time, so with `maxDrawdown` it never becomes
+`bestParams`, is not counted in `validCombinations`, is dropped from
+`results` (sorted after every run that traded when `keepAllResults` is
+set), and is ignored by `extractSensitivityData()` and
+`computeRecommendedParams()`. `combinationSearch()` already skipped runs
+without trades. Walk-forward stability for `maxDrawdown` is in-sample
+drawdown ÷ out-of-sample drawdown, each floored at 1 percentage point and
+capped at 1 (0.5 in the example above; 0% against 0.1% scores 1, not 0),
+and the recommendation checks for a positive average out-of-sample return
+instead. Other metrics are unchanged.
+
+Migration: nothing to change in code. Runs optimized on `maxDrawdown` now
+return the shallowest drawdown; re-run them if you stored their results.
+
 ### Fixed — docs: the `alignSeries` recipe showed a week's close before it happened
 
 The recipe for putting a weekly indicator on daily bars (the cookbook,

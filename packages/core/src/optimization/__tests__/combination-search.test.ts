@@ -322,3 +322,32 @@ describe("formatCombinationResult with a profit factor of Infinity", () => {
     expect(text).toContain("PF: ∞");
   });
 });
+
+describe("combinationSearch with metric maxDrawdown", () => {
+  it("picks the exit with the smallest drawdown", () => {
+    // Flat at 100 with a dip to 80 at bars 12-13. Every run enters at bar 5;
+    // exiting at bar 7 avoids the dip, exiting at bar 20 rides it down 20%.
+    const DAY = 86_400_000;
+    const candles: NormalizedCandle[] = Array.from({ length: 30 }, (_, i) => {
+      const close = i === 12 || i === 13 ? 80 : 100;
+      return { time: i * DAY, open: close, high: close, low: close, close, volume: 1000 };
+    });
+    const at = (name: string, bar: number): ConditionDefinition => ({
+      name,
+      displayName: name,
+      create: () => ({ type: "preset", name, evaluate: (_i, _c, index) => index === bar }),
+    });
+    const result = combinationSearch(
+      candles,
+      [at("enter5", 5)],
+      [at("exit7", 7), at("exit20", 20)],
+      {
+        metric: "maxDrawdown",
+        maxExitConditions: 1,
+      },
+    );
+    expect(result.results.map((r) => r.exitConditions[0])).toEqual(["exit7", "exit20"]);
+    expect(result.bestExit).toEqual(["exit7"]);
+    expect(result.bestScore).toBe(0);
+  });
+});

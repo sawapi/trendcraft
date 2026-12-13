@@ -835,3 +835,34 @@ describe("aggregateInOutMetrics with a profit factor of Infinity", () => {
     expect(avgInSample.profitFactor).toBe(2);
   });
 });
+
+describe("aggregateInOutMetrics with maxDrawdown, where smaller is better", () => {
+  const m = (maxDrawdown: number): Record<OptimizationMetric, number> => ({
+    sharpe: 1,
+    calmar: 1,
+    mar: 1,
+    profitFactor: 1.5,
+    recoveryFactor: 1,
+    returns: 1,
+    winRate: 50,
+    tradeCount: 3,
+    maxDrawdown,
+  });
+
+  it("scores a deeper out-of-sample drawdown as less stable", () => {
+    // 10% in sample, 20% out of sample: half as good out of sample.
+    expect(aggregateInOutMetrics([m(10)], [m(20)], "maxDrawdown").stabilityRatio).toBe(0.5);
+  });
+
+  it("caps a shallower out-of-sample drawdown at 1", () => {
+    expect(aggregateInOutMetrics([m(20)], [m(10)], "maxDrawdown").stabilityRatio).toBe(1);
+    expect(aggregateInOutMetrics([m(10)], [m(0)], "maxDrawdown").stabilityRatio).toBe(1);
+  });
+
+  it("floors both drawdowns at 1 percentage point", () => {
+    // A near-zero in-sample drawdown does not make a tiny out-of-sample one
+    // look like total instability.
+    expect(aggregateInOutMetrics([m(0)], [m(0.1)], "maxDrawdown").stabilityRatio).toBe(1);
+    expect(aggregateInOutMetrics([m(0)], [m(4)], "maxDrawdown").stabilityRatio).toBe(0.25);
+  });
+});

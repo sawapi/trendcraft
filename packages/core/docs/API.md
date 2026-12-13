@@ -4209,6 +4209,8 @@ console.log('Sharpe ratio:', result.results[0].metrics.sharpe);
 
 **Metrics:** `'sharpe' | 'calmar' | 'mar' | 'profitFactor' | 'recoveryFactor' | 'returns' | 'winRate' | 'tradeCount' | 'maxDrawdown'`
 
+`maxDrawdown` is minimized: the smallest drawdown ranks first. A run without trades has no drawdown, so with `maxDrawdown` it never becomes `bestParams`/`bestScore` and does not count in `validCombinations`; it is left out of `results`, or placed after every run that traded when `keepAllResults` is set; and `extractSensitivityData()` and `computeRecommendedParams()` ignore it. (`combinationSearch()` skips runs without trades for every metric.) Every other metric is maximized. Walk-forward analysis follows the same direction: its `stabilityRatio` for `maxDrawdown` is in-sample drawdown ÷ out-of-sample drawdown, each floored at 1 percentage point, capped at 1.
+
 **Returns:** `GridSearchResult`
 
 ```typescript
@@ -4659,7 +4661,7 @@ interface AWFResult {
   aggregateMetrics: {
     avgInSample: Record<OptimizationMetric, number>;
     avgOutOfSample: Record<OptimizationMetric, number>;
-    stabilityRatio: number;      // OOS / IS performance ratio
+    stabilityRatio: number;      // OOS / IS performance ratio, capped at 1 (IS / OOS for maxDrawdown)
     oosReturnStdDev: number;     // OOS return volatility
   };
   stabilityAnalysis: {

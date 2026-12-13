@@ -348,6 +348,50 @@ export function getMetricValue(
 }
 
 /**
+ * Metrics where smaller is better. A drawdown of 5% beats one of 20%;
+ * every other {@link OptimizationMetric} is better when larger.
+ * @internal
+ */
+const MINIMIZING_METRICS: ReadonlySet<OptimizationMetric> = new Set(["maxDrawdown"]);
+
+/**
+ * Whether an optimizer should rank smaller values of `metric` first.
+ *
+ * @param metric - Optimization metric
+ * @returns `true` for metrics where smaller is better (`maxDrawdown`)
+ * @internal
+ *
+ * @example
+ * ```ts
+ * isMinimizingMetric("maxDrawdown"); // true
+ * isMinimizingMetric("sharpe"); // false
+ * ```
+ */
+export function isMinimizingMetric(metric: OptimizationMetric): boolean {
+  return MINIMIZING_METRICS.has(metric);
+}
+
+/**
+ * Whether a run is left out of the ranking for `metric`: a run without
+ * trades has no drawdown, so on a metric where smaller is better it would
+ * beat every strategy that actually traded.
+ *
+ * @param tradeCount - Trades the run made
+ * @param metric - Optimization metric
+ * @returns `true` for a run without trades when `metric` is minimized
+ * @internal
+ *
+ * @example
+ * ```ts
+ * isUnrankedRun(0, "maxDrawdown"); // true
+ * isUnrankedRun(0, "sharpe"); // false
+ * ```
+ */
+export function isUnrankedRun(tradeCount: number, metric: OptimizationMetric): boolean {
+  return tradeCount === 0 && isMinimizingMetric(metric);
+}
+
+/**
  * Order metric values best-first: larger before smaller, `Infinity` (a
  * profit factor with no losing trade) above every finite value, and `NaN`
  * (an undefined ratio) last. Plain `b - a` returns `NaN` for two equal

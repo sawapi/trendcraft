@@ -4167,6 +4167,8 @@ console.log('シャープレシオ:', result.results[0].metrics.sharpe);
 
 **指標:** `'sharpe' | 'calmar' | 'mar' | 'profitFactor' | 'recoveryFactor' | 'returns' | 'winRate' | 'tradeCount' | 'maxDrawdown'`
 
+`maxDrawdown` は最小化します（ドローダウンが小さいほど上位）。取引のない実行はドローダウンが 0 になるため、`maxDrawdown` では `bestParams`・`bestScore` にならず、`validCombinations` にも数えません。`results` からは除き、`keepAllResults` を指定したときは取引のあった実行すべてのあとに並べます。`extractSensitivityData()` と `computeRecommendedParams()` も無視します（`combinationSearch()` はどの指標でも取引のない実行を飛ばします）。ほかの指標は最大化します。ウォークフォワード分析も同じ向きで扱い、`maxDrawdown` の `stabilityRatio` は「インサンプルのドローダウン ÷ アウトオブサンプルのドローダウン」（どちらも下限 1 ポイント、上限 1）です。
+
 **戻り値:** `GridSearchResult`
 
 ```typescript
@@ -4618,7 +4620,7 @@ interface AWFResult {
   aggregateMetrics: {
     avgInSample: Record<OptimizationMetric, number>;
     avgOutOfSample: Record<OptimizationMetric, number>;
-    stabilityRatio: number;      // OOS / IS パフォーマンス比率
+    stabilityRatio: number;      // OOS / IS パフォーマンス比率、上限 1（maxDrawdown では IS / OOS）
     oosReturnStdDev: number;     // OOS リターンのボラティリティ
   };
   stabilityAnalysis: {

@@ -43,7 +43,7 @@ import type {
   OptimizationResultEntry,
   WalkForwardResult,
 } from "../types/optimization";
-import { compareMetricBestFirst } from "./metrics";
+import { compareMetricBestFirst, isMinimizingMetric, isUnrankedRun } from "./metrics";
 
 // ── Types ──────────────────────────────────────────────────────────
 
@@ -125,16 +125,18 @@ export interface DnaGradeReport {
 // ── Metric Direction ───────────────────────────────────────────────
 
 /**
- * Metrics where smaller is better (notably `maxDrawdown`, where -2%
- * is preferable to -5%). Everything else in `OptimizationMetric`
- * follows max-is-better. Without this, top-25% / safe-zone / WF
- * stable filtering would surface the *worst* drawdown configurations
- * as recommendations.
+ * Drop runs that cannot be ranked on `metric` (no trades on a minimized
+ * metric such as `maxDrawdown`, see {@link isUnrankedRun}).
  */
-const MINIMIZING_METRICS: ReadonlySet<OptimizationMetric> = new Set(["maxDrawdown"]);
+function rankableResults(
+  results: OptimizationResultEntry[],
+  metric: OptimizationMetric,
+): OptimizationResultEntry[] {
+  return results.filter((r) => !isUnrankedRun(r.backtest?.tradeCount ?? 1, metric));
+}
 
 function compareDescByMetric(metric: OptimizationMetric) {
-  const minimize = MINIMIZING_METRICS.has(metric);
+  const minimize = isMinimizingMetric(metric);
   return (a: OptimizationResultEntry, b: OptimizationResultEntry) =>
     compareMetricBestFirst(a.metrics[metric], b.metrics[metric], minimize);
 }
@@ -193,9 +195,11 @@ export function buildGenomeSegments(
  * Empty results returns an empty `SensitivityData` (no throw).
  */
 export function extractSensitivityData(
-  results: OptimizationResultEntry[],
+  allResults: OptimizationResultEntry[],
   metric: OptimizationMetric,
 ): SensitivityData {
+  // Runs without trades say nothing about a minimized metric's sensitivity.
+  const results = rankableResults(allResults, metric);
   if (results.length === 0) {
     return { singleParams: [], pairwise: [], safeZones: [] };
   }
@@ -344,7 +348,12 @@ export function computeRecommendedParams(
   // Step 1: Safe Zone center (top-25% median). Direction-aware so
   // minimizing metrics like `maxDrawdown` recommend params near the
   // smallest drawdowns, not the largest.
-  const sorted = [...gridSearch.results].sort(compareDescByMetric(gridSearch.metric));
+  // Runs without trades are left out when the metric is minimized, or a
+  // strategy that never trades would be recommended for its zero drawdown.
+  const rankable = rankableResults(gridSearch.results, gridSearch.metric);
+  const sorted = [...(rankable.length > 0 ? rankable : gridSearch.results)].sort(
+    compareDescByMetric(gridSearch.metric),
+  );
   const top25 = sorted.slice(0, Math.max(1, Math.ceil(sorted.length * 0.25)));
 
   const params: Record<string, number> = {};
@@ -391,7 +400,7 @@ export function computeRecommendedParams(
   // `maxDrawdown` (rec value much lower than neighbors → rise ratio
   // > 50%, since smaller drawdowns are better).
   let hasSensitivityPenalty = false;
-  const minimize = MINIMIZING_METRICS.has(gridSearch.metric);
+  const minimize = isMinimizingMetric(gridSearch.metric);
   if (sensitivityData && sensitivityData.singleParams.length > 0) {
     for (const sp of sensitivityData.singleParams) {
       const recValue = params[sp.paramName];

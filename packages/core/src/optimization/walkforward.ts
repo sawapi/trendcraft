@@ -20,7 +20,7 @@ import { err, ok, type Result, tcError } from "../types/result";
 import { toAccountReturns } from "./account-returns";
 import { DEFAULT_BACKTEST_CAPITAL } from "./constants";
 import { generateParameterCombinations, gridSearch, type StrategyFactory } from "./grid-search";
-import { assertOptimizerKeywords, calculateAllMetrics } from "./metrics";
+import { assertOptimizerKeywords, calculateAllMetrics, isMinimizingMetric } from "./metrics";
 import {
   aggregateInOutMetrics,
   assertNoOwnWarmup,
@@ -370,7 +370,11 @@ function generateRecommendation(
 
   // Decision logic
   const _inSampleValue = avgInSample[metric];
-  const outOfSampleValue = avgOutOfSample[metric];
+  // A drawdown is never negative, so "positive out of sample" says nothing
+  // for maxDrawdown; require a positive average out-of-sample return instead.
+  const outOfSampleValue = isMinimizingMetric(metric)
+    ? avgOutOfSample.returns
+    : avgOutOfSample[metric];
 
   // Good: stability ratio > 0.5, profitable > 60%, out-of-sample positive
   if (stabilityRatio >= 0.5 && profitableRatio >= 0.6 && outOfSampleValue > 0) {
