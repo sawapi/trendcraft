@@ -2316,12 +2316,24 @@ console.log(`レジーム: ${current.label}, P=${current.probabilities}`);
 interface HmmRegimeValue {
   regime: number;           // レジームインデックス（0始まり）
   label: string;            // "trending-up" | "ranging" | "trending-down"（3状態時）
-  probabilities: number[];  // この時点での状態確率
+  probabilities: number[];  // フィルタリングの状態確率（パラメータは全期間）
   logLikelihood: number;    // フィット済みモデルの対数尤度
 }
 ```
 
 **ラベル（3状態モデル）:** 状態は平均リターンでソート — 最低 = "trending-down"、中間 = "ranging"、最高 = "trending-up"。N ≠ 3 の場合、ラベルは "state-0"、"state-1" など。
+
+**未来参照。** モデルは入力の全期間でフィットし、`regime`・`label` は全期間の Viterbi デコードの結果なので、過去の足の値はその足より後の足に左右される。`probabilities` は forward（フィルタリング）の確率で、各足までの足だけを使うが、パラメータは全期間でフィットしたもの。後の足を使わないのは最後の要素だけ。600 本の系列で 40 本を調べると、その足までの足でフィットしたラベルと、600 本全部でフィットしたラベルが 26 本で違った。そのままの系列は、過去の期間の説明に使う。過去にさかのぼって売買の条件やポジションの大きさに使うときは、判断する足までのローソク足でフィットし直し、最後の要素を読む:
+
+```typescript
+const gate = candles.map((_, i) => {
+  if (i < 200) return null; // フィットに足りる本数
+  const fit = hmmRegimes(candles.slice(0, i + 1), { seed: 42 });
+  return fit[fit.length - 1].value.label; // 0..i 本目だけを使う
+});
+```
+
+呼ぶたびにフィットし直す（600 本で約 0.1 秒）ので、長い系列では数本おきにフィットする。
 
 ---
 

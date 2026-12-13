@@ -416,6 +416,9 @@ import { hmmRegimes, fitHmm, regimeTransitionMatrix } from 'trendcraft';
 
 const regimes = hmmRegimes(candles, { numStates: 3, maxIterations: 100 });
 // regimes[]: { time, value: { regime: number, label: 'trending-up' | 'ranging' | 'trending-down' (or 'state-N'), probabilities: number[], logLikelihood } }
+// Look-ahead: fitted and Viterbi-decoded on the whole input, so past values depend on later bars;
+// only the last element is causal. To gate trades over history, refit on candles.slice(0, i + 1)
+// at each decision bar and read the last element.
 
 // Fit the model without decoding (features are extracted from the candles)
 const model = fitHmm(candles, { numStates: 3 });

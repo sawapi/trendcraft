@@ -2347,12 +2347,24 @@ console.log(`Regime: ${current.label}, P=${current.probabilities}`);
 interface HmmRegimeValue {
   regime: number;           // Regime index (0-based)
   label: string;            // "trending-up" | "ranging" | "trending-down" (3 states)
-  probabilities: number[];  // State probabilities at this time step
+  probabilities: number[];  // Filtered state probabilities (whole-input parameters)
   logLikelihood: number;    // Log-likelihood of the fitted model
 }
 ```
 
 **Labels (3-state model):** States are sorted by mean return — lowest = "trending-down", middle = "ranging", highest = "trending-up". For N ≠ 3, labels are "state-0", "state-1", etc.
+
+**Look-ahead.** The model is fitted on the whole input, and `regime` / `label` come from Viterbi decoding of the whole input, so the value at a past bar depends on the bars after it. `probabilities` are forward (filtered) probabilities: they use bars up to each bar, but with parameters fitted on the whole input. Only the last element uses no later data. On a 600-bar series, the label of 26 of 40 sampled bars changed between a fit on the candles up to that bar and a fit on all 600. Use the series as written to describe a past period. To gate trades or size positions over history, refit on the candles up to each decision bar and read the last element:
+
+```typescript
+const gate = candles.map((_, i) => {
+  if (i < 200) return null; // enough bars to fit
+  const fit = hmmRegimes(candles.slice(0, i + 1), { seed: 42 });
+  return fit[fit.length - 1].value.label; // uses bars 0..i only
+});
+```
+
+Each call refits the model (about 0.1 s for 600 bars), so refit every few bars when the series is long.
 
 ---
 

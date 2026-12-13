@@ -117,18 +117,19 @@ export const SPECIALIZED_MANIFESTS: IndicatorManifest[] = [
     oneLiner:
       "Gaussian Hidden Markov Model with Baum-Welch fitting and Viterbi decoding; classifies bars into 'trending-up' / 'ranging' / 'trending-down' regimes.",
     whenToUse: [
-      "Probabilistic regime classification for strategy gating",
-      "Position sizing scaled by regime probability",
-      "Regime-conditional backtests (run different strategies in each regime)",
-      "Risk-on / risk-off detection on broad indices",
+      "Describing which regimes a past period went through (labels use the whole input, see pitfalls)",
+      "Regime of the latest bar for risk-on / risk-off decisions on broad indices",
+      "Strategy gating or position sizing by regime only with a walk-forward refit: call hmmRegimes on the candles up to each decision bar and read the last element",
+      "Regime-attribution of a finished backtest (descriptive, not tradeable)",
     ],
     signals: [
-      "regime === 0,1,2 (or N) — discrete state assignment from Viterbi decoding",
+      "regime === 0,1,2 (or N) — discrete state from Viterbi decoding over the whole input",
       "label === 'trending-up' / 'ranging' / 'trending-down' (default 3-state human-readable labels)",
-      "probabilities[]: full posterior over states — useful for soft-gating (e.g. only trade when P(trending) > 0.7)",
+      "probabilities[]: forward (filtered) state probabilities at each bar, using bars up to that bar but model parameters fitted on the whole input",
       "Expected duration metadata: stickiness of each regime (1 / (1 - self-transition prob))",
     ],
     pitfalls: [
+      "Look-ahead: the model is fitted on the whole input and regime/label come from Viterbi over the whole input, so the value at a past bar depends on later bars. Do not gate historical trades on it; refit on the candles up to each bar and use the last element (only the last element is free of later data)",
       "Gaussian assumption per state may be violated during crashes/bubbles (fat tails)",
       "First-order Markov property: latent-state transitions depend only on the current hidden state — ignores longer-term context that often matters in finance",
       "Baum-Welch is non-convex: trendcraft uses 5 random restarts (numRestarts default) to mitigate local optima — final fit can still vary across runs",

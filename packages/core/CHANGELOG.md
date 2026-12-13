@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Fixed — docs: `hmmRegimes()` values at past bars use later bars
+
+The manifest recommended `hmmRegimes()` for strategy gating and described
+`probabilities` as the full posterior. Neither matched the code: the model
+is fitted on the whole input and `regime` / `label` come from Viterbi
+decoding of the whole input, so the value at a past bar depends on the bars
+after it, and `probabilities` are forward (filtered) probabilities under
+those whole-input parameters. On a 600-bar series, the label of 26 of 40
+sampled bars changed between a fit on the candles up to that bar and a fit
+on all 600.
+
+The manifest, JSDoc and API docs now say so, and show how to gate trades
+without look-ahead: refit on the candles up to each decision bar and read
+the last element. The computation is unchanged.
+
 ### Changed — an engulfing body may share one end with the previous body
 
 `candlestickPatterns()` reported an engulfing only when both ends of the
