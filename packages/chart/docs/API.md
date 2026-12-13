@@ -363,7 +363,7 @@ addTimeframe(overlay: TimeframeOverlay): void
 removeTimeframe(id: string): void
 ```
 
-Draws higher-timeframe candles as a semi-transparent overlay on the main pane.
+Draws higher-timeframe candles as a semi-transparent overlay on the main pane. Each candle spans the chart bars of its period, from the first bar at or after its `time` to the bar before the next candle starts; the last candle ends at the last bar. The overlay moves with the visible range.
 
 ### Event methods
 

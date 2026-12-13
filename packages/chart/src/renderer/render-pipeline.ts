@@ -632,7 +632,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
   );
 
   // MTF overlays
-  renderTimeframeOverlays(ctx, data.timeframes, paneRects, _rightScaleMap, data, theme);
+  renderTimeframeOverlays(ctx, data.timeframes, paneRects, _rightScaleMap, data, theme, timeScale);
 
   // Backtest
   const btResult = data.backtestResult;

@@ -20,6 +20,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to its length, and keeps one null between stretches, so the line breaks
   at the gap at every zoom. Data whose only nulls are the warm-up at the
   start gives the same points as before.
+- **`addTimeframe` overlays follow the time axis.** The higher-timeframe
+  candles were placed at fixed fractions of the pane width (bar index over
+  bar count) instead of through the time scale, so they stayed put when
+  the chart was scrolled or zoomed, and sat in the wrong place whenever the
+  view did not show exactly all bars. The last candle was drawn as if its
+  period ran 7 days past its start; with empty space after the last bar
+  (`rightOffset`) it reached the pane's right edge. Each candle now spans
+  the bars of its period, the last one ends at the last bar, and the
+  overlay pans and zooms with the chart. Finding each candle's next
+  neighbour no longer scans the whole overlay, so drawing is no longer
+  quadratic in the number of overlay candles.
 
 ### Changed — size limits for the next release
 
