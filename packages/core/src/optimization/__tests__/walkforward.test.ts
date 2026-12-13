@@ -478,16 +478,18 @@ describe("Walk-Forward Analysis", () => {
         {
           testStart: 1000,
           testBacktest: {
+            initialCapital: 100_000,
             trades: [
-              { exitTime: 2000, returnPercent: 10 },
-              { exitTime: 3000, returnPercent: -5 },
+              { exitTime: 2000, return: 10_000, returnPercent: 10 },
+              { exitTime: 3000, return: -5_500, returnPercent: -5 },
             ],
           },
         },
         {
           testStart: 4000,
           testBacktest: {
-            trades: [{ exitTime: 5000, returnPercent: 20 }],
+            initialCapital: 100_000,
+            trades: [{ exitTime: 5000, return: 20_000, returnPercent: 20 }],
           },
         },
       ] as unknown as Partial<WalkForwardPeriod>[]);
@@ -518,16 +520,18 @@ describe("Walk-Forward Analysis", () => {
         {
           testStart: 1000,
           testBacktest: {
+            initialCapital: 100_000,
             trades: [
-              { exitTime: 2000, returnPercent: 5 },
-              { exitTime: 6000, returnPercent: 5 },
+              { exitTime: 2000, return: 5_000, returnPercent: 5 },
+              { exitTime: 6000, return: 5_250, returnPercent: 5 },
             ],
           },
         },
         {
           testStart: 4000,
           testBacktest: {
-            trades: [{ exitTime: 5000, returnPercent: 5 }],
+            initialCapital: 100_000,
+            trades: [{ exitTime: 5000, return: 5_000, returnPercent: 5 }],
           },
         },
       ] as unknown as Partial<WalkForwardPeriod>[]);
@@ -560,6 +564,74 @@ describe("Walk-Forward Analysis", () => {
       const stitched = stitchOosEquity(result);
       // At least as many points as periods (anchor + trades), never fewer.
       expect(stitched.length).toBeGreaterThanOrEqual(perPeriod.length);
+    });
+
+    it("moves the account once for a scaled-out position, not once per slice", () => {
+      // Full-capital sizing with a partial take-profit: each slice's
+      // returnPercent is the whole position's return, so compounding it per
+      // slice counted the position's move twice.
+      const candles = generateUpTrendCandles(300);
+      const createStrategy = (params: Record<string, number>) => ({
+        entry: createEnterCondition(Math.round(params.enterAfter)),
+        exit: createExitCondition(10, Math.round(params.enterAfter)),
+        options: {
+          capital: 100_000,
+          partialTakeProfit: { threshold: 1, sellPercent: 50 },
+        } as BacktestOptions,
+      });
+      const result = walkForwardAnalysis(candles, createStrategy, [param("enterAfter", 5, 10, 5)], {
+        windowSize: 100,
+        stepSize: 50,
+        testSize: 50,
+        warmupBars: 0,
+      });
+      const trades = result.periods.flatMap((p) => p.testBacktest.trades);
+      expect(trades.some((t) => t.isPartial)).toBe(true);
+      const chained = result.periods.reduce(
+        (equity, p) => equity * (p.testBacktest.finalCapital / p.testBacktest.initialCapital),
+        100_000,
+      );
+      const curve = stitchOosEquity(result, 100_000);
+      expect(curve[curve.length - 1].equity).toBeCloseTo(chained, 1);
+    });
+
+    it("moves the account by each trade's P&L, not by its return on the position", () => {
+      // A quarter of the account in each position: a trade that lost 8% on
+      // its position moved the account by 2%.
+      const candles = generateUpTrendCandles(300).map((c, i) =>
+        i % 9 < 4 ? c : { ...c, close: c.close * 0.94, low: c.low * 0.9 },
+      );
+      const createStrategy = (params: Record<string, number>) => ({
+        entry: createEnterCondition(Math.round(params.enterAfter)),
+        exit: createExitCondition(3, Math.round(params.enterAfter)),
+        options: {
+          capital: 100_000,
+          sizing: { method: "fixed-fractional", fractionPercent: 25 },
+        } as BacktestOptions,
+      });
+      const result = walkForwardAnalysis(candles, createStrategy, [param("enterAfter", 2, 4, 2)], {
+        windowSize: 100,
+        stepSize: 50,
+        testSize: 50,
+        warmupBars: 0,
+      });
+      const traded = result.periods.filter((p) => p.testBacktest.trades.length > 0);
+      expect(traded.length).toBeGreaterThan(0);
+      // With non-overlapping windows, the stitched curve ends where the
+      // period backtests' own final capitals, chained, end.
+      const chained = result.periods.reduce(
+        (equity, p) => equity * (p.testBacktest.finalCapital / p.testBacktest.initialCapital),
+        100_000,
+      );
+      // finalCapital is rounded to cents, so allow a few cents.
+      const curve = stitchOosEquity(result, 100_000);
+      expect(curve[curve.length - 1].equity).toBeCloseTo(chained, 1);
+      // And the position-level returns, compounded on the whole account,
+      // would not.
+      const levered = result.periods
+        .flatMap((p) => p.testBacktest.trades)
+        .reduce((equity, t) => equity * (1 + t.returnPercent / 100), 100_000);
+      expect(Math.abs(levered - chained)).toBeGreaterThan(1);
     });
   });
 

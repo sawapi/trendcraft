@@ -4379,6 +4379,8 @@ if (Number.isFinite(wfe) && wfe >= 0.5) console.log(`Robust: WFE ${(wfe * 100).t
 
 // Stitch every period's out-of-sample trades into one continuous equity curve,
 // one point per trade (plus a leading anchor at the first period's testStart).
+// Each trade moves the curve by its P&L over its period's account equity, so the
+// curve follows the account for any position sizing.
 const curve = stitchOosEquity(wf, 100_000); // -> Array<{ time: number; equity: number }>
 ```
 
