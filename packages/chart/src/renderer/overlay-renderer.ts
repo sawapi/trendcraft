@@ -8,7 +8,7 @@
 import type { DataLayer, InternalSeries } from "../core/data-layer";
 import { canvasFont, DEFAULT_FONT_FAMILY } from "../core/font";
 import { autoFormatPrice, measureTextWidth } from "../core/format";
-import type { PriceScale } from "../core/scale";
+import type { PriceScale, TimeScale } from "../core/scale";
 import { defaultRegistry } from "../core/series-registry";
 import { resolveSeriesColors, resolveThemeColor } from "../core/theme-colors";
 import type { CandleData, DataPoint, PaneRect, ThemeColors, TimeframeOverlay } from "../core/types";
@@ -156,6 +156,12 @@ export function currentPriceLabelYs(
 
 /**
  * Render multi-timeframe candles as semi-transparent overlays.
+ *
+ * Each higher-timeframe candle spans the chart bars of its period: from the
+ * first bar at or after its time to the bar before the next candle's first
+ * bar, or to the last bar for the last candle (its period may not be over
+ * yet). Positions come from the time scale, so the overlay pans and zooms
+ * with the bars it summarizes.
  */
 export function renderTimeframeOverlays(
   ctx: CanvasRenderingContext2D,
@@ -164,6 +170,7 @@ export function renderTimeframeOverlays(
   priceScales: Map<string, PriceScale>,
   dataLayer: DataLayer,
   theme: ThemeColors,
+  timeScale: TimeScale,
 ): void {
   if (overlays.length === 0) return;
 
@@ -173,6 +180,12 @@ export function renderTimeframeOverlays(
   const ps = priceScales.get("main");
   if (!ps) return;
 
+  const count = dataLayer.candleCount;
+  if (count === 0) return;
+  const visStart = timeScale.startIndex;
+  const visEnd = timeScale.endIndex;
+  const half = timeScale.barSpacing / 2;
+
   ctx.save();
   ctx.beginPath();
   ctx.rect(mainPane.x, mainPane.y, mainPane.width, mainPane.height);
@@ -181,25 +194,22 @@ export function renderTimeframeOverlays(
   for (const overlay of overlays) {
     const opacity = overlay.opacity ?? 0.15;
     ctx.globalAlpha = opacity;
+    const htf = overlay.candles;
 
-    for (const candle of overlay.candles) {
+    for (let k = 0; k < htf.length; k++) {
+      const candle = htf[k];
       // Skip candles with non-finite OHLC. Same rationale as the primary
       // candlestick renderer: canvas silently swallows draw calls with NaN
       // coords, leaving an invisible bar with no error.
       if (!isFiniteOHLC(candle)) continue;
 
       const startIdx = dataLayer.indexAtTime(candle.time);
-      const nextIdx = overlay.candles.indexOf(candle) + 1;
-      const endTime =
-        nextIdx < overlay.candles.length
-          ? overlay.candles[nextIdx].time
-          : candle.time + 7 * 86400000;
-      const endIdx = dataLayer.indexAtTime(endTime);
+      const endIdx = k + 1 < htf.length ? dataLayer.indexAtTime(htf[k + 1].time) - 1 : count - 1;
+      // No chart bar falls in this period, or the period is out of view.
+      if (endIdx < startIdx || endIdx < visStart || startIdx >= visEnd) continue;
 
-      if (endIdx < 0 || startIdx >= dataLayer.candleCount) continue;
-
-      const x1 = mainPane.x + (startIdx / dataLayer.candleCount) * mainPane.width;
-      const x2 = mainPane.x + (endIdx / dataLayer.candleCount) * mainPane.width;
+      const x1 = mainPane.x + timeScale.indexToX(startIdx) - half;
+      const x2 = mainPane.x + timeScale.indexToX(endIdx) + half;
       if (x2 - x1 < 1) continue;
 
       const isUp = candle.close >= candle.open;

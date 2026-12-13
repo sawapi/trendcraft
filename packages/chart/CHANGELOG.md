@@ -7,6 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Downsampled lines no longer bridge gaps.** When a line series had more
+  points than the pane is wide, `lttb` dropped the null values before
+  downsampling, so the drawn line joined the last point before a gap to the
+  first point after it. The same series drawn without downsampling broke at
+  the gap, so the picture depended on the zoom. For 2000 points with a
+  100-point gap, downsampled to 200, no null remained and two neighbouring
+  output points jumped from index 599 to 700. `lttb` now downsamples each
+  stretch between nulls on its own, with a share of the target proportional
+  to its length, and keeps one null between stretches, so the line breaks
+  at the gap at every zoom. Data whose only nulls are the warm-up at the
+  start gives the same points as before.
+- **`addTimeframe` overlays follow the time axis.** The higher-timeframe
+  candles were placed at fixed fractions of the pane width (bar index over
+  bar count) instead of through the time scale, so they stayed put when
+  the chart was scrolled or zoomed, and sat in the wrong place whenever the
+  view did not show exactly all bars. The last candle was drawn as if its
+  period ran 7 days past its start; with empty space after the last bar
+  (`rightOffset`) it reached the pane's right edge. Each candle now spans
+  the bars of its period, the last one ends at the last bar, and the
+  overlay pans and zooms with the chart. Finding each candle's next
+  neighbour no longer scans the whole overlay, so drawing is no longer
+  quadratic in the number of overlay candles.
+- **`setData` and the per-bar primitives place data by time.**
+  `SeriesHandle.setData` laid the new points on the candles by array
+  position, and so did the regime heatmap, session zones, Wyckoff phase
+  and squeeze dots, so data that did not start at the chart's first candle
+  was drawn shifted to the left. A series recomputed on the last 5 of 10
+  candles (`connectIndicators`' `recompute(candles.slice(5))`, for one)
+  drew over bars 0–4, and with `connectLivePrimitives` on a live source
+  with `maxHistory`, the shading moved left by as many bars as the source
+  had dropped. Each point now goes to the candle with its time: points
+  with no such candle are left out, and for `setData`, points after the
+  last candle are kept for the bars still to come, as before. Squeeze dots
+  still use the `candles` you pass to decide which bar follows a squeeze.
+- **Live `connectIndicators` no longer puts bars still to come into the
+  history.** In live mode the connection merged `candles` with the live
+  source's completed candles and kept all of them, so passing a replay's
+  full candle array gave every indicator computed from that history the
+  bars not yet played. With 200 candles, 120 seeded and 3 played, the
+  zigzag series had 203 points, and 24 of the 123 bars on the chart
+  differed from zigzag computed on the played bars (the last one showed a
+  pivot at 112.02 where the played bars give none); each played bar was
+  appended after the 200, out of time order. The connection now leaves out the candles after the source's last
+  completed one (with no completed candle, from its forming candle on) and
+  warns once on the console; a completed bar replaces the bar with its
+  time, and one older than the last bar with no bar of its own is left
+  out.
+
 ### Changed — size limits for the next release
 
 The budget for 0.9.0: the main entry goes from 48 kB to 50 kB, the React

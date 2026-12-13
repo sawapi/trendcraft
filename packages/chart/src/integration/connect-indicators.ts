@@ -110,7 +110,12 @@ export type LiveSource = {
 export type ConnectIndicatorsOptions = {
   /** Indicator preset registry (e.g., `indicatorPresets` from trendcraft) */
   presets?: Record<string, IndicatorPresetEntry>;
-  /** Candle data for static computation and backfill */
+  /**
+   * Candle data for static computation and backfill. In live mode, the
+   * candles after the live source's last completed one are left out: those
+   * bars have not happened yet for the source (a replay's queue, for one),
+   * and indicators must not see them.
+   */
   candles?: readonly SourceCandle[];
   /** Live data source — when provided, enables streaming mode */
   live?: LiveSource;
@@ -363,8 +368,9 @@ export function connectIndicators(
    *
    * In live mode, seeded once at construction by `mergeByTime(options.candles,
    * liveSource.completedCandles)` (deduplicated by `time`, with completedCandles
-   * winning on conflict). Each subsequent `candleComplete` event appends the
-   * incoming candle (or replaces the last entry on `time` collision) — we do
+   * winning on conflict), cut after the source's last completed candle (see
+   * {@link liveHistory}). Each subsequent `candleComplete` event appends the
+   * incoming candle (or replaces the entry with its `time`) — we do
    * NOT re-read `liveSource.completedCandles`, so source-side trimming
    * (`maxHistory`) cannot retroactively shrink our long-lookback view.
    *
@@ -372,7 +378,7 @@ export function connectIndicators(
    * replaces the entire array.
    */
   const _runningHistory: SourceCandle[] = liveSource
-    ? mergeByTime(initialCandles, liveSource.completedCandles)
+    ? liveHistory(initialCandles, liveSource)
     : [...initialCandles];
 
   // Unsub handles for live events
@@ -791,17 +797,49 @@ function mergeByTime(a: readonly SourceCandle[], b: readonly SourceCandle[]): So
 }
 
 /**
- * Append a candle to a chronologically-ordered array, or replace the last
- * entry if it shares the same `time` (handles re-emit / late-correction
- * without duplicating the bar). LiveCandle's contract guarantees monotonic
- * candleComplete times, so we only need to compare against the tail.
+ * The live-mode history: `candles` merged with the source's completed
+ * candles, without the candles after the source's last completed one (or,
+ * with none completed, from its forming candle on). Those are bars the
+ * source has yet to reach; kept, they would put future prices into every
+ * indicator computed from the history.
+ */
+function liveHistory(candles: readonly SourceCandle[], source: LiveSource): SourceCandle[] {
+  const merged = mergeByTime(candles, source.completedCandles);
+  const done = source.completedCandles;
+  const lastDone = done[done.length - 1]?.time;
+  const forming = source.candle?.time;
+  let end = merged.length;
+  if (lastDone !== undefined) {
+    while (end > 0 && merged[end - 1].time > lastDone) end--;
+  } else if (forming !== undefined) {
+    while (end > 0 && merged[end - 1].time >= forming) end--;
+  }
+  if (end < merged.length) {
+    console.warn(
+      `[@trendcraft/chart] connectIndicators: left ${merged.length - end} candle(s) after the live source's last completed candle out of the history. Pass only candles the source has completed (for a replay, its seed candles).`,
+    );
+    merged.length = end;
+  }
+  return merged;
+}
+
+/**
+ * Append a candle to a chronologically-ordered array, or replace the entry
+ * that shares its `time` (handles re-emit / late-correction without
+ * duplicating the bar). A candle older than the last entry with no entry of
+ * its own is left out, so the history stays in time order.
  */
 function appendOrReplaceByTime(arr: SourceCandle[], candle: SourceCandle): void {
   const last = arr[arr.length - 1];
-  if (last && last.time === candle.time) {
-    arr[arr.length - 1] = candle;
-  } else {
+  if (!last || candle.time > last.time) {
     arr.push(candle);
+    return;
+  }
+  for (let i = arr.length - 1; i >= 0 && arr[i].time >= candle.time; i--) {
+    if (arr[i].time === candle.time) {
+      arr[i] = candle;
+      return;
+    }
   }
 }
 

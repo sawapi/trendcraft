@@ -21,6 +21,7 @@
  * ```
  */
 
+import { alignToCandles } from "../core/align-to-candles";
 import { barFillSpans, withPaneClip } from "../core/draw-helper";
 import { canvasFont } from "../core/font";
 import type { PrimitivePlugin, PrimitiveRenderContext } from "../core/plugin-types";
@@ -77,11 +78,11 @@ function zoneToShortLabel(zone: string): string {
 
 /** Shading under the candles: one tinted column per kill-zone bar. */
 function renderSessionZones(
-  { ctx, pane, timeScale }: PrimitiveRenderContext,
+  { ctx, pane, timeScale, dataLayer }: PrimitiveRenderContext,
   state: SessionZonesState,
 ): void {
-  const { data } = state;
-  if (data.length === 0) return;
+  if (state.data.length === 0) return;
+  const data = alignToCandles(state.data, dataLayer);
 
   const end = timeScale.endIndex;
   const span = barFillSpans(timeScale.barSpacing);
@@ -105,11 +106,11 @@ type ZoneSpan = { zone: string; startIndex: number; endIndex: number };
  * reaches the top of the pane.
  */
 function renderSessionLabels(
-  { ctx, pane, timeScale, fontFamily }: PrimitiveRenderContext,
+  { ctx, pane, timeScale, dataLayer, fontFamily }: PrimitiveRenderContext,
   state: SessionZonesState,
 ): void {
-  const { data } = state;
-  if (data.length === 0) return;
+  if (state.data.length === 0) return;
+  const data = alignToCandles(state.data, dataLayer);
 
   const start = timeScale.startIndex;
   const end = timeScale.endIndex;

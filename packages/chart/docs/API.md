@@ -363,7 +363,7 @@ addTimeframe(overlay: TimeframeOverlay): void
 removeTimeframe(id: string): void
 ```
 
-Draws higher-timeframe candles as a semi-transparent overlay on the main pane.
+Draws higher-timeframe candles as a semi-transparent overlay on the main pane. Each candle spans the chart bars of its period, from the first bar at or after its `time` to the bar before the next candle starts; the last candle ends at the last bar. The overlay moves with the visible range.
 
 ### Event methods
 
@@ -467,7 +467,7 @@ type SeriesHandle = {
   readonly id: string;
   readonly config: Readonly<SeriesConfig>;        // resolved config (read back auto-assigned color etc.)
   update(point: DataPoint<unknown>, options?: SeriesUpdateOptions): void; // streaming update — append or patch last point
-  setData<T>(data: DataPoint<T>[]): void;         // replace all data
+  setData<T>(data: DataPoint<T>[]): void;         // replace all data; points go to the candle with their time
   setVisible(visible: boolean): void;
   remove(): void;                                  // idempotent
 };
@@ -713,6 +713,8 @@ Tree-shakeable visualization primitives bundled with the library:
 
 Each `create*` returns a `PrimitivePlugin`; each `connect*` registers it and returns an update handle.
 
+The per-bar primitives (regime heatmap, session zones, Wyckoff phase, squeeze dots) draw each entry at the chart candle with its `time`, so data computed on part of the candles, such as a live history with `maxHistory`, lines up with its own bars.
+
 ## Framework wrappers
 
 ### React
@@ -852,6 +854,8 @@ Use `introspect()` to replicate the chart's auto-detection in custom code (e.g. 
 ```typescript
 lttb(data: readonly DataPoint<number | null>[], targetCount: number, indexOffset?: number): DecimatedPoints<number | null>
 // Largest-Triangle-Three-Buckets downsampling. targetCount = target point count.
+// Null values split the data into runs that are downsampled separately, with
+// one null kept between them, so gaps stay gaps.
 
 decimateCandles(candles: readonly CandleData[], startIndex: number, endIndex: number, maxBars: number): DecimatedCandles
 // OHLC aggregation for candles.

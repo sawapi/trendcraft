@@ -22,6 +22,7 @@
  * ```
  */
 
+import { alignToCandles } from "../core/align-to-candles";
 import { barFillSpans, roundRectPath, withPaneClip } from "../core/draw-helper";
 import { canvasFont } from "../core/font";
 import type { PrimitivePlugin, PrimitiveRenderContext } from "../core/plugin-types";
@@ -77,11 +78,11 @@ function regimeToRgb(regime: number, label?: string): string {
 
 /** Per-bar regime shading under the candles. */
 function renderRegimeHeatmap(
-  { ctx, pane, timeScale }: PrimitiveRenderContext,
+  { ctx, pane, timeScale, dataLayer }: PrimitiveRenderContext,
   state: RegimeHeatmapState,
 ): void {
-  const { data } = state;
-  if (data.length === 0) return;
+  if (state.data.length === 0) return;
+  const data = alignToCandles(state.data, dataLayer);
 
   const start = timeScale.startIndex;
   const end = timeScale.endIndex;
@@ -108,11 +109,18 @@ function renderRegimeHeatmap(
 
 /** The corner badge, over the candles so a tall bar can't cover it. */
 function renderRegimeOverlay(
-  { ctx, pane, timeScale, fontFamily }: PrimitiveRenderContext,
+  { ctx, pane, timeScale, dataLayer, fontFamily }: PrimitiveRenderContext,
   { data, options }: RegimeHeatmapState,
 ): void {
   if (options.showBadge && data.length > 0) {
-    renderRegimeBadge(ctx, pane, data, timeScale.startIndex, timeScale.endIndex, fontFamily);
+    renderRegimeBadge(
+      ctx,
+      pane,
+      alignToCandles(data, dataLayer),
+      timeScale.startIndex,
+      timeScale.endIndex,
+      fontFamily,
+    );
   }
 }
 
@@ -126,7 +134,7 @@ function renderRegimeOverlay(
 function renderRegimeBadge(
   ctx: CanvasRenderingContext2D,
   pane: { x: number; y: number; width: number; height: number },
-  data: readonly RegimeDataPoint[],
+  data: readonly (RegimeDataPoint | undefined)[],
   visibleStart: number,
   visibleEnd: number,
   fontFamily: string,

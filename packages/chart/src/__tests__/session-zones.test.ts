@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { DataLayer } from "../core/data-layer";
 import type { PrimitiveRenderContext } from "../core/plugin-types";
 import type { TimeScale } from "../core/scale";
 import type { ChartInstance, PaneRect } from "../core/types";
@@ -31,7 +32,7 @@ const mockTs = (start = 0, end = 5) =>
 const mockPane = { id: "main", x: 0, y: 0, width: 800, height: 400 } as PaneRect;
 
 const makeCtx = (ctx: CanvasRenderingContext2D, ts = mockTs()) =>
-  ({ ctx, pane: mockPane, timeScale: ts }) as PrimitiveRenderContext;
+  ({ ctx, pane: mockPane, timeScale: ts, dataLayer: new DataLayer() }) as PrimitiveRenderContext;
 
 describe("createSessionZones", () => {
   it("returns a valid PrimitivePlugin", () => {

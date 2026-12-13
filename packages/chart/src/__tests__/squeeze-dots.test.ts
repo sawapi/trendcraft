@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { DataLayer } from "../core/data-layer";
 import type { PrimitiveRenderContext } from "../core/plugin-types";
 import type { PriceScale, TimeScale } from "../core/scale";
 import type { PaneRect, ThemeColors } from "../core/types";
@@ -43,10 +44,15 @@ function makeCtx(ctx: CanvasRenderingContext2D): PrimitiveRenderContext {
     timeScale: mockTimeScale,
     priceScale: mockPriceScale,
     theme: mockTheme,
+    dataLayer: chartData,
   } as PrimitiveRenderContext;
 }
 
 const candles = Array.from({ length: 30 }, (_, i) => ({ time: 1000 + i }));
+const chartData = new DataLayer();
+chartData.setCandles(
+  candles.map((c) => ({ time: c.time, open: 1, high: 1, low: 1, close: 1, volume: 0 })),
+);
 
 describe("createSqueezeDots", () => {
   it("returns a primitive plugin with correct identity", () => {

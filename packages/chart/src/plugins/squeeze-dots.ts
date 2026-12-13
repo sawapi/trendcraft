@@ -85,10 +85,10 @@ export type SqueezeDotsOptions = {
 };
 
 type SqueezeDotsState = {
-  /** Sorted, unique candle indices where squeeze is active */
-  squeezeIndices: readonly number[];
-  /** Indices of the first squeeze-off bar after a run of squeeze bars */
-  releaseIndices: readonly number[];
+  /** Sorted, unique times of the bars where squeeze is active */
+  squeezeTimes: readonly number[];
+  /** Times of the first squeeze-off bar after a run of squeeze bars */
+  releaseTimes: readonly number[];
   options: Required<SqueezeDotsOptions>;
 };
 
@@ -104,10 +104,16 @@ const DEFAULT_OPTIONS: Required<SqueezeDotsOptions> = {
 
 // ---- Helpers ----
 
-function computeIndices(
+/**
+ * The bars to mark, by time. `candles` decides which bar follows which (for
+ * the release bar); the chart places each time on its own candles when
+ * drawing, so the dots stay on their bars even when `candles` is not the
+ * chart's full history.
+ */
+function computeTimes(
   signals: readonly SqueezeDotsInput[],
   candles: readonly CandleRef[],
-): { squeezeIndices: number[]; releaseIndices: number[] } {
+): { squeezeTimes: number[]; releaseTimes: number[] } {
   const timeToIdx = new Map<number, number>();
   for (let i = 0; i < candles.length; i++) timeToIdx.set(candles[i].time, i);
 
@@ -132,17 +138,20 @@ function computeIndices(
     if (offSet.has(i + 1)) releaseIndices.push(i + 1);
   }
 
-  return { squeezeIndices, releaseIndices };
+  return {
+    squeezeTimes: squeezeIndices.map((i) => candles[i].time),
+    releaseTimes: releaseIndices.map((i) => candles[i].time),
+  };
 }
 
 // ---- Render ----
 
 function renderSqueezeDots(
-  { ctx, pane, timeScale }: PrimitiveRenderContext,
+  { ctx, pane, timeScale, dataLayer }: PrimitiveRenderContext,
   state: SqueezeDotsState,
 ): void {
-  const { squeezeIndices, releaseIndices, options } = state;
-  if (squeezeIndices.length === 0 && releaseIndices.length === 0) return;
+  const { squeezeTimes, releaseTimes, options } = state;
+  if (squeezeTimes.length === 0 && releaseTimes.length === 0) return;
 
   const start = timeScale.startIndex;
   const end = timeScale.endIndex;
@@ -168,8 +177,9 @@ function renderSqueezeDots(
       ctx.restore();
     }
 
-    const drawDot = (i: number, color: string) => {
-      if (i < start || i >= end) return;
+    const drawDot = (time: number, color: string) => {
+      const i = dataLayer.indexAtTime(time);
+      if (i < start || i >= end || dataLayer.timeAt(i) !== time) return;
       const x = timeScale.indexToX(i);
       ctx.fillStyle = color;
       ctx.beginPath();
@@ -177,8 +187,8 @@ function renderSqueezeDots(
       ctx.fill();
     };
 
-    for (const i of squeezeIndices) drawDot(i, `rgba(${options.squeezeColor},1)`);
-    for (const i of releaseIndices) drawDot(i, `rgba(${options.releaseColor},1)`);
+    for (const t of squeezeTimes) drawDot(t, `rgba(${options.squeezeColor},1)`);
+    for (const t of releaseTimes) drawDot(t, `rgba(${options.releaseColor},1)`);
   });
 }
 
@@ -199,12 +209,12 @@ export function createSqueezeDots(
   options: SqueezeDotsOptions = {},
 ): PrimitivePlugin<SqueezeDotsState> {
   const merged = { ...DEFAULT_OPTIONS, ...options };
-  const { squeezeIndices, releaseIndices } = computeIndices(signals, candles);
+  const { squeezeTimes, releaseTimes } = computeTimes(signals, candles);
   return definePrimitive<SqueezeDotsState>({
     name: "squeezeDots",
     pane: "main",
     zOrder: "above",
-    defaultState: { squeezeIndices, releaseIndices, options: merged },
+    defaultState: { squeezeTimes, releaseTimes, options: merged },
     render: renderSqueezeDots,
   });
 }

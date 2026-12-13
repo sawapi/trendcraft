@@ -237,7 +237,10 @@ export class DataLayer {
       setData: <U>(newData: DataPoint<U>[]) => {
         const s = this._series.get(id);
         if (!s) return;
-        let trimmed = newData as DataPoint<unknown>[];
+        // Place each point at the bar with its time, as addIndicator does: a
+        // series computed on part of the candles, or on a history that has
+        // since lost its oldest bars, must not start at the first bar.
+        let trimmed = this._alignedOrSame(newData as DataPoint<unknown>[]);
         if (this._maxCandles && trimmed.length > this._maxCandles) {
           trimmed = trimmed.slice(-this._maxCandles);
         }
@@ -428,6 +431,31 @@ export class DataLayer {
       }
       this._timeToIndex.set(time, i);
     }
+  }
+
+  /**
+   * `series` placed on the candles by time for `setData`: a point at a
+   * candle's time goes to that candle's index, and points after the last
+   * candle follow it in order, ready for the bars still to come (a live
+   * source can complete a bar before the chart receives it). Returns
+   * `series` itself when it is already laid out that way, the common case
+   * of a series computed on the chart's own candles.
+   */
+  private _alignedOrSame<T>(series: DataPoint<T>[]): DataPoint<T | null>[] {
+    const candles = this._candles;
+    const n = candles.length;
+    if (n === 0 || series.length === 0) return series;
+    const lastTime = candles[n - 1].time;
+    let same = series.length >= n && (series.length === n || series[n].time > lastTime);
+    for (let i = 0; same && i < n; i++) {
+      if (series[i]?.time !== candles[i].time) same = false;
+    }
+    if (same) return series;
+    const aligned = this.alignToCandles(series);
+    for (const point of series) {
+      if (point.time > lastTime) aligned.push(point);
+    }
+    return aligned;
   }
 
   /** Align indicator series to candle indices (null-padded to candle length) */

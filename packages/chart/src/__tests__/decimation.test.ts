@@ -54,6 +54,44 @@ describe("lttb", () => {
     expect(result.points.length).toBe(5);
   });
 
+  it("keeps a null gap as a break instead of joining across it", () => {
+    // 2000 points with values missing at 600..699 (a 100-point gap).
+    const data: DataPoint<number | null>[] = Array.from({ length: 2000 }, (_, i) => ({
+      time: i * 1000,
+      value: i >= 600 && i < 700 ? null : Math.sin(i * 0.1) * 100,
+    }));
+    const result = lttb(data, 200);
+    // One null survives, between the last point before the gap and the
+    // first point after it.
+    const nullAt = result.points.findIndex((p) => p.value === null);
+    expect(nullAt).toBeGreaterThan(0);
+    expect(result.points.filter((p) => p.value === null).length).toBe(1);
+    expect(result.originalIndices[nullAt - 1]).toBe(599);
+    expect(result.originalIndices[nullAt]).toBe(600);
+    expect(result.originalIndices[nullAt + 1]).toBe(700);
+    // No segment between two drawn points spans the gap.
+    for (let i = 1; i < result.points.length; i++) {
+      if (result.points[i].value === null || result.points[i - 1].value === null) continue;
+      const a = result.originalIndices[i - 1];
+      const b = result.originalIndices[i];
+      expect(a < 600 && b >= 700).toBe(false);
+    }
+    // Still decimated to about the target.
+    expect(result.points.length).toBeLessThanOrEqual(203);
+  });
+
+  it("gives identical output to plain LTTB when there are only leading nulls", () => {
+    const data: DataPoint<number | null>[] = Array.from({ length: 1000 }, (_, i) => ({
+      time: i,
+      value: i < 20 ? null : Math.cos(i * 0.05) * 10 + i * 0.01,
+    }));
+    const result = lttb(data, 100);
+    expect(result.points.length).toBe(100);
+    expect(result.points.every((p) => p.value !== null)).toBe(true);
+    expect(result.originalIndices[0]).toBe(20);
+    expect(result.originalIndices[99]).toBe(999);
+  });
+
   it("returns empty for empty input", () => {
     const result = lttb([], 10);
     expect(result.points.length).toBe(0);

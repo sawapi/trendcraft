@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { DataLayer } from "../core/data-layer";
 import type { PrimitiveRenderContext } from "../core/plugin-types";
 import type { TimeScale } from "../core/scale";
 import type { ChartInstance, DataPoint, PaneRect } from "../core/types";
@@ -65,7 +66,12 @@ describe("createRegimeHeatmap", () => {
     const ts = mockTimeScale(0, 3);
 
     plugin.render(
-      { ctx, pane: mockPaneRect, timeScale: ts } as PrimitiveRenderContext,
+      {
+        ctx,
+        pane: mockPaneRect,
+        timeScale: ts,
+        dataLayer: new DataLayer(),
+      } as PrimitiveRenderContext,
       plugin.defaultState,
     );
 
@@ -87,7 +93,12 @@ describe("createRegimeHeatmap", () => {
     // Re-render to capture fillStyle
     fillStyles.length = 0;
     plugin.render(
-      { ctx, pane: mockPaneRect, timeScale: ts } as PrimitiveRenderContext,
+      {
+        ctx,
+        pane: mockPaneRect,
+        timeScale: ts,
+        dataLayer: new DataLayer(),
+      } as PrimitiveRenderContext,
       plugin.defaultState,
     );
 
@@ -113,7 +124,12 @@ describe("createRegimeHeatmap", () => {
     });
 
     plugin.render(
-      { ctx, pane: mockPaneRect, timeScale: ts } as PrimitiveRenderContext,
+      {
+        ctx,
+        pane: mockPaneRect,
+        timeScale: ts,
+        dataLayer: new DataLayer(),
+      } as PrimitiveRenderContext,
       plugin.defaultState,
     );
 
@@ -127,7 +143,12 @@ describe("createRegimeHeatmap", () => {
     const ts = mockTimeScale(0, 5);
 
     plugin.render(
-      { ctx, pane: mockPaneRect, timeScale: ts } as PrimitiveRenderContext,
+      {
+        ctx,
+        pane: mockPaneRect,
+        timeScale: ts,
+        dataLayer: new DataLayer(),
+      } as PrimitiveRenderContext,
       plugin.defaultState,
     );
 
@@ -138,7 +159,12 @@ describe("createRegimeHeatmap", () => {
     // render runs under the candles, which would cover a badge drawn there.
     const data = makeRegimeData([{ regime: 2, label: "trending-up", confidence: 0.9 }]);
     const plugin = createRegimeHeatmap(data);
-    const ctx = { ctx: mockCtx(), pane: mockPaneRect, timeScale: mockTimeScale(0, 1) };
+    const ctx = {
+      ctx: mockCtx(),
+      pane: mockPaneRect,
+      timeScale: mockTimeScale(0, 1),
+      dataLayer: new DataLayer(),
+    };
     plugin.render(ctx as PrimitiveRenderContext, plugin.defaultState);
     expect(ctx.ctx.fillRect).toHaveBeenCalledTimes(1);
     expect(ctx.ctx.fillText).not.toHaveBeenCalled();
@@ -160,7 +186,12 @@ describe("createRegimeHeatmap", () => {
     const ts = mockTimeScale(0, 3);
 
     plugin.renderAbove?.(
-      { ctx, pane: mockPaneRect, timeScale: ts } as PrimitiveRenderContext,
+      {
+        ctx,
+        pane: mockPaneRect,
+        timeScale: ts,
+        dataLayer: new DataLayer(),
+      } as PrimitiveRenderContext,
       plugin.defaultState,
     );
 
@@ -183,7 +214,12 @@ describe("createRegimeHeatmap", () => {
     const plugin = createRegimeHeatmap(data as never);
     const ctx = mockCtx();
     plugin.renderAbove?.(
-      { ctx, pane: mockPaneRect, timeScale: mockTimeScale(0, 1) } as PrimitiveRenderContext,
+      {
+        ctx,
+        pane: mockPaneRect,
+        timeScale: mockTimeScale(0, 1),
+        dataLayer: new DataLayer(),
+      } as PrimitiveRenderContext,
       plugin.defaultState,
     );
     expect(ctx.fillText).toHaveBeenCalledWith(
@@ -200,7 +236,12 @@ describe("createRegimeHeatmap", () => {
     const ts = mockTimeScale(0, 1);
 
     plugin.renderAbove?.(
-      { ctx, pane: mockPaneRect, timeScale: ts } as PrimitiveRenderContext,
+      {
+        ctx,
+        pane: mockPaneRect,
+        timeScale: ts,
+        dataLayer: new DataLayer(),
+      } as PrimitiveRenderContext,
       plugin.defaultState,
     );
 
@@ -214,7 +255,12 @@ describe("createRegimeHeatmap", () => {
     const ts = mockTimeScale(0, 1);
 
     plugin.renderAbove?.(
-      { ctx, pane: mockPaneRect, timeScale: ts } as PrimitiveRenderContext,
+      {
+        ctx,
+        pane: mockPaneRect,
+        timeScale: ts,
+        dataLayer: new DataLayer(),
+      } as PrimitiveRenderContext,
       plugin.defaultState,
     );
 
@@ -242,7 +288,12 @@ describe("createRegimeHeatmap", () => {
     const ts = mockTimeScale(2, 5); // visibleStart=2, visibleEnd=5
 
     plugin.renderAbove?.(
-      { ctx, pane: mockPaneRect, timeScale: ts } as PrimitiveRenderContext,
+      {
+        ctx,
+        pane: mockPaneRect,
+        timeScale: ts,
+        dataLayer: new DataLayer(),
+      } as PrimitiveRenderContext,
       plugin.defaultState,
     );
 
@@ -256,7 +307,12 @@ describe("createRegimeHeatmap", () => {
     const ts = mockTimeScale(0, 1);
 
     plugin.renderAbove?.(
-      { ctx, pane: mockPaneRect, timeScale: ts } as PrimitiveRenderContext,
+      {
+        ctx,
+        pane: mockPaneRect,
+        timeScale: ts,
+        dataLayer: new DataLayer(),
+      } as PrimitiveRenderContext,
       plugin.defaultState,
     );
 
@@ -272,7 +328,12 @@ describe("createRegimeHeatmap", () => {
     const ts = mockTimeScale(0, 1);
 
     plugin.renderAbove?.(
-      { ctx, pane: mockPaneRect, timeScale: ts } as PrimitiveRenderContext,
+      {
+        ctx,
+        pane: mockPaneRect,
+        timeScale: ts,
+        dataLayer: new DataLayer(),
+      } as PrimitiveRenderContext,
       plugin.defaultState,
     );
 
@@ -303,7 +364,12 @@ describe("createRegimeHeatmap", () => {
     });
 
     plugin.render(
-      { ctx, pane: mockPaneRect, timeScale: ts } as PrimitiveRenderContext,
+      {
+        ctx,
+        pane: mockPaneRect,
+        timeScale: ts,
+        dataLayer: new DataLayer(),
+      } as PrimitiveRenderContext,
       plugin.defaultState,
     );
 
@@ -334,7 +400,12 @@ describe("regime heatmap at less than a pixel per bar", () => {
       indexToX: (i: number) => 10 + i * 0.25,
     } as TimeScale;
     plugin.render(
-      { ctx, pane: mockPaneRect, timeScale: ts } as PrimitiveRenderContext,
+      {
+        ctx,
+        pane: mockPaneRect,
+        timeScale: ts,
+        dataLayer: new DataLayer(),
+      } as PrimitiveRenderContext,
       plugin.defaultState,
     );
     // 40 bars over 10 px: one fill per pixel column, none overlapping
