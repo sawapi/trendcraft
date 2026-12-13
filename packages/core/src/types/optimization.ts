@@ -298,7 +298,18 @@ export type MonteCarloResult = {
   /** Original backtest result for comparison */
   originalResult: {
     sharpe: number;
+    /**
+     * The backtest's own max drawdown: bar-to-bar, with open positions
+     * marked to market. Not comparable with `statistics.maxDrawdown`.
+     */
     maxDrawdown: number;
+    /**
+     * Max drawdown of the trades in their original order, measured on the
+     * realized equity after each closed trade (a partial exit counts as a
+     * trade): the same measure as `statistics.maxDrawdown`, so the two
+     * compare directly.
+     */
+    tradeMaxDrawdown: number;
     totalReturnPercent: number;
     /** `Infinity` when no trade lost (see `BacktestResult.profitFactor`) */
     profitFactor: number;

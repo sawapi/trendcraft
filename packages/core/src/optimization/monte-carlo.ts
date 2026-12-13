@@ -301,6 +301,16 @@ export function runMonteCarloSimulation(
   const originalReturn = result.totalReturnPercent;
   const originalMaxDD = result.maxDrawdown;
   const originalPF = result.profitFactor;
+  // The resampled drawdowns are measured on the equity at each trade's
+  // close. The backtest's own figure is bar-to-bar with open positions
+  // marked to market, which is deeper, so comparing a resample against it
+  // would compare two different measures. Measure the original order the
+  // same way the resamples are measured.
+  const originalTradeMaxDD = recalculateMetricsFromTrades(
+    trades,
+    initialCapital,
+    periodsPerYear,
+  ).maxDrawdown;
 
   // Downside-risk figures, measured directly on the resampled outcomes
   // (no cross-formula comparison, no permutation-test framing):
@@ -350,10 +360,10 @@ export function runMonteCarloSimulation(
     // actually observed. Low = the observed path was already near the
     // worst case, so little drawdown is hidden by trade sequence.
     const worseDrawdownProb =
-      maxDrawdownValues.filter((v) => v > originalMaxDD).length / simulations;
+      maxDrawdownValues.filter((v) => v > originalTradeMaxDD).length / simulations;
     const p95MaxDD = getPercentile(sortedMaxDD, 95);
     const worsePct = (worseDrawdownProb * 100).toFixed(0);
-    reason = `${worsePct}% of ${simulations} orderings drew down deeper than the observed ${originalMaxDD.toFixed(1)}% (95th pct ${p95MaxDD.toFixed(1)}%, risk of ${ruinThreshold}%+ ruin ${(riskOfRuin * 100).toFixed(0)}%). Trade sequence ${worseDrawdownProb <= 1 - confidenceLevel ? "barely affects" : "materially affects"} drawdown risk.`;
+    reason = `${worsePct}% of ${simulations} orderings drew down deeper at trade close than the observed order's ${originalTradeMaxDD.toFixed(1)}% (95th pct ${p95MaxDD.toFixed(1)}%, risk of ${ruinThreshold}%+ ruin ${(riskOfRuin * 100).toFixed(0)}%). Trade sequence ${worseDrawdownProb <= 1 - confidenceLevel ? "barely affects" : "materially affects"} drawdown risk.`;
   } else {
     // Bootstrap: report the resampled profitability and ruin tail.
     const profitablePct = (probProfit * 100).toFixed(0);
@@ -364,6 +374,7 @@ export function runMonteCarloSimulation(
     originalResult: {
       sharpe: originalSharpe,
       maxDrawdown: originalMaxDD,
+      tradeMaxDrawdown: originalTradeMaxDD,
       totalReturnPercent: originalReturn,
       profitFactor: originalPF,
     },
@@ -396,7 +407,8 @@ export function formatMonteCarloResult(result: MonteCarloResult): string {
     "Original vs Simulated:",
     `  Sharpe: ${originalResult.sharpe.toFixed(2)} (mean: ${statistics.sharpe.mean.toFixed(2)})`,
     `  Return: ${originalResult.totalReturnPercent.toFixed(2)}% (mean: ${statistics.totalReturnPercent.mean.toFixed(2)}%)`,
-    `  Max DD: ${originalResult.maxDrawdown.toFixed(2)}% (mean: ${statistics.maxDrawdown.mean.toFixed(2)}%)`,
+    `  Max DD at trade close: ${originalResult.tradeMaxDrawdown.toFixed(2)}% (mean: ${statistics.maxDrawdown.mean.toFixed(2)}%)`,
+    `  Max DD bar-to-bar (backtest): ${originalResult.maxDrawdown.toFixed(2)}%`,
     "",
     "Downside risk:",
     `  P(profit): ${(downside.probProfit * 100).toFixed(1)}%  P(loss): ${(downside.probLoss * 100).toFixed(1)}%`,

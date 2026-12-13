@@ -638,3 +638,64 @@ describe("calculateStatistics with infinite values", () => {
     expect(stats.median).toBe(INF);
   });
 });
+
+describe("shuffle compares drawdowns measured the same way", () => {
+  // All winners: every ordering closes each trade at a new equity high, so
+  // the drawdown at trade close is 0 in every ordering, the original one
+  // included. The backtest's bar-to-bar figure (12%) comes from a position
+  // that dipped before it closed in profit; no ordering of closed trades
+  // can be compared with it.
+  const winners = createDeterministicTrades().map((t) => ({
+    ...t,
+    exitPrice: t.entryPrice * 1.05,
+    return: 50,
+    returnPercent: 5,
+  }));
+  const result = createMockBacktestResult(winners, { maxDrawdown: 12 });
+  const mc = runMonteCarloSimulation(result, { method: "shuffle", simulations: 200, seed: 7 });
+
+  it("reports the original order's drawdown at trade close beside the backtest's", () => {
+    expect(mc.originalResult.maxDrawdown).toBe(12);
+    expect(mc.originalResult.tradeMaxDrawdown).toBe(0);
+    expect(mc.statistics.maxDrawdown.max).toBe(0);
+  });
+
+  it("names the trade-close figure in the verdict, not the bar-to-bar one", () => {
+    expect(mc.assessment.reason).toContain("observed order's 0.0%");
+    expect(mc.assessment.reason).not.toContain("12.0%");
+  });
+
+  it("puts that figure beside the resampled mean in the formatted output", () => {
+    const text = formatMonteCarloResult(mc);
+    expect(text).toContain("Max DD at trade close: 0.00% (mean: 0.00%)");
+    expect(text).toContain("Max DD bar-to-bar (backtest): 12.00%");
+  });
+
+  it("can find trade order material where the bar-to-bar figure hid it", () => {
+    // Mixed trades in a gentle order: wins and losses alternate, so the
+    // original order draws down little at trade close while many orderings
+    // stack the losses. Against a bar-to-bar figure deeper than any of them
+    // no ordering ever looked worse, and the verdict could only say "barely".
+    const mixed = createDeterministicTrades();
+    const r = createMockBacktestResult(mixed, { maxDrawdown: 40 });
+    const mc = runMonteCarloSimulation(r, { method: "shuffle", simulations: 500, seed: 3 });
+    expect(mc.statistics.maxDrawdown.max).toBeLessThan(40);
+    expect(mc.assessment.reason).toContain("materially affects");
+    expect(mc.statistics.maxDrawdown.max).toBeGreaterThan(mc.originalResult.tradeMaxDrawdown);
+  });
+
+  it("equals the resampled drawdown of an unshuffled order", () => {
+    const losers = createDeterministicTrades();
+    const r = createMockBacktestResult(losers, { maxDrawdown: 30 });
+    const one = runMonteCarloSimulation(r, { method: "shuffle", simulations: 2, seed: 1 });
+    let capital = 10_000;
+    let peak = capital;
+    let dd = 0;
+    for (const t of losers) {
+      capital += t.return;
+      peak = Math.max(peak, capital);
+      dd = Math.max(dd, ((peak - capital) / peak) * 100);
+    }
+    expect(one.originalResult.tradeMaxDrawdown).toBeCloseTo(dd, 6);
+  });
+});

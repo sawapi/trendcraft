@@ -4511,6 +4511,8 @@ Each trade enters the resampler as its **return on account equity** — its doll
 
 Sharpe is computed from the per-trade returns and annualised by the observed trade frequency (trades per year over the original trade list's span), the same rule a backtest result uses for trade-based Sharpe — an approximation of `result.sharpeRatio`, which comes from bar-to-bar equity returns.
 
+Max drawdown is likewise measured on the realized equity after each closed trade, so it is shallower than `result.maxDrawdown`, which marks open positions to market bar by bar. `originalResult.tradeMaxDrawdown` measures the original trade order the same way, and the `"shuffle"` verdict compares the resamples against it.
+
 **Options:**
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
@@ -4527,7 +4529,8 @@ Sharpe is computed from the per-trade returns and annualised by the observed tra
 interface MonteCarloResult {
   originalResult: {
     sharpe: number;
-    maxDrawdown: number;
+    maxDrawdown: number;        // backtest's bar-to-bar max drawdown
+    tradeMaxDrawdown: number;   // same measure as statistics.maxDrawdown (realized equity after each closed trade)
     totalReturnPercent: number;
     profitFactor: number;
   };

@@ -4468,6 +4468,8 @@ console.log('破産リスク:', mcResult.downside.riskOfRuin);
 
 Sharpe はトレードごとのリターンから計算し、観測されたトレード頻度（元のトレード列の期間あたりの年間トレード数）で年率化します。バックテスト結果がトレードベースの Sharpe に使うのと同じ規則で、バー単位のエクイティリターンから求める `result.sharpeRatio` の近似値です。
 
+最大ドローダウンも、各トレードの決済後の確定した資産で測ります。そのため、保有中のポジションを足ごとに時価で評価する `result.maxDrawdown` より浅くなります。`originalResult.tradeMaxDrawdown` は元のトレードの順番を同じ方法で測った値で、`"shuffle"` の判定はこれと比べます。
+
 **オプション:**
 | オプション | 型 | デフォルト | 説明 |
 |--------|------|---------|-------------|
@@ -4484,7 +4486,8 @@ Sharpe はトレードごとのリターンから計算し、観測されたト�
 interface MonteCarloResult {
   originalResult: {
     sharpe: number;
-    maxDrawdown: number;
+    maxDrawdown: number;        // バックテストの足ごとの最大下落
+    tradeMaxDrawdown: number;   // statistics.maxDrawdown と同じ方法（各取引の決済後の確定した資産。部分決済も1取引）で測った、元の順番の最大下落
     totalReturnPercent: number;
     profitFactor: number;
   };
