@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Downsampled lines no longer bridge gaps.** When a line series had more
+  points than the pane is wide, `lttb` dropped the null values before
+  downsampling, so the drawn line joined the last point before a gap to the
+  first point after it. The same series drawn without downsampling broke at
+  the gap, so the picture depended on the zoom. For 2000 points with a
+  100-point gap, downsampled to 200, no null remained and two neighbouring
+  output points jumped from index 599 to 700. `lttb` now downsamples each
+  stretch between nulls on its own, with a share of the target proportional
+  to its length, and keeps one null between stretches, so the line breaks
+  at the gap at every zoom. Data whose only nulls are the warm-up at the
+  start gives the same points as before.
+
 ### Changed — size limits for the next release
 
 The budget for 0.9.0: the main entry goes from 48 kB to 50 kB, the React

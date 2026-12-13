@@ -852,6 +852,8 @@ Use `introspect()` to replicate the chart's auto-detection in custom code (e.g. 
 ```typescript
 lttb(data: readonly DataPoint<number | null>[], targetCount: number, indexOffset?: number): DecimatedPoints<number | null>
 // Largest-Triangle-Three-Buckets downsampling. targetCount = target point count.
+// Null values split the data into runs that are downsampled separately, with
+// one null kept between them, so gaps stay gaps.
 
 decimateCandles(candles: readonly CandleData[], startIndex: number, endIndex: number, maxBars: number): DecimatedCandles
 // OHLC aggregation for candles.
