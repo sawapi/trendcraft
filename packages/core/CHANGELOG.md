@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Fixed — the Monte Carlo shuffle verdict compared two different drawdowns
+
+`runMonteCarloSimulation()` measures each resampled drawdown on the equity
+at each trade's close, but its `"shuffle"` verdict compared those against
+the backtest's own drawdown, which is bar-to-bar with open positions marked
+to market and so deeper. A strategy whose positions dipped before closing
+in profit read "0% of orderings drew down deeper than the observed 3.7%"
+and was judged barely affected by trade order, whatever the orderings did.
+The verdict now compares against the original order measured the same
+way, given as a new `originalResult.tradeMaxDrawdown` (a required field of
+`MonteCarloResult`, so a hand-built result needs it too);
+`originalResult.maxDrawdown` is still the backtest's figure. The output of
+`formatMonteCarloResult()` shows both, the trade-close one beside the
+resampled mean.
+
 ### Fixed — an indicator added to a `LiveCandle` late warmed up across a gap
 
 `LiveCandle.addIndicator()` warmed a new indicator up with the `history`
