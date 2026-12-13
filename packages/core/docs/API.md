@@ -4932,7 +4932,7 @@ const last = agg.flush();
 
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `addTrade(trade)` | `NormalizedCandle \| null` | Process a trade; returns completed candle when period rolls over |
+| `addTrade(trade)` | `NormalizedCandle \| null` | Process a trade; returns completed candle when period rolls over. A trade from a period already completed (by a later trade or by `flush()`) is ignored, and one older than the latest trade of the current period does not change its close. `getState().ignoredInputs` counts the ignored trades |
 | `getCurrentCandle()` | `NormalizedCandle \| null` | Get the in-progress (unfinished) candle |
 | `flush()` | `NormalizedCandle \| null` | Force-close the current candle |
 | `getState()` | `CandleAggregatorState` | Serialize internal state for persistence |
@@ -4965,7 +4965,7 @@ for (const candle1m of stream) {
 
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `addCandle(candle)` | `NormalizedCandle \| null` | Process a candle; returns completed higher-TF candle when period rolls over |
+| `addCandle(candle)` | `NormalizedCandle \| null` | Process a candle; returns completed higher-TF candle when period rolls over. A candle whose time is not later than the last one taken (a resend or a late candle), or of the period `flush()` returned, is ignored. `getState().ignoredInputs` counts them |
 | `getCurrentCandle()` | `NormalizedCandle \| null` | Get the in-progress higher-TF candle |
 | `flush()` | `NormalizedCandle \| null` | Force-close the current higher-TF candle |
 | `getState()` | `CandleResamplerState` | Serialize internal state |
@@ -5255,7 +5255,7 @@ const streamingEntry = entry.toStreamingCondition();
 
 #### `createPipeline(options, fromState?)`
 
-Combines incremental indicators with streaming conditions into a signal evaluation pipeline. Processes one candle at a time with O(1) per-candle cost.
+Combines incremental indicators with streaming conditions into a signal evaluation pipeline. Processes one candle at a time with O(1) per-candle cost. Feed each candle once, in time order: the pipeline does not check, and a repeated or earlier candle advances the indicators again (the candle aggregator and `createLiveCandle` ignore such input).
 
 ```typescript
 import { streaming } from "trendcraft";
@@ -7027,8 +7027,8 @@ live.addCandle(partialCandle, { partial: true });
 
 | Method | Description |
 |---|---|
-| `addTick(trade)` | Feed a trade tick (tick mode). |
-| `addCandle(candle, opts?)` | Feed a candle. `opts.partial = true` for forming candles. |
+| `addTick(trade)` | Feed a trade tick (tick mode). A trade from a period already completed (including the period of the last `history` candle) is ignored. |
+| `addCandle(candle, opts?)` | Feed a candle. `opts.partial = true` for forming candles. A candle whose time is not later than the last completed one (or the last `history` candle) is ignored, so a resent candle does not advance the indicators twice, and so is a partial candle earlier than the forming one. `getState().ignoredInputs` counts the ignored candles and trades. The last `history` candle counts as completed: if it is still forming, pass `history` without it, or its later updates (partial or confirmed) are ignored. |
 | `addIndicator(name, create, state?)` | Register an indicator factory after construction. |
 | `removeIndicator(name)` | Remove an indicator. |
 | `getIndicator(name)` | Latest value for a single named indicator. |

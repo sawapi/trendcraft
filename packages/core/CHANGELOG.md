@@ -296,6 +296,45 @@ for the same bar was. `onSignal` now gets the signals of the session's own
 pipeline, so it is called on the bars of the session's `entry`, `exit` and
 `signal` events, with a copy of the snapshot those events hold. The events `onTrade()` and `close()` return do not change.
 
+### Changed — streaming input that goes back in time is ignored
+
+The streaming building blocks took a late or resent input as new. A trade
+from a period the candle aggregator had already completed rebuilt that
+candle and returned it again: trades at 22:14, 22:15 and then 22:14 gave
+the 22:14 candle twice. The resampler merged a resent candle a second
+time, counting its volume twice. `createLiveCandle().addCandle()` took a
+resent completed candle as one more candle and advanced every indicator
+again: closes 10, 12, 11 with the 11 sent twice and then 13.5 gave an
+SMA(3) of 11.83 instead of 12.17, and a cumulative indicator (OBV, VWAP)
+never recovers from the extra step.
+
+Now:
+
+- `createCandleAggregator().addTrade()` ignores a trade from a period it has
+  already completed, by a later trade or by `flush()`. A trade older than the latest
+  one of the current period still counts toward the high, low and volume,
+  but no longer sets the close.
+- `createCandleResampler().addCandle()` ignores a candle whose time is not
+  later than the last one it took, or of the period `flush()` returned.
+  `createStreamingMtf` resamples through it.
+- `createLiveCandle()` ignores a completed or partial candle whose time is
+  not later than the last completed one (or the last `history` candle), a
+  partial candle earlier than the forming one, and in tick mode a trade of
+  such a period. The last `history` candle counts
+  as completed: if it is still forming, leave it out of `history`, or its
+  later updates are ignored.
+- Each of the three counts what it ignored in `getState().ignoredInputs`.
+- `createPipeline()` still does not check; its docs now say to feed each
+  candle once, in time order. The sessions feed it from the aggregator.
+
+Ignoring rather than throwing keeps a live feed running: late and repeated
+messages are routine there, and the candle they belong to has already been
+handed on. A resent completed candle is ignored, not used to replace the
+first one, since incremental indicators cannot step back a candle. The
+aggregator and resampler states gain an optional `lastTradeTime` /
+`lastCandleTime`, and all three states an optional `ignoredInputs`; a
+state saved without them still loads.
+
 ## [0.7.0] - 2026-12-13
 
 This release adds pivot levels per day, week or month, the Ichimoku cloud

@@ -4877,7 +4877,7 @@ const last = agg.flush();
 
 | メソッド | 戻り値 | 説明 |
 |--------|---------|-------------|
-| `addTrade(trade)` | `NormalizedCandle \| null` | トレードを処理。期間が切り替わると完成したキャンドルを返す |
+| `addTrade(trade)` | `NormalizedCandle \| null` | トレードを処理。期間が切り替わると完成したキャンドルを返す。すでに完成した期間（後のトレードまたは `flush()` で完成）のトレードは無視し、今の期間の最新のトレードより古いトレードは終値を変えない。無視したトレードの数は `getState().ignoredInputs` |
 | `getCurrentCandle()` | `NormalizedCandle \| null` | 作成中の（未完成の）キャンドルを取得 |
 | `flush()` | `NormalizedCandle \| null` | 現在のキャンドルを強制クローズ |
 | `getState()` | `CandleAggregatorState` | 内部状態をシリアライズ |
@@ -4910,7 +4910,7 @@ for (const candle1m of stream) {
 
 | メソッド | 戻り値 | 説明 |
 |--------|---------|-------------|
-| `addCandle(candle)` | `NormalizedCandle \| null` | キャンドルを処理。期間が切り替わると完成した上位TFキャンドルを返す |
+| `addCandle(candle)` | `NormalizedCandle \| null` | キャンドルを処理。期間が切り替わると完成した上位TFキャンドルを返す。最後に受け取ったキャンドルより時刻が後でないキャンドル（送り直しや遅れて届いたもの）と、`flush()` で返した期間のキャンドルは無視する。数は `getState().ignoredInputs` |
 | `getCurrentCandle()` | `NormalizedCandle \| null` | 作成中の上位TFキャンドルを取得 |
 | `flush()` | `NormalizedCandle \| null` | 現在の上位TFキャンドルを強制クローズ |
 | `getState()` | `CandleResamplerState` | 内部状態をシリアライズ |
@@ -5200,7 +5200,7 @@ const streamingEntry = entry.toStreamingCondition();
 
 #### `createPipeline(options, fromState?)`
 
-インクリメンタルなインジケーターとストリーミング条件を組み合わせてシグナル評価パイプラインを構築します。キャンドル1本あたりO(1)のコストで処理します。
+インクリメンタルなインジケーターとストリーミング条件を組み合わせてシグナル評価パイプラインを構築します。キャンドル1本あたりO(1)のコストで処理します。キャンドルは時刻の順に 1 回ずつ渡してください。パイプラインは確認せず、同じキャンドルや前の時刻のキャンドルを渡すとインジケーターをもう一度進めます（キャンドルアグリゲーターと `createLiveCandle` はそうした入力を無視します）。
 
 ```typescript
 import { streaming } from "trendcraft";
@@ -6963,8 +6963,8 @@ live.addCandle(partialCandle, { partial: true });
 
 | メソッド | 説明 |
 |---|---|
-| `addTick(trade)` | トレードを流し込む（ティックモード）。 |
-| `addCandle(candle, opts?)` | ローソク足を流し込む。`opts.partial = true` で形成中バー。 |
+| `addTick(trade)` | トレードを流し込む（ティックモード）。すでに完成した期間（`history` の最後の足の期間を含む）のトレードは無視する。 |
+| `addCandle(candle, opts?)` | ローソク足を流し込む。`opts.partial = true` で形成中バー。最後の確定足（または `history` の最後の足）より時刻が後でない足は無視するので、送り直した足でインジケーターが 2 回進むことはない。形成中の足より前の時刻の partial も無視する。無視した足とトレードの数は `getState().ignoredInputs`。`history` の最後の足は確定足として扱うので、まだ形成中なら `history` から外して渡す（そうしないと、その足の後の更新は partial も確定も無視される）。 |
 | `addIndicator(name, create, state?)` | 構築後に指標ファクトリを登録。 |
 | `removeIndicator(name)` | 指標を削除。 |
 | `snapshot` | 現在の指標スナップショット（登録名キー）。read-only プロパティ（メソッドではない）。 |

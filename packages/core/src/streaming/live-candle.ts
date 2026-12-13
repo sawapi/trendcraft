@@ -112,6 +112,7 @@ export function createLiveCandle(
   let _formingCandle: NormalizedCandle | null = null;
   let _lastSnapshot: IndicatorSnapshot = {};
   let disposed = false;
+  let ignoredInputs = fromState?.ignoredInputs ?? 0;
 
   // Event system
   const listeners = {
@@ -209,6 +210,12 @@ export function createLiveCandle(
     }
   }
 
+  /** Time of the last completed candle, or of the last history candle. */
+  function lastCompletedTime(): number | null {
+    const last = _completedCandles[_completedCandles.length - 1] ?? _history[_history.length - 1];
+    return last ? last.time : null;
+  }
+
   // --- Process helpers ---
 
   function processAddTick(trade: Trade): void {
@@ -220,6 +227,19 @@ export function createLiveCandle(
 
     if (emitting) {
       pendingOps.push(() => processAddTick(trade));
+      return;
+    }
+
+    // A trade of a period that is already completed (the last completed
+    // candle or the last history candle, or one before the forming candle)
+    // is ignored, as a candle of that time is: completing the period again
+    // would advance the indicators twice.
+    const intervalMs = options.intervalMs as number;
+    const period = Math.floor(trade.time / intervalMs) * intervalMs;
+    const lastTime = lastCompletedTime();
+    const forming = _formingCandle ?? aggregator.getCurrentCandle();
+    if ((lastTime !== null && period <= lastTime) || (forming && period < forming.time)) {
+      ignoredInputs++;
       return;
     }
 
@@ -253,6 +273,20 @@ export function createLiveCandle(
 
     if (emitting) {
       pendingOps.push(() => processAddCandle(candle, opts));
+      return;
+    }
+
+    // A candle that is not later than the last completed one (a resent or a
+    // late candle) is ignored: the indicators have taken that time already,
+    // and taking it again would advance a cumulative one (OBV, VWAP) twice.
+    // So is a partial candle earlier than the forming one, which would move
+    // the forming candle back in time.
+    const lastTime = lastCompletedTime();
+    if (
+      (lastTime !== null && candle.time <= lastTime) ||
+      (opts?.partial && _formingCandle && candle.time < _formingCandle.time)
+    ) {
+      ignoredInputs++;
       return;
     }
 
@@ -359,6 +393,7 @@ export function createLiveCandle(
         })),
         completedCandles: [..._completedCandles],
         historyJoinsCompleted,
+        ignoredInputs,
       };
     },
 

@@ -65,6 +65,10 @@ export function createCandleAggregator(
   let low = fromState?.low ?? null;
   let close = fromState?.close ?? null;
   let volume = fromState?.volume ?? 0;
+  // The latest trade time taken, kept across flush(). A state saved before
+  // it was recorded falls back to the current period's start.
+  let lastTradeTime = fromState?.lastTradeTime ?? currentPeriodStart;
+  let ignoredInputs = fromState?.ignoredInputs ?? 0;
 
   function buildCandle(): NormalizedCandle {
     return {
@@ -89,7 +93,9 @@ export function createCandleAggregator(
   function updateCandle(trade: Trade): void {
     if (high === null || trade.price > high) high = trade.price;
     if (low === null || trade.price < low) low = trade.price;
-    close = trade.price;
+    // A trade that arrives after a later one of the same period still counts
+    // toward the high, low and volume, but the close stays the latest price.
+    if (lastTradeTime === null || trade.time >= lastTradeTime) close = trade.price;
     volume += trade.volume;
   }
 
@@ -107,21 +113,37 @@ export function createCandleAggregator(
       }
       const periodStart = getIntervalStart(trade.time, intervalMs);
 
+      // A late trade from a period that has already been completed (by a
+      // later trade, or by flush()) is ignored: that candle has been returned
+      // once, and reopening it would return the period again and advance
+      // whatever consumes it twice.
+      if (lastTradeTime !== null) {
+        const lastPeriod = getIntervalStart(lastTradeTime, intervalMs);
+        const flushed = currentPeriodStart === null;
+        if (periodStart < lastPeriod || (flushed && periodStart === lastPeriod)) {
+          ignoredInputs++;
+          return null;
+        }
+      }
+
       // First trade ever
       if (currentPeriodStart === null) {
         resetCandle(periodStart, trade);
+        lastTradeTime = trade.time;
         return null;
       }
 
       // Same period → update current candle
       if (periodStart === currentPeriodStart) {
         updateCandle(trade);
+        lastTradeTime = Math.max(lastTradeTime ?? trade.time, trade.time);
         return null;
       }
 
       // New period → complete the old candle and start a new one
       const completed = buildCandle();
       resetCandle(periodStart, trade);
+      lastTradeTime = trade.time;
       return completed;
     },
 
@@ -155,6 +177,8 @@ export function createCandleAggregator(
         low,
         close,
         volume,
+        lastTradeTime,
+        ignoredInputs,
       };
     },
   };

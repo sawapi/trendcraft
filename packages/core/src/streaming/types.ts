@@ -50,6 +50,16 @@ export type CandleAggregatorState = {
   low: number | null;
   close: number | null;
   volume: number;
+  /**
+   * Time of the latest trade taken. A trade from an earlier period is
+   * ignored. Absent in a state saved by an older version.
+   */
+  lastTradeTime?: number | null;
+  /**
+   * How many trades were ignored as late: from a period already completed
+   * or flushed. Absent in a state saved by an older version.
+   */
+  ignoredInputs?: number;
 };
 
 /**
@@ -64,7 +74,13 @@ export type CandleAggregatorOptions = {
  * Stateful aggregator that converts trades into OHLCV candles
  */
 export type CandleAggregator = {
-  /** Process a trade; returns a completed candle when the period rolls over */
+  /**
+   * Process a trade; returns a completed candle when the period rolls over.
+   * A trade from a period that has already been completed (by a later trade
+   * or by flush()) is ignored and counted in the state's `ignoredInputs`, and
+   * one older than the latest trade of the current period does not change
+   * its close.
+   */
   addTrade(trade: Trade): NormalizedCandle | null;
   /** Get the in-progress (unfinished) candle, or null if no trades received */
   getCurrentCandle(): NormalizedCandle | null;
@@ -89,6 +105,16 @@ export type CandleResamplerState = {
   low: number | null;
   close: number | null;
   volume: number;
+  /**
+   * Time of the latest candle taken. A candle that is not later is ignored.
+   * Absent in a state saved by an older version.
+   */
+  lastCandleTime?: number | null;
+  /**
+   * How many candles were ignored: not later than the last one taken, or of
+   * a period already flushed. Absent in a state saved by an older version.
+   */
+  ignoredInputs?: number;
 };
 
 /**
@@ -103,7 +129,12 @@ export type CandleResamplerOptions = {
  * Resamples lower-timeframe candles into higher-timeframe candles incrementally
  */
 export type CandleResampler = {
-  /** Process a candle; returns a completed higher-TF candle when the period rolls over */
+  /**
+   * Process a candle; returns a completed higher-TF candle when the period
+   * rolls over. A candle whose time is not later than the last one taken
+   * (a resend or a late candle), or of the period flush() returned, is
+   * ignored and counted in the state's `ignoredInputs`.
+   */
   addCandle(candle: NormalizedCandle): NormalizedCandle | null;
   /** Get the in-progress (unfinished) higher-TF candle */
   getCurrentCandle(): NormalizedCandle | null;
@@ -335,7 +366,11 @@ export type PipelineState = {
  * Stateful pipeline that evaluates indicators + conditions per candle
  */
 export type StreamingPipeline = {
-  /** Advance all indicators and evaluate conditions */
+  /**
+   * Advance all indicators and evaluate conditions. Candles must come in
+   * time order, once each: the pipeline does not check, and a repeated or
+   * earlier candle advances the indicators again.
+   */
   next(candle: NormalizedCandle): PipelineResult;
   /** Preview without advancing state: indicators and stateful conditions stay as they were */
   peek(candle: NormalizedCandle): PipelineResult;
@@ -542,6 +577,13 @@ export type LiveCandleState = {
    * versions: a list already at `maxHistory` is then taken as trimmed.
    */
   historyJoinsCompleted?: boolean;
+  /**
+   * How many inputs were ignored: candles not later than the last completed
+   * one (or the last history candle), and trades of such a period or that
+   * the aggregator ignored as late. Absent in a state saved by an older
+   * version.
+   */
+  ignoredInputs?: number;
 };
 
 /**
@@ -568,12 +610,22 @@ export type LiveCandleState = {
  * ```
  */
 export type LiveCandle = {
-  /** Feed a raw trade tick. Requires intervalMs to be set. */
+  /**
+   * Feed a raw trade tick. Requires intervalMs to be set. A trade from a
+   * period that has already been completed (including the period of the
+   * last history candle) is ignored.
+   */
   addTick(trade: Trade): void;
   /**
    * Feed a pre-formed candle.
    * By default treats it as a confirmed candle (advances indicators via next).
    * Pass `{ partial: true }` for forming candles (uses peek, no state advancement).
+   * A candle whose time is not later than the last completed one (or the
+   * last history candle) is ignored, so a resent candle does not advance
+   * the indicators twice, and so is a partial candle earlier than the
+   * forming one. The last history candle counts as completed: if
+   * it is still forming, leave it out of `history`. Ignored inputs are
+   * counted in the state's `ignoredInputs`.
    */
   addCandle(candle: NormalizedCandle, options?: { partial?: boolean }): void;
   /**
