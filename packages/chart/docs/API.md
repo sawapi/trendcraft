@@ -363,7 +363,7 @@ addTimeframe(overlay: TimeframeOverlay): void
 removeTimeframe(id: string): void
 ```
 
-Draws higher-timeframe candles as a semi-transparent overlay on the main pane. Each candle spans the chart bars of its period, from the first bar at or after its `time` to the bar before the next candle starts; the last candle ends at the last bar. The overlay moves with the visible range.
+Draws higher-timeframe candles as a semi-transparent overlay on the main pane. Each candle spans the chart bars of its period, from the first bar at or after its `time` to the bar before the next candle starts. The last candle's period is taken to be as long as the one before it, so it ends at the last bar while that period is running, and stops at the end of its period when the overlay data ends before the chart. The overlay moves with the visible range.
 
 ### Event methods
 
@@ -854,8 +854,9 @@ Use `introspect()` to replicate the chart's auto-detection in custom code (e.g. 
 ```typescript
 lttb(data: readonly DataPoint<number | null>[], targetCount: number, indexOffset?: number): DecimatedPoints<number | null>
 // Largest-Triangle-Three-Buckets downsampling. targetCount = target point count.
-// Null values split the data into runs that are downsampled separately, with
-// one null kept between them, so gaps stay gaps.
+// Gaps (nulls) at least 2 * data.length / targetCount points wide split the data
+// into stretches downsampled separately, with one null kept between them, so
+// those gaps stay gaps. At most targetCount + 1 points.
 
 decimateCandles(candles: readonly CandleData[], startIndex: number, endIndex: number, maxBars: number): DecimatedCandles
 // OHLC aggregation for candles.

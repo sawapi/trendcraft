@@ -5,6 +5,7 @@
  * first ones.
  */
 import { describe, expect, it, vi } from "vitest";
+import { alignToCandles } from "../core/align-to-candles";
 import { DataLayer } from "../core/data-layer";
 import type { PrimitiveRenderContext } from "../core/plugin-types";
 import type { PriceScale, TimeScale } from "../core/scale";
@@ -109,6 +110,31 @@ describe("SeriesHandle.setData", () => {
   });
 });
 
+describe("SeriesHandle.setData with times that match no candle", () => {
+  it("warns once and draws nothing", () => {
+    const dl = chartData();
+    const warn = vi.fn();
+    dl.setOnWarn(warn);
+    const handle = dl.addSeries([], { label: "x" }, "line");
+    // Same length as the candles, but in seconds while the candles are in ms.
+    const seconds = candles.map((c, k) => ({ time: c.time / 1000, value: k }));
+    handle.setData(seconds);
+    handle.setData(seconds);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toMatch(/none of the 10 points/);
+    const data = dl.getAllSeries()[0].data;
+    expect(data.every((p) => p.value === null)).toBe(true);
+  });
+
+  it("does not warn for an empty series", () => {
+    const dl = chartData();
+    const warn = vi.fn();
+    dl.setOnWarn(warn);
+    dl.addSeries([], { label: "x" }, "line").setData([]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
+
 describe("per-bar primitives", () => {
   it("session zones shade the bars with the zone's time", () => {
     const plugin = createSessionZones(
@@ -150,5 +176,15 @@ describe("per-bar primitives", () => {
       Math.round((c[0] - 5) / 10),
     );
     expect(xs).toEqual([5, 6, 7, 8]);
+  });
+});
+
+describe("alignToCandles", () => {
+  it("aligns an array again after it grows in place", () => {
+    const dl = chartData();
+    const data = tail.slice(0, 3).map((c) => ({ time: c.time, value: 1 }));
+    expect(alignToCandles(data, dl)[8]).toBeUndefined();
+    data.push({ time: tail[3].time, value: 2 });
+    expect(alignToCandles(data, dl)[8]).toEqual({ time: tail[3].time, value: 2 });
   });
 });

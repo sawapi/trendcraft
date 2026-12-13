@@ -30,15 +30,17 @@ export type DecimatedCandles = {
 
 /**
  * LTTB (Largest Triangle Three Buckets) algorithm.
- * Reduces a series of points to about `targetCount` while preserving visual
- * shape.
+ * Reduces a series of points to at most about `targetCount` (never more than
+ * `targetCount + 1`) while preserving visual shape.
  *
- * Null (or undefined) values split the series into runs. Each run is
- * decimated on its own with a share of `targetCount` proportional to its
- * length, and one null point is kept between runs, so a gap in the data
- * stays a gap in the line instead of being bridged by a straight segment.
- * Runs too short to decimate are kept whole, so the result can exceed
- * `targetCount` slightly when the data has many gaps.
+ * Null (or undefined) values make gaps. A gap of at least
+ * `2 * data.length / targetCount` points (about two output points wide) is
+ * kept: the stretches either side are decimated separately, each with a
+ * share of `targetCount` proportional to its length, and one null point is
+ * kept between them, so the line breaks there instead of being bridged by a
+ * straight segment. Shorter gaps are too narrow to show at this density;
+ * the stretches either side are decimated as one, joined across the gap.
+ * The threshold bounds the number of stretches, and with it the output.
  *
  * @param data - Input data points (must be sorted by time)
  * @param targetCount - Desired number of output points
@@ -59,37 +61,43 @@ export function lttb(
   targetCount: number,
   indexOffset = 0,
 ): DecimatedPoints<number | null> {
-  // Contiguous runs of non-null values, as [start, end) index pairs.
-  const runs: number[] = [];
-  let validCount = 0;
-  let runStart = -1;
-  for (let i = 0; i <= data.length; i++) {
-    const v = i < data.length ? data[i]?.value : null;
-    if (v !== null && v !== undefined) {
-      validCount++;
-      if (runStart < 0) runStart = i;
-    } else if (runStart >= 0) {
-      runs.push(runStart, i);
-      runStart = -1;
-    }
+  const valid: number[] = [];
+  for (let i = 0; i < data.length; i++) {
+    const v = data[i]?.value;
+    if (v !== null && v !== undefined) valid.push(i);
   }
 
-  if (validCount <= targetCount || targetCount < 3) {
+  if (valid.length <= targetCount || targetCount < 3) {
     const points = data.slice() as DataPoint<number | null>[];
     const originalIndices = new Int32Array(points.length);
     for (let i = 0; i < points.length; i++) originalIndices[i] = i + indexOffset;
     return { points, originalIndices };
   }
 
+  // Stretches as [from, to) ranges of `valid`, split at the gaps wide
+  // enough to keep. At most targetCount / 2 + 1 of them.
+  const minGap = Math.ceil((2 * data.length) / targetCount);
+  const cuts: number[] = [0];
+  for (let k = 1; k < valid.length; k++) {
+    if (valid[k] - valid[k - 1] - 1 >= minGap) cuts.push(k);
+  }
+  cuts.push(valid.length);
+  const stretches = cuts.length - 1;
+
+  // One null per kept gap; the rest of the target goes to points, one per
+  // stretch at least, the remainder in proportion to length.
+  const budget = Math.max(stretches, targetCount - (stretches - 1));
+  const spare = budget - stretches;
+  const extra = valid.length - stretches;
+
   const selected: number[] = [];
-  for (let r = 0; r < runs.length; r += 2) {
-    const start = runs[r];
-    const end = runs[r + 1];
-    // Keep the first null of the gap before this run as a line break.
-    if (r > 0) selected.push(runs[r - 1]);
-    const len = end - start;
-    const share = Math.max(2, Math.round((len * targetCount) / validCount));
-    lttbRun(data, start, end, share, selected);
+  for (let r = 0; r < stretches; r++) {
+    const from = cuts[r];
+    const to = cuts[r + 1];
+    // Keep the first null of the gap before this stretch as a line break.
+    if (r > 0) selected.push(valid[from - 1] + 1);
+    const share = 1 + (extra > 0 ? Math.floor(((to - from - 1) * spare) / extra) : 0);
+    lttbRun(data, valid, from, to, share, selected);
   }
 
   const points: DataPoint<number | null>[] = new Array(selected.length);
@@ -102,42 +110,44 @@ export function lttb(
 }
 
 /**
- * LTTB over one run of non-null points `data[start..end)`, appending the
- * chosen indices to `out`. Keeps the whole run when it is not longer than
- * `target`, and only its two end points when `target` is 2.
+ * LTTB over the non-null points `valid[from..to)` (data indices, used as x),
+ * appending the chosen data indices to `out`. Keeps every point when there
+ * are no more than `target`, the first and last when `target` is 2, and the
+ * first alone when it is 1.
  */
 function lttbRun(
   data: readonly DataPoint<number | null>[],
-  start: number,
-  end: number,
+  valid: readonly number[],
+  from: number,
+  to: number,
   target: number,
   out: number[],
 ): void {
-  const len = end - start;
+  const len = to - from;
   if (len <= target) {
-    for (let i = start; i < end; i++) out.push(i);
+    for (let k = from; k < to; k++) out.push(valid[k]);
     return;
   }
-  const y = (i: number) => data[i].value as number;
+  out.push(valid[from]);
+  if (target === 1) return;
+  const y = (k: number) => data[valid[k]].value as number;
 
-  // Always keep first point
-  out.push(start);
   const bucketSize = (len - 2) / (target - 2);
-  let prev = start;
+  let prev = from;
 
   for (let bucket = 1; bucket < target - 1; bucket++) {
-    const bucketStart = start + Math.floor((bucket - 1) * bucketSize) + 1;
-    const bucketEnd = Math.min(start + Math.floor(bucket * bucketSize) + 1, end - 1);
+    const bucketStart = from + Math.floor((bucket - 1) * bucketSize) + 1;
+    const bucketEnd = Math.min(from + Math.floor(bucket * bucketSize) + 1, to - 1);
 
     // Next bucket average (for triangle area calculation)
-    const nextBucketStart = start + Math.floor(bucket * bucketSize) + 1;
-    const nextBucketEnd = Math.min(start + Math.floor((bucket + 1) * bucketSize) + 1, end);
+    const nextBucketStart = from + Math.floor(bucket * bucketSize) + 1;
+    const nextBucketEnd = Math.min(from + Math.floor((bucket + 1) * bucketSize) + 1, to);
     let avgX = 0;
     let avgY = 0;
     let nextCount = 0;
-    for (let i = nextBucketStart; i < nextBucketEnd; i++) {
-      avgX += i;
-      avgY += y(i);
+    for (let k = nextBucketStart; k < nextBucketEnd; k++) {
+      avgX += valid[k];
+      avgY += y(k);
       nextCount++;
     }
     if (nextCount > 0) {
@@ -148,22 +158,23 @@ function lttbRun(
     // Find point in current bucket with largest triangle area
     let maxArea = -1;
     let maxIdx = bucketStart;
+    const prevX = valid[prev];
     const prevY = y(prev);
 
-    for (let i = bucketStart; i < bucketEnd; i++) {
-      const area = Math.abs((prev - avgX) * (y(i) - prevY) - (prev - i) * (avgY - prevY));
+    for (let k = bucketStart; k < bucketEnd; k++) {
+      const area = Math.abs((prevX - avgX) * (y(k) - prevY) - (prevX - valid[k]) * (avgY - prevY));
       if (area > maxArea) {
         maxArea = area;
-        maxIdx = i;
+        maxIdx = k;
       }
     }
 
-    out.push(maxIdx);
+    out.push(valid[maxIdx]);
     prev = maxIdx;
   }
 
   // Always keep last point
-  out.push(end - 1);
+  out.push(valid[to - 1]);
 }
 
 /**

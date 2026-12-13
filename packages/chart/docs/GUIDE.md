@@ -426,7 +426,7 @@ The chart's responsibility is only rendering; the candle aggregation and increme
 
 These mechanisms keep large datasets (10K+ candles) responsive:
 
-- **LTTB decimation.** Above a threshold, line series are downsampled using [Largest-Triangle-Three-Buckets](https://github.com/sveinn-steinarsson/flot-downsample) to roughly one point per pixel column. Gaps (null values) stay gaps: each stretch between them is downsampled separately. Candlesticks are decimated by aggregation (OHLC reduction).
+- **LTTB decimation.** Above a threshold, line series are downsampled using [Largest-Triangle-Three-Buckets](https://github.com/sveinn-steinarsson/flot-downsample) to roughly one point per pixel column. Gaps (null values) wide enough to see at that density stay gaps: the stretches between them are downsampled separately. Candlesticks are decimated by aggregation (OHLC reduction).
 - **Incremental repaints.** Only dirty frames repaint. Crosshair moves repaint a single overlay, not the series layer.
 - **Cached tick computation.** Axis labels, pane layouts, and pixel-snapped coordinates are memoized across frames where possible.
 - **No per-frame allocation on the hot path.** `DrawHelper` is reused across frames; data points are read via index, not spread.

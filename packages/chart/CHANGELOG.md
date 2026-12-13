@@ -15,11 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   first point after it. The same series drawn without downsampling broke at
   the gap, so the picture depended on the zoom. For 2000 points with a
   100-point gap, downsampled to 200, no null remained and two neighbouring
-  output points jumped from index 599 to 700. `lttb` now downsamples each
-  stretch between nulls on its own, with a share of the target proportional
-  to its length, and keeps one null between stretches, so the line breaks
-  at the gap at every zoom. Data whose only nulls are the warm-up at the
-  start gives the same points as before.
+  output points jumped from index 599 to 700. `lttb` now keeps every gap at
+  least about two output points wide (`2 * length / target` points): the
+  stretches either side are downsampled on their own, with a share of the
+  target proportional to their length, and one null stays between them, so
+  the line breaks at the gap at every zoom. Narrower gaps cannot show at
+  that density and are joined as before. The output stays within one point
+  of the target. Data whose only nulls are the warm-up at the start gives
+  the same points as before.
 - **`addTimeframe` overlays follow the time axis.** The higher-timeframe
   candles were placed at fixed fractions of the pane width (bar index over
   bar count) instead of through the time scale, so they stayed put when
@@ -27,10 +30,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   view did not show exactly all bars. The last candle was drawn as if its
   period ran 7 days past its start; with empty space after the last bar
   (`rightOffset`) it reached the pane's right edge. Each candle now spans
-  the bars of its period, the last one ends at the last bar, and the
-  overlay pans and zooms with the chart. Finding each candle's next
-  neighbour no longer scans the whole overlay, so drawing is no longer
-  quadratic in the number of overlay candles.
+  the bars of its period, and the overlay pans and zooms with the chart.
+  The last candle's period is taken to be as long as the one before it, so
+  it ends at the last bar while its period is still running, and at the
+  end of its period when the overlay data stops before the chart does.
+  Finding each candle's next neighbour no longer scans the whole overlay,
+  so drawing is no longer quadratic in the number of overlay candles.
 - **`setData` and the per-bar primitives place data by time.**
   `SeriesHandle.setData` laid the new points on the candles by array
   position, and so did the regime heatmap, session zones, Wyckoff phase
@@ -43,19 +48,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with no such candle are left out, and for `setData`, points after the
   last candle are kept for the bars still to come, as before. Squeeze dots
   still use the `candles` you pass to decide which bar follows a squeeze.
-- **Live `connectIndicators` no longer puts bars still to come into the
-  history.** In live mode the connection merged `candles` with the live
-  source's completed candles and kept all of them, so passing a replay's
-  full candle array gave every indicator computed from that history the
-  bars not yet played. With 200 candles, 120 seeded and 3 played, the
-  zigzag series had 203 points, and 24 of the 123 bars on the chart
-  differed from zigzag computed on the played bars (the last one showed a
-  pivot at 112.02 where the played bars give none); each played bar was
-  appended after the 200, out of time order. The connection now leaves out the candles after the source's last
-  completed one (with no completed candle, from its forming candle on) and
-  warns once on the console; a completed bar replaces the bar with its
-  time, and one older than the last bar with no bar of its own is left
-  out.
+  One case that used to draw no longer does: a `setData` series whose times
+  match no candle, such as times in seconds for candles in milliseconds,
+  was drawn bar by bar from the first candle; now none of its points is
+  drawn, and the chart warns once per series (`setData: none of the N
+  points has the time of a candle`). Give the points the candles' times.
 
 ### Changed — size limits for the next release
 
