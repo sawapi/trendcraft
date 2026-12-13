@@ -203,6 +203,21 @@ export function createManagedSession(
     fromState?.trackerState,
   );
 
+  // Start the risk guard's drawdown from the starting capital, as the
+  // tracker's own does. Otherwise its peak was first set by the mark of the
+  // first open position, so a loss on the first trade was not counted and a
+  // max-drawdown limit could fail to trip. A guard that has been told the
+  // equity before (a restored state) keeps what it knows; one restored
+  // without it takes the tracker's peak and current equity.
+  {
+    const guard = guardedSession.riskGuard;
+    if (guard && (guard.getState().peakEquity ?? 0) <= 0) {
+      const account = tracker.getAccount();
+      guard.updateEquity(account.peakEquity, 0);
+      guard.updateEquity(account.equity, 0);
+    }
+  }
+
   /**
    * Report a closed trade to the risk guard, together with the equity it left.
    * Equity is otherwise refreshed only on candles while a position is open, so

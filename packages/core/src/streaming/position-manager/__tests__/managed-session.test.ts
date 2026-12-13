@@ -634,3 +634,38 @@ describe("risk guard equity after a close", () => {
     expect(session.riskGuard?.getState().currentEquity).toBe(session.getAccount().equity);
   });
 });
+
+describe("the risk guard's drawdown starts from the starting capital", () => {
+  it("is told the capital before any trade", () => {
+    const session = createManagedSession(
+      defaultSessionOptions,
+      { riskGuard: { maxDrawdownPercent: 5 } },
+      { capital: 100_000 },
+    );
+    const state = session.riskGuard?.getState();
+    expect(state?.peakEquity).toBe(100_000);
+    expect(state?.currentEquity).toBe(100_000);
+  });
+
+  it("blocks entries after a first trade that lost more than the limit", () => {
+    const session = createManagedSession(
+      defaultSessionOptions,
+      { riskGuard: { maxDrawdownPercent: 5 } },
+      { capital: 100_000, stopLoss: 8 },
+    );
+    // Candle [0,1000) at 100 signals an entry; the next candle falls through
+    // the stop before any mark at or above the entry is taken.
+    const events = feedTrades(session, [
+      { time: 0, price: 100, volume: 1 },
+      { time: 1000, price: 100, volume: 1 },
+      { time: 1500, price: 85, volume: 1 },
+      { time: 2000, price: 85, volume: 1 },
+      { time: 3000, price: 85, volume: 1 },
+      { time: 4000, price: 85, volume: 1 },
+    ]);
+    const closed = events.filter((e) => e.type === "position-closed");
+    expect(closed.length).toBeGreaterThan(0);
+    expect(session.getAccount().equity).toBeLessThan(95_000);
+    expect(session.riskGuard?.check(5000).allowed).toBe(false);
+  });
+});
