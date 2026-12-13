@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Deprecated — the CommonJS build's removal moves to 0.9.0
+
+0.7.0 announced that the CommonJS build (the `.cjs` files and their
+`.d.cts` types) would be removed in 0.8.0. It is still shipped in 0.8.0
+and will be removed in 0.9.0, which will require Node.js 22.12 or later.
+The steps in the
+[0.7.0 entry](#deprecated--the-commonjs-build-to-be-removed-in-080) still
+apply. Nothing changes in this release.
+
 ### Fixed — the crosshair label on the volume pane gave the raw number
 
 On the volume pane the crosshair's price-axis label read `4626173` while the
