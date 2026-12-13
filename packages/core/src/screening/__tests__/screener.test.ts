@@ -198,7 +198,7 @@ describe("formatters", () => {
     options: {
       dataPath: "./data",
       minDataPoints: 100,
-      minAtrPercent: undefined,
+      minAvgAtrPercent: undefined,
     },
     summary: {
       totalFiles: 10,
@@ -215,6 +215,7 @@ describe("formatters", () => {
         exitSignal: false,
         currentPrice: 1000,
         timestamp: Date.now(),
+        avgAtrPercent: 2.5,
         atrPercent: 2.5,
         atrSampleCount: 252,
         metrics: { rsi14: 35, volume: 1000000, volumeRatio: 1.5 },
@@ -225,6 +226,7 @@ describe("formatters", () => {
         exitSignal: true,
         currentPrice: 2000,
         timestamp: Date.now(),
+        avgAtrPercent: 3.0,
         atrPercent: 3.0,
         atrSampleCount: 252,
         metrics: { rsi14: 65, volume: 2000000, volumeRatio: 0.8 },
@@ -268,6 +270,7 @@ describe("formatters", () => {
             exitSignal: false,
             currentPrice: 3000,
             timestamp: Date.now(),
+            avgAtrPercent: 2.0,
             atrPercent: 2.0,
             atrSampleCount: 252,
             metrics: {},

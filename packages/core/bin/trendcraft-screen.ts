@@ -39,7 +39,7 @@ Options (long options also accept --opt=value):
   -x, --exit <conds>     Exit conditions (comma-separated)
   -o, --output <format>  Output format: table, json, csv
                          Default: table
-  --min-atr <percent>    Minimum ATR% filter (e.g., 2.3)
+  --min-atr <percent>    Minimum average ATR% over the last 252 bars (e.g., 2.3)
   --min-data <count>     Minimum data points required
                          Default: 100
   -a, --all              Show all stocks (not just signals)
@@ -174,7 +174,7 @@ async function main(): Promise<void> {
         console.error(`Exit: ${options.exit.join(", ")}`);
       }
       if (options.minAtr) {
-        console.error(`Min ATR%: ${options.minAtr}%`);
+        console.error(`Min average ATR%: ${options.minAtr}%`);
       }
       console.error("");
     }
@@ -184,7 +184,7 @@ async function main(): Promise<void> {
       dataPath,
       criteria,
       minDataPoints: options.minData,
-      minAtrPercent: options.minAtr,
+      minAvgAtrPercent: options.minAtr,
       onProgress: options.verbose
         ? (processed, total, ticker) => {
             process.stderr.write(`\rProcessing: ${processed}/${total} - ${ticker.padEnd(12)}`);

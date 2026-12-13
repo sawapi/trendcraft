@@ -2041,14 +2041,14 @@ const trendEntry = and(
 
 // Filter by ATR% for trend-following (volatile stocks only)
 const volatileStocks = and(
-  atrPercentAbove(2.3),  // Only volatile stocks
+  atrPercentAbove(2.3),  // Only bars whose own ATR% is 2.3% or more
   perfectOrderBullish()
 );
 ```
 
 ### ATR% Filtering
 
-ATR% (ATR as percentage of price) is useful for screening stocks by volatility level:
+ATR% (ATR as percentage of price) is useful for screening stocks by volatility level. The bands below are for the **average** ATR% over a year (`calculateAvgAtrPercent`, screening's `avgAtrPercent` / `minAvgAtrPercent`); a single bar's ATR% (`atrPercentSeries`, `atrPercentAbove`) swings well above and below it:
 
 ```
 ATR% < 1.5%  → Low volatility (bonds, utilities)
@@ -2061,7 +2061,7 @@ ATR% > 3%    → Very volatile (tech, growth stocks)
 
 - **Low volatility**: Consider range-bound or mean-reversion strategies
 - **High/Extreme volatility**: Use wider stops, smaller positions
-- **ATR%**: Filter stocks by volatility level (2.3%+ is typically good for trend-following)
+- **ATR%**: Filter stocks by their average ATR% (2.3%+ is typically good for trend-following)
 - **Regime changes**: Watch for volatility expansion/contraction as potential breakout signals
 
 ---

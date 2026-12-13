@@ -284,6 +284,7 @@ export {
   vortex,
 } from "./trend";
 export type {
+  AtrFilteredStock,
   AtrFilterOptions,
   AtrFilterResult,
   AtrPercentDetail,
@@ -309,6 +310,8 @@ export {
   calculateAtrStop,
   calculateAtrTakeProfit,
   calculateAtrTrailingStop,
+  calculateAvgAtrPercent,
+  calculateAvgAtrPercentDetail,
   chandelierExit,
   choppinessIndex,
   DEFAULT_ATR_THRESHOLD,

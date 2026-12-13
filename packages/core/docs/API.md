@@ -4134,8 +4134,8 @@ Use these conditions to filter trades by market volatility environment.
 | `regimeConfidenceAbove(confidence)` | Regime classification confidence >= threshold |
 | `volatilityExpanding(threshold, lookback)` | Volatility increasing from recent past |
 | `volatilityContracting(threshold, lookback)` | Volatility decreasing from recent past |
-| `atrPercentAbove(threshold)` | ATR% >= threshold (default: 2.3) |
-| `atrPercentBelow(threshold)` | ATR% <= threshold |
+| `atrPercentAbove(threshold)` | The current bar's ATR% (ATR / close × 100) >= threshold (default: 2.3). Not the screening `avgAtrPercent`, a 252-bar average: a bar's ATR% swings well above and below it |
+| `atrPercentBelow(threshold)` | The current bar's ATR% <= threshold |
 
 **Example:**
 
@@ -4159,7 +4159,7 @@ const calmEntry = and(
 
 // Filter by ATR% for trend-following (volatile stocks only)
 const volatileEntry = and(
-  atrPercentAbove(2.3),
+  atrPercentAbove(2.3), // this bar's ATR% >= 2.3%
   perfectOrderBullish()
 );
 ```

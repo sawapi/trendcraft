@@ -2,6 +2,7 @@
  * CSV output formatter for screening results
  */
 
+import { avgAtrPercentOf } from "../screen-stock";
 import type { ScreeningSessionResult } from "../types";
 
 /**
@@ -40,7 +41,7 @@ export function formatCsv(
     "entry_signal",
     "exit_signal",
     "price",
-    "atr_percent",
+    "avg_atr_percent",
     "rsi14",
     "volume",
     "volume_ratio",
@@ -60,7 +61,7 @@ export function formatCsv(
       r.entrySignal ? "1" : "0",
       r.exitSignal ? "1" : "0",
       r.currentPrice.toFixed(2),
-      r.atrPercent.toFixed(4),
+      avgAtrPercentOf(r).toFixed(4),
       r.metrics.rsi14?.toFixed(2) ?? "",
       r.metrics.volume?.toString() ?? "",
       r.metrics.volumeRatio?.toFixed(4) ?? "",

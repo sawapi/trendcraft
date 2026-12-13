@@ -2,6 +2,7 @@
  * Table output formatter for screening results
  */
 
+import { avgAtrPercentOf } from "../screen-stock";
 import type { ScreeningSessionResult } from "../types";
 
 /**
@@ -34,8 +35,10 @@ export function formatTable(
   lines.push("");
 
   // Options
-  if (sessionResult.options.minAtrPercent) {
-    lines.push(`Filters: minAtrPercent >= ${sessionResult.options.minAtrPercent}%`);
+  const minAvgAtrPercent =
+    sessionResult.options.minAvgAtrPercent ?? sessionResult.options.minAtrPercent;
+  if (minAvgAtrPercent) {
+    lines.push(`Filters: minAvgAtrPercent >= ${minAvgAtrPercent}%`);
     lines.push("");
   }
 
@@ -65,7 +68,7 @@ export function formatTable(
     "Ticker".padEnd(12),
     "Signal".padEnd(8),
     "Price".padStart(10),
-    "ATR%".padStart(8),
+    "AvgATR%".padStart(8),
     "RSI".padStart(6),
     "VolRatio".padStart(10),
   ].join(" | ");
@@ -88,7 +91,7 @@ export function formatTable(
       r.ticker.padEnd(12),
       signal.padEnd(8),
       r.currentPrice.toFixed(0).padStart(10),
-      `${r.atrPercent.toFixed(2)}%`.padStart(8),
+      `${avgAtrPercentOf(r).toFixed(2)}%`.padStart(8),
       (r.metrics.rsi14?.toFixed(0) ?? "-").padStart(6),
       (r.metrics.volumeRatio?.toFixed(2) ?? "-").padStart(10),
     ].join(" | ");

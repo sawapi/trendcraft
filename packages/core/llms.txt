@@ -178,7 +178,7 @@ const bt = TrendCraft.from(candles)
 - `superSmoother(candles, opts?)` — Ehlers Super Smoother filter
 - `roofingFilter(candles, opts?)` — Ehlers Roofing filter
 - `benchmarkRS(candles, benchmark, opts?)` — Relative Strength vs benchmark
-- `calculateAtrPercent(candles)` — ATR as percentage of price
+- `calculateAvgAtrPercent(candles)` — Average ATR% (ATR as percentage of price) over the last 252 bars, for screening; `atrPercentSeries` gives each bar's
 
 ## Signals
 

@@ -467,8 +467,8 @@ Relative Strength vs benchmark. Returns `Series<{ rs, rsRating, trend, mansfield
 
 Multi-symbol: `rankByRS()`, `topByRS()`, `bottomByRS()`, `filterByRSPercentile()`, `compareRS()`.
 
-### `calculateAtrPercent(candles)` / `atrPercentSeries(candles)` / `filterStocksByAtr()`
-ATR as percentage of price for stock screening.
+### `calculateAvgAtrPercent(candles)` / `atrPercentSeries(candles)` / `filterStocksByAtr()`
+ATR as percentage of price. `calculateAvgAtrPercent` (and `filterStocksByAtr`, `passesAtrFilter`, screening's `avgAtrPercent` / `minAvgAtrPercent`) give the average over the last 252 bars, a long-run level for screening; `atrPercentSeries` and the `atrPercentAbove` / `atrPercentBelow` conditions use each bar's own ATR%. `calculateAtrPercent` is a deprecated alias of `calculateAvgAtrPercent`.
 
 ## Indicators — Adaptive
 

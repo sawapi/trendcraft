@@ -68,11 +68,17 @@ export type ScreeningResult = {
    * than the ATR period, or no bar with a positive close, the underlying
    * calculation substitutes `0`. `atrSampleCount` separates the two, and
    * `runScreening` skips a symbol whose count is 0.
+   *
+   * This is the average ATR% over the last 252 bars, a long-run volatility
+   * level, not the last bar's ATR% that the `atrPercentAbove` condition
+   * reads.
    */
+  avgAtrPercent: number;
+  /** @deprecated Renamed to `avgAtrPercent`; the same value. Will be removed in a future release. */
   atrPercent: number;
   /**
-   * Bars that contributed to `atrPercent`. `0` means nothing could be
-   * measured, so `atrPercent` is a placeholder rather than a reading —
+   * Bars that contributed to `avgAtrPercent`. `0` means nothing could be
+   * measured, so `avgAtrPercent` is a placeholder rather than a reading —
    * `runScreening` skips such symbols.
    */
   atrSampleCount: number;
@@ -128,10 +134,16 @@ export type ScreeningOptions = {
   /** Minimum data points required (default: 100) */
   minDataPoints?: number;
   /**
-   * Minimum ATR% a symbol must reach to be reported (default: no minimum).
+   * Minimum average ATR% ({@link ScreeningResult.avgAtrPercent}) a symbol
+   * must reach to be reported (default: no minimum).
    *
    * Independently of this option, a symbol whose headline fields cannot be
-   * computed is always skipped — see {@link ScreeningResult.atrPercent}.
+   * computed is always skipped — see {@link ScreeningResult.avgAtrPercent}.
+   */
+  minAvgAtrPercent?: number;
+  /**
+   * @deprecated Renamed to `minAvgAtrPercent`; used only when that is not
+   * given. Will be removed in a future release.
    */
   minAtrPercent?: number;
   /** Include full candle data in results (default: false) */
@@ -158,6 +170,8 @@ export type ScreeningSessionResult = {
   options: {
     dataPath: string;
     minDataPoints: number;
+    minAvgAtrPercent?: number;
+    /** @deprecated Renamed to `minAvgAtrPercent`; the same value. Will be removed in a future release. */
     minAtrPercent?: number;
   };
   /**

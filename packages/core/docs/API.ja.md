@@ -4092,8 +4092,8 @@ interface VolatilityRegimeValue {
 | `regimeConfidenceAbove(confidence)` | レジーム分類の信頼度 >= 閾値 |
 | `volatilityExpanding(threshold, lookback)` | ボラティリティが直近から拡大中 |
 | `volatilityContracting(threshold, lookback)` | ボラティリティが直近から縮小中 |
-| `atrPercentAbove(threshold)` | ATR% >= 閾値（デフォルト: 2.3） |
-| `atrPercentBelow(threshold)` | ATR% <= 閾値 |
+| `atrPercentAbove(threshold)` | その足の ATR%（ATR ÷ 終値 × 100）>= 閾値（デフォルト: 2.3）。スクリーニングの `avgAtrPercent`（252 本の平均）とは別の値で、足ごとの ATR% は平均より大きく上下する |
+| `atrPercentBelow(threshold)` | その足の ATR% <= 閾値 |
 
 **使用例:**
 
@@ -4117,7 +4117,7 @@ const calmEntry = and(
 
 // トレンドフォロー用にATR%でフィルタ（ボラタイルな銘柄のみ）
 const volatileEntry = and(
-  atrPercentAbove(2.3),
+  atrPercentAbove(2.3), // その足の ATR% >= 2.3%
   perfectOrderBullish()
 );
 ```
