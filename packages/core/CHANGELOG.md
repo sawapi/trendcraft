@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Fixed — a `ManagedSession` risk guard did not count drawdown from the starting capital
+
+`createManagedSession()` never told its `RiskGuard` the starting capital.
+The guard's peak equity was first set by the mark of the first open
+position, so a first trade that fell straight through its stop was not
+counted as a drawdown, and a `maxDrawdownPercent` limit could fail to
+trip: in one run the session's account was 18% below its peak while the
+guard saw 6.9%, and the limit did not stop new entries. The guard now starts from the starting capital, as the account
+does. A restored guard that already knows the equity keeps it; one
+restored without it takes the account's peak and current equity.
 ### Fixed — `calculateRuntimeMetrics()` reported the wrong maximum drawdown percent
 
 `maxDrawdownPercent` was the percentage at the largest fall in money, not
