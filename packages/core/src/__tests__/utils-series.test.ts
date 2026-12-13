@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { resample } from "../core/resample";
 import { macd } from "../indicators/momentum/macd";
 import { rsi } from "../indicators/momentum/rsi";
 import { ema } from "../indicators/moving-average/ema";
@@ -284,5 +285,44 @@ describe("warmup detection", () => {
       const trimmed: Series<number> = trimWarmup(s);
       expect(trimmed).toHaveLength(2);
     });
+  });
+});
+
+describe("aligning a resampled weekly series to days (the documented recipe)", () => {
+  // Weekdays from Mon 2025-01-06 for 8 weeks, each close distinct.
+  const DAY = 86_400_000;
+  const days = Array.from({ length: 56 }, (_, i) => Date.UTC(2025, 0, 6) + i * DAY)
+    .filter((t) => new Date(t).getUTCDay() % 6 !== 0)
+    .map((time, i) => ({
+      time,
+      open: 100 + i,
+      high: 101 + i,
+      low: 99 + i,
+      close: 100 + i,
+      volume: 1,
+    }));
+  const weekly = resample(days, { value: 1, unit: "week" });
+  const weeklyClose = weekly.map((c) => ({ time: c.time, value: c.close }));
+  const daily = days.map((c) => ({ time: c.time, value: c.close }));
+
+  it("aligned as it is, a weekly close shows on days before it happened", () => {
+    const aligned = alignSeries(weeklyClose, daily);
+    const early = aligned.filter((p, i) => p.value !== null && p.value > days[i].close);
+    expect(early.length).toBeGreaterThan(0);
+  });
+
+  it("stamped at the next week's start, every day sees only closes already made", () => {
+    const closed = weeklyClose.slice(0, -1).map((point, i) => ({
+      time: weeklyClose[i + 1].time,
+      value: point.value,
+    }));
+    const aligned = alignSeries(closed, daily);
+    aligned.forEach((p, i) => {
+      if (p.value !== null) expect(p.value).toBeLessThan(days[i].close);
+    });
+    // The first week has no closed week before it; from the second on, a
+    // day sees the previous week's close (Friday's).
+    expect(aligned[0].value).toBeNull();
+    expect(aligned[5].value).toBe(days[4].close);
   });
 });

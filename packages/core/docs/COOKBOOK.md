@@ -649,7 +649,14 @@ console.log(`Oversold points: ${oversold.length}`);
 const weeklyCandles = resample(candles, { value: 1, unit: "week" });
 const weeklySma = sma(weeklyCandles, { period: 20 });
 const dailySma = sma(candles, { period: 20 });
-const alignedWeeklySma = alignSeries(weeklySma, dailySma);
+// A weekly bar is stamped at its first day but only known once the week has
+// closed. Stamp each weekly value at the start of the next week, so a day
+// only sees weeks that have closed (the forming week's value is left out).
+const closedWeeklySma = weeklySma.slice(0, -1).map((point, i) => ({
+  time: weeklySma[i + 1].time,
+  value: point.value,
+}));
+const alignedWeeklySma = alignSeries(closedWeeklySma, dailySma);
 ```
 
 ---

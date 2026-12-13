@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Fixed — docs: the `alignSeries` recipe showed a week's close before it happened
+
+The recipe for putting a weekly indicator on daily bars (the cookbook,
+`llms.txt` and the `alignSeries` JSDoc) aligned `resample` output as it
+was. A resampled bar is stamped at the start of its period but complete
+only at its end, so every day of a week saw that week's close, a value
+from its future, and a strategy built on it would look better than it
+could trade. The recipe now stamps each weekly value at the start of the
+next week first, so a day sees only weeks that have closed, and the
+`alignSeries` JSDoc explains why.
 ### Fixed — `rsiDivergence()` and `macdDivergence()` found pivots in the warm-up
 
 Both filled the indicator's warm-up bars with a neutral value (50 for RSI,
