@@ -37,6 +37,7 @@ function createSessionResult(
         exitSignal: false,
         currentPrice: 150.25,
         timestamp: new Date("2024-01-15").getTime(),
+        avgAtrPercent: 2.5432,
         atrPercent: 2.5432,
         atrSampleCount: 252,
         metrics: { rsi14: 65.12, volume: 5000000, volumeRatio: 1.85 },
@@ -47,6 +48,7 @@ function createSessionResult(
         exitSignal: true,
         currentPrice: 140.5,
         timestamp: new Date("2024-01-15").getTime(),
+        avgAtrPercent: 3.1234,
         atrPercent: 3.1234,
         atrSampleCount: 252,
         metrics: { rsi14: 32.5, volume: 3000000, volumeRatio: 0.95 },
@@ -57,6 +59,7 @@ function createSessionResult(
         exitSignal: false,
         currentPrice: 380.0,
         timestamp: new Date("2024-01-15").getTime(),
+        avgAtrPercent: 1.8765,
         atrPercent: 1.8765,
         atrSampleCount: 252,
         metrics: { rsi14: 55.0, volume: 4000000, volumeRatio: 1.2 },
@@ -77,7 +80,7 @@ describe("formatCsv", () => {
     const csv = formatCsv(session);
     const lines = csv.split("\n");
     expect(lines[0]).toBe(
-      "ticker,entry_signal,exit_signal,price,atr_percent,rsi14,volume,volume_ratio,timestamp",
+      "ticker,entry_signal,exit_signal,price,avg_atr_percent,rsi14,volume,volume_ratio,timestamp",
     );
   });
 
@@ -125,6 +128,7 @@ describe("formatCsv", () => {
           exitSignal: false,
           currentPrice: 100,
           timestamp: new Date("2024-01-15").getTime(),
+          avgAtrPercent: 2.0,
           atrPercent: 2.0,
           atrSampleCount: 252,
           metrics: { rsi14: 50, volume: 1000000, volumeRatio: 1.0 },
@@ -146,6 +150,7 @@ describe("formatCsv", () => {
           exitSignal: false,
           currentPrice: 100,
           timestamp: new Date("2024-01-15").getTime(),
+          avgAtrPercent: 2.0,
           atrPercent: 2.0,
           atrSampleCount: 252,
           metrics: { rsi14: 50, volume: 1000000, volumeRatio: 1.0 },
@@ -202,6 +207,7 @@ describe("formatJson", () => {
           exitSignal: false,
           currentPrice: 150,
           timestamp: new Date("2024-01-15").getTime(),
+          avgAtrPercent: 2.5,
           atrPercent: 2.5,
           atrSampleCount: 252,
           metrics: { rsi14: 65, volume: 5000000, volumeRatio: 1.85 },
@@ -263,6 +269,7 @@ describe("formatTable", () => {
           exitSignal: true,
           currentPrice: 150,
           timestamp: new Date("2024-01-15").getTime(),
+          avgAtrPercent: 2.5,
           atrPercent: 2.5,
           atrSampleCount: 252,
           metrics: { rsi14: 65, volume: 5000000, volumeRatio: 1.85 },
@@ -279,15 +286,15 @@ describe("formatTable", () => {
     expect(table).toContain("No signals found");
   });
 
-  it("should show minAtrPercent filter when set", () => {
+  it("should show minAvgAtrPercent filter when set", () => {
     const session = createSessionResult({
-      options: { dataPath: "/data", minDataPoints: 100, minAtrPercent: 2.3 },
+      options: { dataPath: "/data", minDataPoints: 100, minAvgAtrPercent: 2.3 },
     });
     const table = formatTable(session);
-    expect(table).toContain("minAtrPercent >= 2.3%");
+    expect(table).toContain("minAvgAtrPercent >= 2.3%");
   });
 
-  it("should not show filter line when minAtrPercent is not set", () => {
+  it("should not show filter line when minAvgAtrPercent is not set", () => {
     const session = createSessionResult();
     const table = formatTable(session);
     expect(table).not.toContain("Filters:");
@@ -317,5 +324,15 @@ describe("formatTable", () => {
     const session = createSessionResult();
     const table = formatTable(session, { showAll: true });
     expect(table).toContain("MSFT");
+  });
+});
+
+describe("results saved by an earlier release", () => {
+  it("are formatted from their old atrPercent field", () => {
+    const session = createSessionResult();
+    const old = JSON.parse(JSON.stringify(session));
+    for (const r of old.results) delete r.avgAtrPercent;
+    expect(formatCsv(old)).toBe(formatCsv(session));
+    expect(formatTable(old)).toBe(formatTable(session));
   });
 });

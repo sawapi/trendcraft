@@ -64,7 +64,7 @@ describe("a symbol whose ATR% cannot be computed", () => {
   });
 
   it("is skipped rather than passing a minimum it cannot be compared to", () => {
-    const result = runScreening({ dataPath: dir, criteria: CRITERIA, minAtrPercent: 2.3 });
+    const result = runScreening({ dataPath: dir, criteria: CRITERIA, minAvgAtrPercent: 2.3 });
 
     // Previously the only survivor of this screen was the broken symbol:
     // `NaN < 2.3` is false, so the negated test kept it.
@@ -110,7 +110,7 @@ describe("a symbol whose ATR% cannot be computed", () => {
     });
     writeCsv(dir, "HIGH", volatile);
 
-    const result = runScreening({ dataPath: dir, criteria: CRITERIA, minAtrPercent: 2.3 });
+    const result = runScreening({ dataPath: dir, criteria: CRITERIA, minAvgAtrPercent: 2.3 });
     expect(result.results.map((r) => r.ticker)).toEqual(["HIGH"]);
   });
 });
@@ -136,7 +136,7 @@ describe("an ATR% that was substituted rather than measured", () => {
     const result = runScreening({ dataPath: dir, criteria: CRITERIA, minDataPoints: 5 });
 
     expect(result.results).toEqual([]);
-    expect(result.skipped[0]?.reason).toMatch(/atrPercent not computable/);
+    expect(result.skipped[0]?.reason).toMatch(/avgAtrPercent not computable/);
   });
 
   it("is skipped when no bar has a positive close", () => {
@@ -149,7 +149,7 @@ describe("an ATR% that was substituted rather than measured", () => {
     const result = runScreening({ dataPath: dir, criteria: CRITERIA });
 
     expect(result.results).toEqual([]);
-    expect(result.skipped[0]?.reason).toMatch(/atrPercent not computable/);
+    expect(result.skipped[0]?.reason).toMatch(/avgAtrPercent not computable/);
   });
 
   it("does not clear a zero volatility threshold in passesAtrFilter either", () => {
@@ -166,6 +166,12 @@ describe("an ATR% that was substituted rather than measured", () => {
     expect(calculateAtrPercentDetail(short).sampleCount).toBe(0);
   });
 
+  it("accepts a result saved by an earlier release, with only atrPercent", () => {
+    const base = screenStock("OK", flatBars(60), CRITERIA);
+    const { avgAtrPercent: _, ...old } = base;
+    expect(firstUncomputableField(old as typeof base)).toBeNull();
+  });
+
   it("rejects a sample count that is not a whole number of bars", () => {
     // firstUncomputableField is exported, so the count also arrives from
     // JavaScript callers and from results that have been through JSON.
@@ -174,7 +180,7 @@ describe("an ATR% that was substituted rather than measured", () => {
 
     for (const bad of [undefined, Number.NaN, -1, 0, 0.5, Number.POSITIVE_INFINITY]) {
       const tampered = { ...base, atrSampleCount: bad as unknown as number };
-      expect(firstUncomputableField(tampered)).toBe("atrPercent");
+      expect(firstUncomputableField(tampered)).toBe("avgAtrPercent");
     }
   });
 
@@ -200,7 +206,10 @@ describe("summary counters", () => {
     writeCsv(dir, "AAAA", lowVolatilityRows(150));
     writeCsv(dir, "BBBB", lowVolatilityRows(150));
 
+    // The deprecated option name, still read.
     const result = runScreening({ dataPath: dir, criteria: CRITERIA, minAtrPercent: 99 });
+    expect(result.options.minAvgAtrPercent).toBe(99);
+    expect(result.options.minAtrPercent).toBe(99);
 
     // Previously: totalFiles 2 / processedFiles 2 / skippedFiles 2.
     expect(result.summary.totalFiles).toBe(2);
@@ -233,13 +242,17 @@ describe("summary counters", () => {
 });
 
 describe("runScreening rejects bounds that would disable a filter", () => {
-  it("throws on a negative minDataPoints or minAtrPercent", () => {
+  it("throws on a negative minDataPoints or minAvgAtrPercent", () => {
     writeCsv(dir, "AAAA", lowVolatilityRows(150));
     expect(() => runScreening({ dataPath: dir, criteria: CRITERIA, minDataPoints: -100 })).toThrow(
       /minDataPoints must be a non-negative integer/,
     );
+    expect(() => runScreening({ dataPath: dir, criteria: CRITERIA, minAvgAtrPercent: -1 })).toThrow(
+      /minAvgAtrPercent must be a non-negative number/,
+    );
+    // The deprecated name is still read, and checked the same way.
     expect(() => runScreening({ dataPath: dir, criteria: CRITERIA, minAtrPercent: -1 })).toThrow(
-      /minAtrPercent must be a non-negative number/,
+      /minAvgAtrPercent must be a non-negative number/,
     );
   });
 });

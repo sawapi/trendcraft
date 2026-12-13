@@ -15,11 +15,18 @@
  */
 
 export { atr } from "./atr";
-export type { AtrFilterOptions, AtrFilterResult, AtrPercentDetail } from "./atr-filter";
+export type {
+  AtrFilteredStock,
+  AtrFilterOptions,
+  AtrFilterResult,
+  AtrPercentDetail,
+} from "./atr-filter";
 export {
   atrPercentSeries,
   calculateAtrPercent,
   calculateAtrPercentDetail,
+  calculateAvgAtrPercent,
+  calculateAvgAtrPercentDetail,
   DEFAULT_ATR_THRESHOLD,
   filterStocksByAtr,
   passesAtrFilter,

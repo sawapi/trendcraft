@@ -17,7 +17,7 @@
  *     entry: and(goldenCrossCondition(5, 25), volumeAnomalyCondition(2.0, 20)),
  *     exit: deadCrossCondition(5, 25),
  *   },
- *   minAtrPercent: 2.3,
+ *   minAvgAtrPercent: 2.3,
  * });
  *
  * // Screen single stock (browser-compatible)

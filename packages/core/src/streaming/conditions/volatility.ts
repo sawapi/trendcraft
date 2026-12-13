@@ -8,7 +8,8 @@ import { commitsState } from "./core";
 import type { StreamingPresetCondition } from "./types";
 
 /**
- * Condition: ATR as percentage of close is above threshold
+ * Condition: ATR as percentage of close is at or above threshold (the same
+ * rule as the backtest `atrPercentAbove`)
  *
  * @param threshold - ATR% threshold (default: {@link DEFAULT_ATR_THRESHOLD})
  * @param key - Snapshot key for ATR (default: "atr")
@@ -23,13 +24,14 @@ export function atrPercentAbove(
     evaluate: (snapshot, candle) => {
       const atr = getNumber(snapshot, key);
       if (atr === null || candle.close === 0) return false;
-      return (atr / candle.close) * 100 > threshold;
+      return (atr / candle.close) * 100 >= threshold;
     },
   };
 }
 
 /**
- * Condition: ATR as percentage of close is below threshold
+ * Condition: ATR as percentage of close is at or below threshold (the same
+ * rule as the backtest `atrPercentBelow`)
  *
  * @param threshold - ATR% threshold (default: 1.0 = 1%)
  * @param key - Snapshot key for ATR (default: "atr")
@@ -41,7 +43,7 @@ export function atrPercentBelow(threshold = 1.0, key = "atr"): StreamingPresetCo
     evaluate: (snapshot, candle) => {
       const atr = getNumber(snapshot, key);
       if (atr === null || candle.close === 0) return false;
-      return (atr / candle.close) * 100 < threshold;
+      return (atr / candle.close) * 100 <= threshold;
     },
   };
 }

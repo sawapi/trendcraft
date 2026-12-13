@@ -389,10 +389,13 @@ function getAtrPercentSeries(candles: Parameters<typeof atrPercentSeries>[0], at
 }
 
 /**
- * Create a condition that triggers when ATR% is above threshold
+ * Create a condition that triggers when the current bar's ATR% is at or above
+ * threshold
  *
- * ATR% measures volatility as a percentage of price.
- * Higher values indicate more volatile stocks suitable for trend-following.
+ * ATR% measures volatility as a percentage of price: (ATR / close) * 100 on
+ * this bar. This is not the screening average (`calculateAvgAtrPercent`,
+ * averaged over 252 bars), which the default threshold of 2.3 was researched
+ * on; a bar's ATR% swings well above and below that average.
  *
  * @param threshold - Minimum ATR% threshold (default: 2.3)
  * @param options - ATR filter options

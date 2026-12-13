@@ -2,6 +2,35 @@
 
 ## [Unreleased]
 
+### Changed — the average ATR% is named `avgAtrPercent`
+
+Screening's `atrPercent` was the average ATR% over the last 252 bars,
+while the `atrPercentAbove` / `atrPercentBelow` conditions read the current
+bar's ATR%, and the docs used the same 2.3 threshold for both. In one
+measured case a symbol whose latest bar's ATR% was 5.37% averaged 1.34%
+over 252 bars, so `minAtrPercent: 2.3` left it out while
+`atrPercentAbove(2.3)` fired on it. The average is now named
+for what it is:
+
+| Old name | New name |
+|---|---|
+| `calculateAtrPercent()` | `calculateAvgAtrPercent()` |
+| `calculateAtrPercentDetail()` | `calculateAvgAtrPercentDetail()` |
+| `atrPercent` in `ScreeningResult`, `AtrFilterResult`, `AtrPercentDetail` and `filterStocksByAtr()` output | `avgAtrPercent` |
+| `runScreening({ minAtrPercent })` | `runScreening({ minAvgAtrPercent })` |
+
+The old names still work and give the same values, marked deprecated, and
+will be removed in a future release. Results carry both fields, and the
+formatters and `firstUncomputableField` read a result saved by an earlier
+release (JSON output with only `atrPercent`). What changes outright: the
+screening CSV column `atr_percent` is now `avg_atr_percent`, the table
+column `ATR%` is `AvgATR%`, and a hand-built `ScreeningResult` or
+`AtrFilterResult` needs the new field in TypeScript.
+
+The streaming `atrPercentAbove` / `atrPercentBelow` conditions now include
+the threshold (`>=` / `<=`), as the backtest conditions always have: an
+ATR% exactly at the threshold gave opposite answers in a backtest and a
+live session.
 ### Breaking — `bollingerSqueeze()` signals once per squeeze
 
 `bollingerSqueeze()` now gives one signal per squeeze, on the bar it starts:

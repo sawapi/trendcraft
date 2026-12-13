@@ -29,7 +29,7 @@ import type { ScreeningOptions, ScreeningResult, ScreeningSessionResult } from "
  *     entry: and(goldenCrossCondition(5, 25), volumeAnomalyCondition(2.0, 20)),
  *     exit: deadCrossCondition(5, 25),
  *   },
- *   minAtrPercent: 2.3,
+ *   minAvgAtrPercent: 2.3,
  * });
  *
  * console.log(`Found ${results.summary.entrySignals} entry signals`);
@@ -40,7 +40,8 @@ export function runScreening(options: ScreeningOptions): ScreeningSessionResult 
     dataPath,
     criteria,
     minDataPoints = 100,
-    minAtrPercent,
+    minAvgAtrPercent: minAvgAtrPercentOption,
+    minAtrPercent: deprecatedMinAtrPercent,
     includeCandles = false,
     mtfTimeframes,
     onProgress,
@@ -51,8 +52,12 @@ export function runScreening(options: ScreeningOptions): ScreeningSessionResult 
   if (!Number.isInteger(minDataPoints) || minDataPoints < 0) {
     throw new Error(`minDataPoints must be a non-negative integer, got ${minDataPoints}`);
   }
-  if (minAtrPercent !== undefined && (!Number.isFinite(minAtrPercent) || minAtrPercent < 0)) {
-    throw new Error(`minAtrPercent must be a non-negative number, got ${minAtrPercent}`);
+  const minAvgAtrPercent = minAvgAtrPercentOption ?? deprecatedMinAtrPercent;
+  if (
+    minAvgAtrPercent !== undefined &&
+    (!Number.isFinite(minAvgAtrPercent) || minAvgAtrPercent < 0)
+  ) {
+    throw new Error(`minAvgAtrPercent must be a non-negative number, got ${minAvgAtrPercent}`);
   }
 
   const startTime = Date.now();
@@ -91,7 +96,7 @@ export function runScreening(options: ScreeningOptions): ScreeningSessionResult 
       // not be evaluated, not that it passed. Malformed OHLC rows reach here
       // in more than one shape: a mid-series one poisons every later ATR
       // value through Wilder smoothing, while one on the LAST row leaves
-      // `atrPercent` finite and takes out `currentPrice` instead.
+      // `avgAtrPercent` finite and takes out `currentPrice` instead.
       const uncomputable = firstUncomputableField(result);
       if (uncomputable !== null) {
         skipped.push({
@@ -103,10 +108,10 @@ export function runScreening(options: ScreeningOptions): ScreeningSessionResult 
 
       // Check ATR% filter. Written in the positive form, matching
       // `passesAtrFilter`, so an unexpected non-finite value fails closed.
-      if (minAtrPercent !== undefined && !(result.atrPercent >= minAtrPercent)) {
+      if (minAvgAtrPercent !== undefined && !(result.avgAtrPercent >= minAvgAtrPercent)) {
         skipped.push({
           ticker: stock.ticker,
-          reason: `ATR% too low (${result.atrPercent.toFixed(2)}% < ${minAtrPercent}%)`,
+          reason: `Average ATR% too low (${result.avgAtrPercent.toFixed(2)}% < ${minAvgAtrPercent}%)`,
         });
         continue;
       }
@@ -117,7 +122,7 @@ export function runScreening(options: ScreeningOptions): ScreeningSessionResult 
     }
   }
 
-  // Sort results: entry signals first, then by ATR% descending
+  // Sort results: entry signals first, then by average ATR% descending
   screeningResults.sort((a, b) => {
     if (a.entrySignal !== b.entrySignal) {
       return a.entrySignal ? -1 : 1;
@@ -125,7 +130,7 @@ export function runScreening(options: ScreeningOptions): ScreeningSessionResult 
     if (a.exitSignal !== b.exitSignal) {
       return a.exitSignal ? -1 : 1;
     }
-    return b.atrPercent - a.atrPercent;
+    return b.avgAtrPercent - a.avgAtrPercent;
   });
 
   const processingTimeMs = Date.now() - startTime;
@@ -140,7 +145,8 @@ export function runScreening(options: ScreeningOptions): ScreeningSessionResult 
     options: {
       dataPath,
       minDataPoints,
-      minAtrPercent,
+      minAvgAtrPercent,
+      minAtrPercent: minAvgAtrPercent,
     },
     summary: {
       // `loadCsvDirectory` already partitions the directory into these two,

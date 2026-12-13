@@ -4,9 +4,9 @@
  * Filters stocks based on ATR% (ATR as percentage of price).
  * Trend-following strategies work better on stocks with sufficient volatility.
  *
- * Research findings (2025-12-25):
- * - Success stocks: ATR% >= 2.31% (avg 3.07%)
- * - Failed stocks: ATR% avg 2.12%
+ * Research findings (2025-12-25), on the average ATR% over 252 bars:
+ * - Success stocks: average ATR% >= 2.31% (avg 3.07%)
+ * - Failed stocks: average ATR% avg 2.12%
  * - Threshold 2.3% achieves 100% precision in filtering out low-volatility failures
  */
 
@@ -35,10 +35,21 @@ export type AtrFilterOptions = {
 export type AtrFilterResult = {
   /** Whether the stock passes the ATR filter */
   passes: boolean;
-  /** Calculated ATR% value */
+  /** Average ATR% over the lookback period (see {@link calculateAvgAtrPercent}) */
+  avgAtrPercent: number;
+  /** @deprecated Renamed to `avgAtrPercent`; the same value. Will be removed in a future release. */
   atrPercent: number;
   /** Threshold used for comparison */
   threshold: number;
+};
+
+/** One stock in {@link filterStocksByAtr} output. */
+export type AtrFilteredStock = {
+  ticker: string;
+  /** Average ATR% over the lookback period */
+  avgAtrPercent: number;
+  /** @deprecated Renamed to `avgAtrPercent`; the same value. Will be removed in a future release. */
+  atrPercent: number;
 };
 
 /** Default ATR% threshold based on research */
@@ -49,12 +60,14 @@ export const DEFAULT_ATR_THRESHOLD = 2.3;
  *
  * `sampleCount` is how many bars actually contributed. It is 0 when nothing
  * could be measured — fewer candles than the ATR period, or no bar with a
- * positive close — in which case `atrPercent` is a placeholder `0` rather
+ * positive close — in which case `avgAtrPercent` is a placeholder `0` rather
  * than a reading. Callers that must not treat "no volatility measurable" as
  * "no volatility" check `sampleCount` first.
  */
 export type AtrPercentDetail = {
   /** Average ATR% over the lookback period, or `0` when `sampleCount` is 0 */
+  avgAtrPercent: number;
+  /** @deprecated Renamed to `avgAtrPercent`; the same value. Will be removed in a future release. */
   atrPercent: number;
   /** Bars that contributed to the average */
   sampleCount: number;
@@ -63,7 +76,7 @@ export type AtrPercentDetail = {
 /**
  * Calculate ATR% and report how many bars it could measure.
  *
- * Same computation as {@link calculateAtrPercent}, which returns only the
+ * Same computation as {@link calculateAvgAtrPercent}, which returns only the
  * number. Use this when a substituted `0` and a genuine zero-volatility
  * reading must be told apart.
  *
@@ -73,15 +86,15 @@ export type AtrPercentDetail = {
  *
  * @example
  * ```ts
- * const { atrPercent, sampleCount } = calculateAtrPercentDetail(candles);
+ * const { avgAtrPercent, sampleCount } = calculateAvgAtrPercentDetail(candles);
  * if (sampleCount === 0) {
  *   console.log("ATR% is not measurable for this series");
  * } else {
- *   console.log(`ATR%: ${atrPercent.toFixed(2)}%`);
+ *   console.log(`Average ATR%: ${avgAtrPercent.toFixed(2)}%`);
  * }
  * ```
  */
-export function calculateAtrPercentDetail(
+export function calculateAvgAtrPercentDetail(
   candles: Candle[] | NormalizedCandle[],
   options: Omit<AtrFilterOptions, "threshold"> = {},
 ): AtrPercentDetail {
@@ -92,7 +105,7 @@ export function calculateAtrPercentDetail(
   const normalized = ensureNormalized(candles);
 
   if (normalized.length < atrPeriod) {
-    return { atrPercent: 0, sampleCount: 0 };
+    return { avgAtrPercent: 0, atrPercent: 0, sampleCount: 0 };
   }
 
   // Calculate ATR series
@@ -120,19 +133,22 @@ export function calculateAtrPercentDetail(
     }
   }
 
-  return { atrPercent: count > 0 ? sum / count : 0, sampleCount: count };
+  const avgAtrPercent = count > 0 ? sum / count : 0;
+  return { avgAtrPercent, atrPercent: avgAtrPercent, sampleCount: count };
 }
 
 /**
- * Calculate ATR% (ATR as percentage of price)
+ * Calculate the average ATR% (ATR as percentage of price) over the lookback
+ * period.
  *
- * ATR% = (ATR / Close) * 100
- *
- * This measures volatility relative to price, making it comparable across
- * stocks with different price levels.
+ * Each bar's ATR% = (ATR / Close) * 100, averaged over the last
+ * `lookbackPeriod` bars (default 252, about a year). This is a long-run
+ * volatility level for screening, not the current bar's ATR%: for that, use
+ * {@link atrPercentSeries} or the `atrPercentAbove` / `atrPercentBelow`
+ * conditions, whose values swing well above and below this average.
  *
  * Returns `0` both for a genuinely flat series and for one where nothing
- * could be measured. {@link calculateAtrPercentDetail} distinguishes the two.
+ * could be measured. {@link calculateAvgAtrPercentDetail} distinguishes the two.
  *
  * @param candles - Array of candles
  * @param options - Calculation options
@@ -140,16 +156,29 @@ export function calculateAtrPercentDetail(
  *
  * @example
  * ```ts
- * const atrPct = calculateAtrPercent(candles);
- * console.log(`ATR%: ${atrPct.toFixed(2)}%`);
+ * const avgAtrPct = calculateAvgAtrPercent(candles);
+ * console.log(`Average ATR%: ${avgAtrPct.toFixed(2)}%`);
  * ```
  */
-export function calculateAtrPercent(
+export function calculateAvgAtrPercent(
   candles: Candle[] | NormalizedCandle[],
   options: Omit<AtrFilterOptions, "threshold"> = {},
 ): number {
-  return calculateAtrPercentDetail(candles, options).atrPercent;
+  return calculateAvgAtrPercentDetail(candles, options).avgAtrPercent;
 }
+
+/**
+ * @deprecated Renamed to {@link calculateAvgAtrPercent}: it returns the
+ * average ATR% over the lookback period, not the current bar's. Will be
+ * removed in a future release.
+ */
+export const calculateAtrPercent = calculateAvgAtrPercent;
+
+/**
+ * @deprecated Renamed to {@link calculateAvgAtrPercentDetail}. Will be
+ * removed in a future release.
+ */
+export const calculateAtrPercentDetail = calculateAvgAtrPercentDetail;
 
 /** Series metadata for `atrPercentSeries`; the label gains the ATR period. */
 export const ATR_PERCENT_META: SeriesMeta = { kind: "atrPercent", overlay: false, label: "ATR%" };
@@ -202,15 +231,15 @@ export function atrPercentSeries(
  *
  * @param candles - Array of candles
  * @param options - Filter options
- * @returns Filter result with pass/fail and ATR% value
+ * @returns Filter result with pass/fail and the average ATR%
  *
  * @example
  * ```ts
  * const result = passesAtrFilter(candles);
  * if (result.passes) {
- *   console.log(`Stock suitable for trend-following (ATR%: ${result.atrPercent.toFixed(2)}%)`);
+ *   console.log(`Stock suitable for trend-following (avg ATR%: ${result.avgAtrPercent.toFixed(2)}%)`);
  * } else {
- *   console.log(`Stock too low volatility (ATR%: ${result.atrPercent.toFixed(2)}%)`);
+ *   console.log(`Stock too low volatility (avg ATR%: ${result.avgAtrPercent.toFixed(2)}%)`);
  * }
  * ```
  */
@@ -220,15 +249,16 @@ export function passesAtrFilter(
 ): AtrFilterResult {
   const { threshold = DEFAULT_ATR_THRESHOLD, ...calcOptions } = options;
 
-  const { atrPercent, sampleCount } = calculateAtrPercentDetail(candles, calcOptions);
+  const { avgAtrPercent, sampleCount } = calculateAvgAtrPercentDetail(candles, calcOptions);
 
   return {
     // A volatility that could not be measured must not clear a volatility
     // minimum. `>=` alone rejects NaN but ACCEPTS +Infinity (which an
     // overflowing price column produces) and the substituted `0` that a
     // too-short series yields (which clears `threshold: 0`).
-    passes: sampleCount > 0 && Number.isFinite(atrPercent) && atrPercent >= threshold,
-    atrPercent,
+    passes: sampleCount > 0 && Number.isFinite(avgAtrPercent) && avgAtrPercent >= threshold,
+    avgAtrPercent,
+    atrPercent: avgAtrPercent,
     threshold,
   };
 }
@@ -255,25 +285,25 @@ export function filterStocksByAtr(
   stocksData: Record<string, Candle[] | NormalizedCandle[]>,
   options: AtrFilterOptions = {},
 ): {
-  passing: Array<{ ticker: string; atrPercent: number }>;
-  failing: Array<{ ticker: string; atrPercent: number }>;
+  passing: AtrFilteredStock[];
+  failing: AtrFilteredStock[];
 } {
-  const passing: Array<{ ticker: string; atrPercent: number }> = [];
-  const failing: Array<{ ticker: string; atrPercent: number }> = [];
+  const passing: AtrFilteredStock[] = [];
+  const failing: AtrFilteredStock[] = [];
 
   for (const [ticker, candles] of Object.entries(stocksData)) {
     const result = passesAtrFilter(candles, options);
-
-    if (result.passes) {
-      passing.push({ ticker, atrPercent: result.atrPercent });
-    } else {
-      failing.push({ ticker, atrPercent: result.atrPercent });
-    }
+    const entry = {
+      ticker,
+      avgAtrPercent: result.avgAtrPercent,
+      atrPercent: result.avgAtrPercent,
+    };
+    (result.passes ? passing : failing).push(entry);
   }
 
-  // Sort by ATR% descending
-  passing.sort((a, b) => b.atrPercent - a.atrPercent);
-  failing.sort((a, b) => b.atrPercent - a.atrPercent);
+  // Sort by average ATR% descending
+  passing.sort((a, b) => b.avgAtrPercent - a.avgAtrPercent);
+  failing.sort((a, b) => b.avgAtrPercent - a.avgAtrPercent);
 
   return { passing, failing };
 }

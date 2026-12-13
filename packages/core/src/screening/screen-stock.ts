@@ -10,7 +10,7 @@ import { buildMtfSetup, updateMtfIndices } from "../core/mtf-context";
 // Import all conditions for CLI name resolution
 import { ensureInTimeOrder } from "../core/normalize";
 import { rsi } from "../indicators/momentum/rsi";
-import { calculateAtrPercentDetail } from "../indicators/volatility/atr-filter";
+import { calculateAvgAtrPercentDetail } from "../indicators/volatility/atr-filter";
 import { volumeMa } from "../indicators/volume/volume-ma";
 import type { Condition, NormalizedCandle } from "../types";
 import { err, ok, type Result, tcError } from "../types/result";
@@ -37,20 +37,32 @@ function finiteOrAbsent(value: number | null | undefined): number | undefined {
 /**
  * The headline fields of a {@link ScreeningResult} that must be real numbers
  * for the result to be reportable: every formatter prints them, and
- * `atrPercent` is the key results are ranked by.
+ * `avgAtrPercent` is the key results are ranked by.
  *
  * Unlike `metrics`, these are not optional — a result that cannot supply them
  * is not a result, so `runScreening` skips the symbol instead.
  */
-const REQUIRED_FINITE_FIELDS = ["currentPrice", "timestamp", "atrPercent"] as const;
+const REQUIRED_FINITE_FIELDS = ["currentPrice", "timestamp", "avgAtrPercent"] as const;
+
+/**
+ * A result's average ATR%. A result saved by an earlier release (JSON output)
+ * has only the field's old name, `atrPercent`.
+ *
+ * @internal
+ */
+export function avgAtrPercentOf(
+  result: Pick<ScreeningResult, "avgAtrPercent" | "atrPercent">,
+): number {
+  return result.avgAtrPercent ?? result.atrPercent;
+}
 
 /**
  * Name the first headline field that is not usable, or `null` when the result
  * is fully reportable.
  *
- * Checks that `currentPrice`, `timestamp` and `atrPercent` are real numbers,
+ * Checks that `currentPrice`, `timestamp` and `avgAtrPercent` are real numbers,
  * and that `atrSampleCount` is a positive whole number of bars — a finite
- * `atrPercent` backed by no measurement is a placeholder, not a reading.
+ * `avgAtrPercent` backed by no measurement is a placeholder, not a reading.
  *
  * @param result - A result produced by {@link screenStock}
  * @returns The offending field name, or `null`
@@ -66,9 +78,10 @@ const REQUIRED_FINITE_FIELDS = ["currentPrice", "timestamp", "atrPercent"] as co
  */
 export function firstUncomputableField(result: ScreeningResult): string | null {
   for (const field of REQUIRED_FINITE_FIELDS) {
-    if (!Number.isFinite(result[field])) return field;
+    const value = field === "avgAtrPercent" ? avgAtrPercentOf(result) : result[field];
+    if (!Number.isFinite(value)) return field;
   }
-  // A finite `atrPercent` is not necessarily a measured one: with fewer
+  // A finite `avgAtrPercent` is not necessarily a measured one: with fewer
   // candles than the ATR period, or no bar with a positive close, it is a
   // substituted 0 that no finiteness check can tell from a flat series.
   //
@@ -78,7 +91,7 @@ export function firstUncomputableField(result: ScreeningResult): string | null {
   // that predates this release is simply absent while a `NaN` arrives as
   // `null`. All of those are `!== 0`. A count is a whole number of bars.
   if (!Number.isInteger(result.atrSampleCount) || result.atrSampleCount <= 0) {
-    return "atrPercent";
+    return "avgAtrPercent";
   }
   return null;
 }
@@ -146,8 +159,8 @@ export function screenStock(
     : false;
 
   // Calculate ATR%. `sampleCount === 0` means nothing could be measured, in
-  // which case `atrPercent` is a placeholder 0 rather than a flat reading.
-  const { atrPercent, sampleCount: atrSampleCount } = calculateAtrPercentDetail(candles);
+  // which case `avgAtrPercent` is a placeholder 0 rather than a flat reading.
+  const { avgAtrPercent, sampleCount: atrSampleCount } = calculateAvgAtrPercentDetail(candles);
 
   // Calculate additional metrics
   const rsiData = rsi(candles, { period: 14 });
@@ -173,7 +186,8 @@ export function screenStock(
     exitSignal,
     currentPrice: lastCandle.close,
     timestamp: lastCandle.time,
-    atrPercent,
+    avgAtrPercent,
+    atrPercent: avgAtrPercent,
     atrSampleCount,
     metrics: {
       rsi14: finiteOrAbsent(rsi14),
