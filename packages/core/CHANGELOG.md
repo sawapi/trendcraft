@@ -122,6 +122,35 @@ or `ctx.atr` now sees the signal bar. With `next-bar-open`, the fill bar is
 with slippage). Reading that bar's high, low or close sizes on prices not
 known when the order is placed.
 
+### Breaking — `slTpMode: "intraday"` filled gapped stops at the stop and assumed the high came first
+
+Two fixes to how `runBacktest()` and `runBacktestScaled()` read a bar in
+`slTpMode: "intraday"`:
+
+- A stop on a bar that opened beyond it filled at the stop price, a price
+  that never traded. With a 5% stop on a long from 100 and a next bar of
+  80–82, the exit was 95 (−5%) instead of 80. A stop loss, ATR stop,
+  trailing or breakeven stop now fills at the open when the bar gaps
+  through it (`fillMode: "same-bar-close"`; with `"next-bar-open"` every
+  exit already fills at the next open). A take-profit (fixed, ATR, partial
+  or scale-out) on a bar that gaps past it still fills at its target price,
+  not at the better open: deliberately, as the conservative side.
+- Trailing stops (`trailingStop`, `atrTrailingStop`, `atrRisk`
+  trailing) raised their peak with a bar's high and then fired on the same
+  bar's low, and a breakeven stop armed by a bar's high fired on its low,
+  as if the high always came first. Now a trailing stop is checked against
+  the peak (trough for a short) of the bars before the current one, and a
+  breakeven stop from the bar after the one that armed it. A bar of 119 /
+  120 / 104 / 104 after a peak of 115 with a 10% trail used to exit at 108;
+  it now holds (stop 103.5) and exits on the next bar.
+
+`"close-only"` mode is unchanged: the close comes after the bar's high and
+low, so the current bar's peak still counts there.
+
+Migration: nothing to change in code. Backtests with `slTpMode:
+"intraday"` and stops give different exits; re-run them if you compare
+against stored results.
+
 ### Fixed — docs: the `alignSeries` recipe showed a week's close before it happened
 
 The recipe for putting a weekly indicator on daily bars (the cookbook,

@@ -3180,6 +3180,15 @@ TrendCraft provides options to prevent look-ahead bias in backtests:
 | `'close-only'` | Check only against close price (default, recommended) | No |
 | `'intraday'` | Check against high/low within the bar (legacy) | Yes |
 
+In `'intraday'` mode a stop on a bar that opens beyond it (a gap) fills at
+the open, not at the stop price. A take-profit on a bar that gaps past it
+still fills at its target price, not at the better open: this asymmetry is
+deliberate, so a gap never improves a result. The order of the high and the low within a
+bar is unknown, so trailing stops are checked against the peak (trough for a
+short) of the bars before the current one, and a breakeven stop armed by a
+bar's high is checked from the next bar on. In `'close-only'` mode the close
+comes after the bar's high and low, so the current bar counts.
+
 **Example with bias prevention settings:**
 
 ```typescript

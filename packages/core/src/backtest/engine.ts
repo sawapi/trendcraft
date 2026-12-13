@@ -683,12 +683,15 @@ export function runBacktest(
     if (pendingEntry !== null && position === null) {
       const currentSlip = getSlippage(candle, i);
       const entryPrice = applySlippage(candle.open, currentSlip, entrySide);
+      // Seed peak/trough from the fill price: position management runs on
+      // this bar right below and folds the bar in itself (after the exit
+      // checks in `intraday` mode, see deferFold).
       const opened = openPositionFromEntry(
         entryPrice,
         candle.time,
         pendingEntry.entryAtr,
-        candle.high,
-        candle.low,
+        entryPrice,
+        entryPrice,
         candle,
         pendingEntry.signalIndex,
       );
@@ -798,7 +801,14 @@ export function runBacktest(
       // on the entry itself. MFE/MAE only report the excursion and steer no
       // exit, so they take the clamped bar now; a close on this same bar
       // would otherwise record them as 0.
-      if (filledMidBarThisBar) {
+      //
+      // In `intraday` mode the fold is deferred on every bar: the order of
+      // the high and the low within a bar is unknown, so a trailing stop is
+      // checked against the peak/trough of the bars before this one. Folding
+      // first would raise the stop with this bar's high and then fire it on
+      // this bar's low, as if the high always came first.
+      const deferFold = filledMidBarThisBar || slTpMode === "intraday";
+      if (deferFold) {
         updateMfeMae(position, mgmtCandle);
       } else {
         foldBarIntoPosition(position, mgmtCandle);
@@ -1058,6 +1068,11 @@ export function runBacktest(
         const buffer = breakevenStop.buffer ?? 0;
         const breakevenStopPrice = favorablePrice(position.entryPrice, buffer, dir);
 
+        // A stop armed by this bar's high is not checked against this bar's
+        // low in `intraday` mode, for the same reason as the trailing stops
+        // (see deferFold above).
+        const armedBeforeThisBar = position.breakevenActivated;
+
         // Activate breakeven if threshold is reached
         if (!position.breakevenActivated) {
           const triggered = checkProfitTriggerDirectional(
@@ -1072,7 +1087,7 @@ export function runBacktest(
         }
 
         // Check breakeven stop if activated
-        if (position.breakevenActivated) {
+        if (position.breakevenActivated && (armedBeforeThisBar || slTpMode !== "intraday")) {
           const triggered = checkStopTriggerDirectional(
             mgmtCandle,
             breakevenStopPrice,
@@ -1199,10 +1214,10 @@ export function runBacktest(
         }
       }
 
-      // Deferred fill-bar fold (see the comment at the top of this block):
-      // the clamped fill bar enters the position's history only after the
-      // fill bar's checks, so later bars also trail from its close.
-      if (filledMidBarThisBar && position !== null) {
+      // Deferred fold (see the comment at the top of this block): the bar
+      // enters the position's history only after its own checks. A clamped
+      // fill bar adds its close, so later bars also trail from it.
+      if (deferFold && position !== null) {
         foldBarIntoPosition(position, mgmtCandle);
       }
     }
