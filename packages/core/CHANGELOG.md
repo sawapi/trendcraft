@@ -222,6 +222,29 @@ the series started 0, ±1, ±1, ….
   `RangeError`. A fractional `rollingWindow` used to misplace the window,
   and a `hedgeRatioWindow` of 1 or 2 would fit every bar exactly.
 
+### Breaking — alpha decay from trades no longer reports an IC of 0
+
+`createObservationsFromTrades()` set every observation's signal to 1, and a
+rank correlation with a constant signal is undefined, but the rolling IC
+reported it as 0 (p-value 1). `analyzeAlphaDecay()` then called every
+trade list `degraded` (IC below 0.05) or worse: 120 trades with a 90% win
+rate were "degraded (IC=0.000)".
+
+- `createObservationsFromTrades()` takes an optional `signal` per trade
+  (the entry signal's strength, such as its score), so the IC can be
+  measured from trades. Use the score of the bar the entry was decided on:
+  with the default next-bar-open fills, the bar before `entryTime`.
+  Without signals every trade still gets 1; a mix of trades with and
+  without a signal throws, so a missed score lookup is not counted as 1.
+- A window whose signals (or returns) are all equal has `ic` and `pValue`
+  `null`, and CUSUM runs on the windows that have an IC. When the latest
+  window has none, `assessment.currentIC` is `null` and the status rests on
+  the hit rate, which is the win rate here: `critical` below 45%,
+  `degraded` below 50% or after two CUSUM degradation breaks, otherwise
+  `healthy`. The 90%-win-rate trades are now `healthy`.
+- `RollingICPoint.ic`, `RollingICPoint.pValue` and
+  `DecayAssessment.currentIC` are now `number | null`.
+
 ### Fixed — docs: the `alignSeries` recipe showed a week's close before it happened
 
 The recipe for putting a weekly indicator on daily bars (the cookbook,

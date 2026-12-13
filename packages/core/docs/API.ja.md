@@ -6604,7 +6604,25 @@ console.log(decay.breaks);                 // CUSUM構造的ブレークポイ�
 
 ### `createObservationsFromTrades(trades)`
 
-バックテストのトレードを減衰観測に変換します。
+バックテストのトレードを減衰観測に変換します。情報係数（IC）を測るには、各トレードに `signal`（エントリーのシグナルの強さ。スコアなど）を渡します。スコアはエントリーを決めた足のものを使います。既定の `fillMode: "next-bar-open"` では `entryTime` の 1 本前の足です。約定の足のスコアは後の終値を使っているためです。シグナルを渡さないと、すべてのトレードのシグナルは 1 です。全トレードに渡すか、どれにも渡さないかのどちらかにしてください。混ざっていると（スコアの検索に失敗した場合など）エラーにします。
+
+窓の中のシグナルがすべて同じ（またはリターンがすべて同じ）だと IC は定義できません。その窓の `ic` と `pValue` は `null` になり、最新の窓に IC がなければ `assessment.currentIC` は `null` で、状態は的中率（ここでは勝率）だけで決めます。45% 未満で `critical`、50% 未満か CUSUM の悪化の変化点が 2 つ以上で `degraded`、それ以外は `healthy` です。
+
+```typescript
+// 勝率だけ
+const decay = analyzeAlphaDecay(createObservationsFromTrades(result.trades));
+
+// エントリーを決めた足のスコアを付けて IC も測る
+// （既定の fillMode "next-bar-open" では entryTime（約定の足）の 1 本前）
+const scoreByTime = new Map(scoreSeries.map((s) => [s.time, s.score]));
+const decidedScore = new Map<number, number | undefined>();
+for (let i = 1; i < candles.length; i++) {
+  decidedScore.set(candles[i].time, scoreByTime.get(candles[i - 1].time));
+}
+const scored = createObservationsFromTrades(
+  result.trades.map((t) => ({ ...t, signal: decidedScore.get(t.entryTime) })),
+);
+```
 
 ### `createObservationsFromScores(scores, candles, forwardBars?)`
 

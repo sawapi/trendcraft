@@ -6668,7 +6668,25 @@ console.log(decay.breaks);                 // CUSUM structural break points
 
 ### `createObservationsFromTrades(trades)`
 
-Convert backtest trades into decay observations. Sets signal=1 for all trades (long bias).
+Convert backtest trades into decay observations. Give each trade a `signal` (the strength of its entry signal, such as the score) to measure the Information Coefficient. Take the score of the bar the entry was decided on: under the default `fillMode: "next-bar-open"` that is the bar before `entryTime`, since the fill bar's own score uses a later close. Without signals every trade gets signal 1. Either every trade has a signal or none has: a mix (such as a score lookup that missed) throws.
+
+When every signal in a window is equal (or every return is), the IC is undefined: that window's `ic` and `pValue` are `null`, and with no IC in the latest window `assessment.currentIC` is `null` and the status rests on the hit rate (here the win rate): `critical` below 45%, `degraded` below 50% or after two CUSUM degradation breaks, otherwise `healthy`.
+
+```typescript
+// Win rate only
+const decay = analyzeAlphaDecay(createObservationsFromTrades(result.trades));
+
+// With the score of the bar the entry was decided on: under the default
+// fillMode "next-bar-open", the bar before entryTime (the fill bar)
+const scoreByTime = new Map(scoreSeries.map((s) => [s.time, s.score]));
+const decidedScore = new Map<number, number | undefined>();
+for (let i = 1; i < candles.length; i++) {
+  decidedScore.set(candles[i].time, scoreByTime.get(candles[i - 1].time));
+}
+const scored = createObservationsFromTrades(
+  result.trades.map((t) => ({ ...t, signal: decidedScore.get(t.entryTime) })),
+);
+```
 
 ### `createObservationsFromScores(scores, candles, forwardBars?)`
 

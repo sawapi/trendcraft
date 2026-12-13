@@ -217,6 +217,65 @@ describe("createObservationsFromTrades", () => {
     });
     expect(obs[1].forwardReturn).toBe(-1.0);
   });
+
+  it("uses a trade's signal strength when given", () => {
+    const obs = createObservationsFromTrades([
+      { entryTime: 1000, returnPercent: 2.5, signal: 0.8 },
+      { entryTime: 2000, returnPercent: -1.0, signal: -0.3 },
+    ]);
+    expect(obs.map((o) => o.signal)).toEqual([0.8, -0.3]);
+  });
+
+  it("throws when only some trades have a signal", () => {
+    expect(() =>
+      createObservationsFromTrades([
+        { entryTime: 1000, returnPercent: 2.5, signal: 0.8 },
+        { entryTime: 2000, returnPercent: -1.0, signal: undefined },
+      ]),
+    ).toThrow(/1 of 2 trades have no signal/);
+  });
+
+  // Deterministic pseudo-random returns: 90% winners
+  function winningTrades(count: number) {
+    return Array.from({ length: count }, (_, i) => ({
+      entryTime: 1000 + i * 60,
+      returnPercent: (i * 7919) % 10 === 0 ? -1 - (i % 3) : 1 + ((i * 31) % 17) / 10,
+    }));
+  }
+
+  it("does not report an IC of 0 when every trade has the same signal", () => {
+    const decay = analyzeAlphaDecay(createObservationsFromTrades(winningTrades(120)), {
+      window: 30,
+    });
+    expect(decay.rollingIC.length).toBeGreaterThan(0);
+    for (const p of decay.rollingIC) {
+      expect(p.ic).toBeNull();
+      expect(p.pValue).toBeNull();
+    }
+    expect(decay.assessment.currentIC).toBeNull();
+  });
+
+  it("judges trades without signal strength on the hit rate", () => {
+    const decay = analyzeAlphaDecay(createObservationsFromTrades(winningTrades(120)), {
+      window: 30,
+    });
+    expect(decay.assessment.currentHitRate).toBeGreaterThan(0.85);
+    expect(decay.assessment.status).toBe("healthy");
+    expect(decay.assessment.reason).toContain("IC not available");
+  });
+
+  it("calls a losing strategy without signal strength critical", () => {
+    const losing = winningTrades(120).map((t) => ({ ...t, returnPercent: -t.returnPercent }));
+    const decay = analyzeAlphaDecay(createObservationsFromTrades(losing), { window: 30 });
+    expect(decay.assessment.status).toBe("critical");
+  });
+
+  it("measures the IC when trades carry a signal strength", () => {
+    const trades = winningTrades(120).map((t) => ({ ...t, signal: t.returnPercent }));
+    const decay = analyzeAlphaDecay(createObservationsFromTrades(trades), { window: 30 });
+    expect(decay.assessment.currentIC).toBeCloseTo(1, 5);
+    expect(decay.assessment.status).toBe("healthy");
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -255,7 +314,7 @@ describe("half-life estimation", () => {
     }
     const result = analyzeAlphaDecay(obs, { window: 30, minObservations: 30 });
     // If IC is declining and positive, half-life should be set
-    if (result.assessment.icTrend < 0 && result.assessment.currentIC > 0) {
+    if (result.assessment.icTrend < 0 && (result.assessment.currentIC ?? 0) > 0) {
       expect(result.assessment.halfLife).not.toBeNull();
       expect(result.assessment.halfLife!).toBeGreaterThan(0);
     }

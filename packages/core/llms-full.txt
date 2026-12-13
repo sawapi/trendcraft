@@ -1698,6 +1698,10 @@ const observations = createObservationsFromTrades(result.trades);
 const decay = analyzeAlphaDecay(observations, { window: 60, cusumThreshold: 4.0 });
 // decay.assessment.status: "healthy" | "warning" | "degraded" | "critical"
 // decay.assessment.currentIC, decay.assessment.halfLife
+// Trades carry no signal strength (signal = 1), so the IC is null and the status rests on the win rate.
+// Pass one to measure the IC: createObservationsFromTrades(trades.map(t => ({ ...t, signal: score })))
+// Use the score of the bar the entry was decided on (next-bar-open: the bar before entryTime).
+// Every trade has a signal or none does; a mix throws.
 // decay.rollingIC, decay.rollingHitRate, decay.breaks (CUSUM structural breaks)
 
 // From signal scores
