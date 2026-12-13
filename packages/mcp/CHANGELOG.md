@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-13)
+
+This release runs on trendcraft 0.7. `calc_indicator` returns different
+DeMark pivot values, and the indicator manifest describes the new CVD,
+Linear Regression, Pivot Points and other entries. It also announces the
+removal of the CommonJS build in the first release that requires
+trendcraft 0.8.0; nothing changes in this one.
 
 ### Changed — indicator values and descriptions from trendcraft 0.7
 
