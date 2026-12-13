@@ -2532,7 +2532,7 @@ interface DivergenceSignal {
 
 #### `bollingerSqueeze(candles, options)`
 
-ボリンジャーバンドのスクイーズ（低ボラティリティ期間）を検出。
+ボリンジャーバンドのスクイーズ（低ボラティリティ期間）を検出。シグナルはスクイーズ1回につき1つで、スクイーズに入った足に出る：直前の `lookback` 本の中でバンド幅の順位が `threshold` 以下になった最初の足（その前の足は以下でない）。スクイーズが1本でも外れてから戻ると、改めてシグナルが出る。`lookback` 本のうち半分以上にバンド幅がある足から順位をつけるので、シグナルがあとの足に左右されることはない。毎足のスクイーズの状態（スクイーズの点など）が要るときは、バンドを自分で比べる。
 
 ```typescript
 const signals = bollingerSqueeze(candles, { threshold: 10 });

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed — `detect_signal` with `bollingerSqueeze` returns one event per squeeze
+
+With trendcraft's next release, `bollingerSqueeze` reports each squeeze
+once, on the bar it starts, instead of again every 5 bars while it lasts.
+The `oneLiner` in the signal list says so.
+
 ## 0.5.0 (2026-12-13)
 
 This release runs on trendcraft 0.7. `calc_indicator` returns different

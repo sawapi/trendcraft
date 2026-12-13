@@ -12,10 +12,10 @@
  *   Red dots mark the bars that are on, and a green dot marks each bar
  *   whose state turns from on to off.
  * - Squeeze events such as `bollingerSqueeze()` output (`{ time, type:
- *   "squeeze" }`). These mark the bar a squeeze was detected, not every bar
- *   it lasts — a long squeeze is reported again every few bars — so a bar
- *   without an event says nothing about whether the squeeze ended. They
- *   get red dots only; no release is drawn from them.
+ *   "squeeze" }`). These mark the bar a squeeze started, once per squeeze,
+ *   not every bar it lasts, so a bar without an event says nothing about
+ *   whether the squeeze ended. They get a red dot each; no release is drawn
+ *   from them. Pass a per-bar state to draw the whole squeeze.
  *
  * The dots ride along a faint guide rail near the pane's bottom edge so they
  * never collide with candles.

@@ -11,7 +11,10 @@ import type { Candle, NormalizedCandle } from "../types";
  * Squeeze signal type
  */
 export type SqueezeSignal = {
-  /** Timestamp of the squeeze detection */
+  /**
+   * Timestamp of the first bar ranked in the squeeze: where it started, or
+   * the first bar that could be ranked when the data opens in a squeeze
+   */
   time: number;
   /** Signal type */
   type: "squeeze";
@@ -41,9 +44,17 @@ export type SqueezeOptions = {
  * A squeeze occurs when bandwidth (volatility) contracts to historically low levels.
  * This often precedes a significant price breakout in either direction.
  *
+ * One signal per squeeze, on the bar it starts: the first bar whose bandwidth
+ * ranks at or below `threshold` after a bar that did not (or that could not
+ * be ranked yet). A squeeze that lifts for even one bar and then resumes is
+ * signalled again. A bar is ranked against the `lookback` bars before it once
+ * at least half of them have a bandwidth, so a signal never depends on bars
+ * after it. For the squeeze state on every bar, compare the bands yourself
+ * (e.g. Bollinger Bands inside the Keltner Channel).
+ *
  * @param candles - Array of candles
  * @param options - Detection options
- * @returns Array of squeeze signals
+ * @returns One signal per squeeze, on the bar it starts
  *
  * @example
  * ```ts
@@ -60,9 +71,6 @@ export function bollingerSqueeze(
 
   const normalized = ensureNormalized(candles);
 
-  // Need enough data for Bollinger Bands + lookback
-  if (normalized.length < period + lookback) return [];
-
   const bbData = bollingerBands(normalized, { period, stdDev });
   const results: SqueezeSignal[] = [];
 
@@ -75,10 +83,16 @@ export function bollingerSqueeze(
     return (upper - lower) / middle;
   });
 
-  // Detect squeeze at each point
+  // Whether the bar before was in a squeeze; a bar that cannot be ranked
+  // counts as not in one, so the next ranked squeeze bar starts a squeeze.
+  let wasInSqueeze = false;
+
   for (let i = lookback; i < bandwidths.length; i++) {
     const currentBw = bandwidths[i];
-    if (currentBw === null) continue;
+    if (currentBw === null) {
+      wasInSqueeze = false;
+      continue;
+    }
 
     // Get valid bandwidths in lookback period
     const lookbackBws: number[] = [];
@@ -89,29 +103,29 @@ export function bollingerSqueeze(
       }
     }
 
-    if (lookbackBws.length < lookback * 0.5) continue; // Need at least 50% valid data
+    // Need at least 50% valid data
+    if (lookbackBws.length < lookback * 0.5) {
+      wasInSqueeze = false;
+      continue;
+    }
 
     // Calculate percentile rank
     const sorted = [...lookbackBws].sort((a, b) => a - b);
     const rank = sorted.filter((bw) => bw < currentBw).length;
     const percentile = (rank / sorted.length) * 100;
 
-    // Check if in squeeze (below threshold percentile)
-    if (percentile <= threshold) {
-      // Avoid consecutive signals - only signal on first detection
-      const prevSignal = results[results.length - 1];
-      const prevIdx = prevSignal ? normalized.findIndex((c) => c.time === prevSignal.time) : -10;
-
-      // Only add if at least 5 bars since last squeeze signal
-      if (i - prevIdx >= 5) {
-        results.push({
-          time: normalized[i].time,
-          type: "squeeze",
-          bandwidth: currentBw,
-          percentile,
-        });
-      }
+    // In a squeeze when the bandwidth ranks at or below the threshold;
+    // signal only on the bar the squeeze starts.
+    const inSqueeze = percentile <= threshold;
+    if (inSqueeze && !wasInSqueeze) {
+      results.push({
+        time: normalized[i].time,
+        type: "squeeze",
+        bandwidth: currentBw,
+        percentile,
+      });
     }
+    wasInSqueeze = inSqueeze;
   }
 
   return results;

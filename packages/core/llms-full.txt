@@ -519,7 +519,7 @@ const divs = cvdDivergence(candles, { swingLookback: 5, minSwingDistance: 5 });
 ## Signals — Patterns
 
 ### `bollingerSqueeze(candles, { period?, stdDev?, lookback?, threshold? })`
-Low volatility squeeze. Returns `SqueezeSignal[]`.
+Low volatility squeeze. Returns `SqueezeSignal[]`: one signal per squeeze, on the bar it starts (never re-emitted while it lasts).
 
 ### `perfectOrder(candles, opts?)` / `perfectOrderEnhanced(candles, opts?)`
 Perfect Order detection with slope analysis and state tracking.

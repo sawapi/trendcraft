@@ -92,7 +92,8 @@ const REGISTRY: Record<string, SignalDescriptor> = {
   },
   bollingerSqueeze: {
     shape: "events",
-    oneLiner: "Bandwidth at sub-N-percentile of recent lookback — squeeze events.",
+    oneLiner:
+      "Bandwidth at sub-N-percentile of recent lookback — one event per squeeze, on the bar it starts.",
     paramsHint:
       "{ period?: number = 20, stdDev?: number = 2, lookback?: number = 120, threshold?: number = 5 }",
     fn: (c, o) => bollingerSqueeze(c, o as Parameters<typeof bollingerSqueeze>[1]),

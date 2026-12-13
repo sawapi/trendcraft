@@ -2563,7 +2563,7 @@ causal consumers (entries, alerts, cross-signal alignment) should use.
 
 #### `bollingerSqueeze(candles, options)`
 
-Detect Bollinger Bands squeeze (low volatility periods).
+Detect Bollinger Bands squeeze (low volatility periods). One signal per squeeze, on the bar it starts: the first bar whose bandwidth ranks at or below `threshold` among the `lookback` bars before it, after a bar that did not, so a squeeze that lifts for even one bar and then resumes is signalled again. A bar is ranked once at least half of its `lookback` bars have a bandwidth, so a signal never depends on later bars. For the squeeze state on every bar (e.g. for squeeze dots), compare the bands yourself.
 
 ```typescript
 const signals = bollingerSqueeze(candles, { threshold: 10 });
