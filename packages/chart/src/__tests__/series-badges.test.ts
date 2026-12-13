@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { InternalSeries } from "../core/data-layer";
-import { DARK_THEME } from "../core/types";
+import { DataLayer, type InternalSeries } from "../core/data-layer";
+import { type CandleData, DARK_THEME } from "../core/types";
 import { computeSeriesBadges, drawSeriesBadges, layoutBadges } from "../renderer/overlay-renderer";
+import { getCachedChannels } from "../renderer/series-dispatcher";
 import { makePane, makePriceScale, mockCtx } from "./helpers/mock-ctx";
 
 const theme = DARK_THEME;
@@ -261,5 +262,38 @@ describe("drawSeriesBadges", () => {
     drawSeriesBadges(ctx, [], 11);
     expect(ctx.fillRect).not.toHaveBeenCalled();
     expect(ctx.fillText).not.toHaveBeenCalled();
+  });
+});
+
+describe("computeSeriesBadges with values ahead of the last bar", () => {
+  it("shows the cloud's value at the last bar, not the one ahead", () => {
+    const candles: CandleData[] = Array.from({ length: 120 }, (_, i) => ({
+      time: Date.UTC(2024, 0, 1) + i * 86_400_000,
+      open: 100,
+      high: 101,
+      low: 99,
+      close: 100,
+      volume: 1000,
+    }));
+    const rows = candles.map((c) => ({
+      time: c.time,
+      value: { tenkan: 100, kijun: 100, senkouA: 110, senkouB: 120, chikou: null },
+    }));
+    // The cloud 26 bars ahead, as Ichimoku gives it.
+    const future = Array.from({ length: 26 }, (_, k) => ({ senkouA: 150 + k, senkouB: 60 }));
+    const layer = new DataLayer();
+    layer.setCandles(candles);
+    layer.addSeries(rows, { label: "Ichimoku" }, "cloud", future);
+    const s = layer.getAllSeries()[0];
+    // The range pass caches the channels, cloud ahead included.
+    getCachedChannels(s, s._rule as NonNullable<typeof s._rule>);
+    const pane = makePane("main", 400);
+    const ps = makePriceScale(400, 50, 200);
+    const labels = (upTo?: number) =>
+      computeSeriesBadges(mockCtx() as never, pane, ps as never, [s], theme, 11, format, [], upTo)
+        .map((b) => b.label)
+        .sort();
+    expect(labels()).toEqual(labels(119));
+    expect(labels()).not.toContain("175.00");
   });
 });

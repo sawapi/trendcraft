@@ -198,6 +198,191 @@ describe("cvd — lower-timeframe candles", () => {
   });
 });
 
+describe("cvd — lower-timeframe candles under monthly and yearly bars", () => {
+  // Daily up-bars of volume 1 from `from` to `to` (UTC, exclusive).
+  const dailyUp = (from: number, to: number): NormalizedCandle[] => {
+    const out: NormalizedCandle[] = [];
+    for (let t = from; t < to; t += DAY) out.push(bar(t, 1, 2, 1));
+    return out;
+  };
+
+  it("counts every day of each calendar month", () => {
+    const months = [1, 2, 3, 4, 5, 6].map((m) => bar(Date.UTC(2024, m, 1), 1, 2, 999));
+    const lower = dailyUp(Date.UTC(2024, 1, 1), Date.UTC(2024, 7, 1));
+    const result = cvd(months, { lowerTimeframeCandles: lower, anchor: "month" });
+    // Feb 2024 has 29 days, Mar 31, Apr 30, May 31, Jun 30, Jul 31.
+    expect(result.map((p) => p.value)).toEqual([29, 31, 30, 31, 30, 31]);
+  });
+
+  it("does not count days after the last monthly bar's month", () => {
+    const months = Array.from({ length: 12 }, (_, i) => bar(Date.UTC(2023, 2 + i, 1), 1, 2, 999));
+    const lower = dailyUp(Date.UTC(2023, 2, 1), Date.UTC(2024, 2, 10));
+    const result = cvd(months, { lowerTimeframeCandles: lower, anchor: "month" });
+    // The last bar is February 2024: 29 days, not March's first days too.
+    expect(result[result.length - 1].value).toBe(29);
+  });
+
+  it("ends the last month at the month's end when bars are stamped on a trading day", () => {
+    // Monthly bars on the first trading day: Jan 2, Feb 3, Mar 3 2025.
+    const months = [Date.UTC(2025, 0, 2), Date.UTC(2025, 1, 3), Date.UTC(2025, 2, 3)].map((t) =>
+      bar(t, 1, 2, 999),
+    );
+    const lower = dailyUp(Date.UTC(2025, 0, 2), Date.UTC(2025, 3, 10));
+    const result = cvd(months, { lowerTimeframeCandles: lower, anchor: "month" });
+    // March from the 3rd: 29 days, none of April's.
+    expect(result[2].value).toBe(29);
+  });
+
+  it("keeps 4-week bars at 28 days", () => {
+    const start = Date.UTC(2024, 0, 1);
+    const weeks4 = [0, 1, 2].map((i) => bar(start + i * 28 * DAY, 1, 2, 999));
+    const lower = dailyUp(start, start + 100 * DAY);
+    const result = cvd(weeks4, { lowerTimeframeCandles: lower });
+    expect(result[2].value - result[1].value).toBe(28);
+  });
+
+  const perBar = (series: { value: number }[]): number[] =>
+    series.map((r, i) => (i === 0 ? r.value : r.value - series[i - 1].value));
+
+  it("counts whole months under monthly bars stamped at local midnight east of UTC", () => {
+    // JST months: Feb to May 2024, each bar at 15:00 UTC the day before the 1st.
+    const months = [
+      Date.UTC(2024, 0, 31, 15),
+      Date.UTC(2024, 1, 29, 15),
+      Date.UTC(2024, 2, 31, 15),
+      Date.UTC(2024, 3, 30, 15),
+    ].map((t) => bar(t, 1, 2, 999));
+    const lower = dailyUp(Date.UTC(2024, 0, 31, 15), Date.UTC(2024, 5, 30, 15));
+    const result = cvd(months, { lowerTimeframeCandles: lower });
+    expect(perBar(result)).toEqual([29, 31, 30, 31]);
+  });
+
+  it("counts whole months under monthly bars stamped at local midnight west of UTC", () => {
+    // US Eastern months (EST): Jan to Mar 2024, each bar at 05:00 UTC on the 1st.
+    const months = [Date.UTC(2024, 0, 1, 5), Date.UTC(2024, 1, 1, 5), Date.UTC(2024, 2, 1, 5)].map(
+      (t) => bar(t, 1, 2, 999),
+    );
+    const lower = dailyUp(Date.UTC(2024, 0, 1, 5), Date.UTC(2024, 4, 1, 5));
+    const result = cvd(months, { lowerTimeframeCandles: lower });
+    expect(perBar(result)).toEqual([31, 29, 31]);
+  });
+
+  it("runs 4-week bars up to the next bar when a holiday shifts one by a day", () => {
+    const start = Date.UTC(2024, 0, 1);
+    const days = [0, 28, 57, 84, 112, 140];
+    const weeks4 = days.map((d) => bar(start + d * DAY, 1, 2, 999));
+    const lower = dailyUp(start, start + 200 * DAY);
+    const result = cvd(weeks4, { lowerTimeframeCandles: lower });
+    // Each bar up to the next one; the last one the 28-day median gap long.
+    expect(perBar(result)).toEqual([28, 29, 27, 28, 28, 28]);
+  });
+
+  it("ends the last of New York midnight monthly bars at New York midnight across DST", () => {
+    // Feb 2023 to Jan 2024 at 00:00 New York (05:00 UTC in winter, 04:00 in summer).
+    const nyMidnight = (y: number, m: number) => {
+      const t = Date.UTC(y, m, 1);
+      const d = new Date(t);
+      // US DST 2023: Mar 12 to Nov 5.
+      const dst = d >= new Date(Date.UTC(2023, 2, 12)) && d < new Date(Date.UTC(2023, 10, 5));
+      return t + (dst ? 4 : 5) * HOUR;
+    };
+    const months = Array.from({ length: 12 }, (_, i) => bar(nyMidnight(2023, 1 + i), 1, 2, 999));
+    const lower: NormalizedCandle[] = [];
+    for (let t = Date.UTC(2024, 0, 31); t < Date.UTC(2024, 1, 2); t += HOUR)
+      lower.push(bar(t, 1, 2, 1));
+    const result = cvd(months, { lowerTimeframeCandles: lower });
+    // The January bar takes Jan 31 up to 05:00 UTC on Feb 1: 29 hours of this data.
+    expect(perBar(result)[11]).toBe(29);
+  });
+
+  it("does not take the next month's session under Tokyo first-trading-day bars", () => {
+    // Tokyo midnight on each month's first trading day in 2001: the 1st
+    // (15:00 UTC the day before) or the 2nd (15:00 UTC on the 1st).
+    const days = [
+      [1, 1],
+      [2, 1],
+      [3, 2],
+      [4, 1],
+      [5, 1],
+      [6, 2],
+    ];
+    const months = days.map(([m, d]) => bar(Date.UTC(2001, m, d) - 9 * HOUR, 1, 2, 999));
+    // August's first session, 09:00-15:00 JST on Wed Aug 1 (00:00-06:00 UTC).
+    const lower: NormalizedCandle[] = [];
+    for (let t = Date.UTC(2001, 7, 1); t < Date.UTC(2001, 7, 1, 6); t += HOUR)
+      lower.push(bar(t, 1, 2, 1000));
+    const result = cvd(months, { lowerTimeframeCandles: lower });
+    // None of it belongs to July: the last bar keeps its own direction.
+    expect(perBar(result)[5]).toBe(999);
+  });
+
+  it("keeps the spacing for bars a fixed 30 days apart", () => {
+    const start = Date.UTC(2024, 0, 1);
+    const bars30 = [0, 1, 2, 3].map((i) => bar(start + i * 30 * DAY, 1, 2, 999));
+    const lower = dailyUp(start, start + 200 * DAY);
+    const result = cvd(bars30, { lowerTimeframeCandles: lower });
+    expect(perBar(result)).toEqual([30, 30, 30, 30]);
+  });
+
+  it.each([
+    ["30-day bars", Date.UTC(2025, 0, 7), 30, 13],
+    ["13-week bars", Date.UTC(2025, 0, 6), 91, 8],
+    ["4-week bars from a Monday", Date.UTC(2024, 0, 8), 28, 3],
+    ["4-week bars from another Monday", Date.UTC(2026, 0, 5), 28, 4],
+  ])("keeps every bar whole for %s", (_, start, days, count) => {
+    const bars = Array.from({ length: count }, (_, i) => bar(start + i * days * DAY, 1, 2, 999));
+    const lower = dailyUp(start, start + (count + 1) * days * DAY);
+    const result = cvd(bars, { lowerTimeframeCandles: lower });
+    expect(perBar(result)).toEqual(Array(count).fill(days));
+  });
+
+  it("does not count the next month under a last bar stamped at JST midnight on the 2nd", () => {
+    // JST trading-day months: Jan 4, Feb 2, Mar 2 2021 (15:00 UTC the day before).
+    const months = [
+      Date.UTC(2021, 0, 3, 15),
+      Date.UTC(2021, 1, 1, 15),
+      Date.UTC(2021, 2, 1, 15),
+    ].map((t) => bar(t, 1, 2, 999));
+    const lower = dailyUp(Date.UTC(2021, 0, 3, 15), Date.UTC(2021, 3, 20, 15));
+    const result = cvd(months, { lowerTimeframeCandles: lower });
+    // March from the 2nd (JST): Mar 1 15:00 UTC to Apr 1 00:00 UTC, 31 daily stamps at 15:00.
+    expect(perBar(result)[2]).toBe(31);
+  });
+
+  it("ends the last of yearly bars stamped on Jan 2 at the next Jan 2", () => {
+    const years = [2018, 2019, 2020, 2021, 2022, 2023].map((y) =>
+      bar(Date.UTC(y, 0, 2), 1, 2, 999),
+    );
+    const lower = dailyUp(Date.UTC(2018, 0, 2), Date.UTC(2024, 5, 1));
+    const result = cvd(years, { lowerTimeframeCandles: lower, anchor: "year" });
+    expect(result.map((r) => r.value)).toEqual([365, 365, 366, 365, 365, 365]);
+  });
+
+  it("covers the whole month under the last of monthly bars stamped on the 5th", () => {
+    const months = [0, 1, 2, 3, 4, 5].map((m) => bar(Date.UTC(2024, m, 5), 1, 2, 999));
+    const lower = dailyUp(Date.UTC(2024, 0, 5), Date.UTC(2024, 8, 1));
+    const result = cvd(months, { lowerTimeframeCandles: lower });
+    // Jun 5 to Jul 5.
+    expect(perBar(result)[5]).toBe(30);
+  });
+
+  it("counts a whole April after a 28-day February and a 31-day March", () => {
+    const months = [Date.UTC(2023, 1, 1), Date.UTC(2023, 2, 1), Date.UTC(2023, 3, 1)].map((t) =>
+      bar(t, 1, 2, 999),
+    );
+    const lower = dailyUp(Date.UTC(2023, 1, 1), Date.UTC(2023, 4, 15));
+    const result = cvd(months, { lowerTimeframeCandles: lower });
+    expect(perBar(result)).toEqual([28, 31, 30]);
+  });
+
+  it("counts a whole leap year under yearly bars", () => {
+    const years = [2022, 2023, 2024].map((y) => bar(Date.UTC(y, 0, 1), 1, 2, 999));
+    const lower = dailyUp(Date.UTC(2022, 0, 1), Date.UTC(2025, 0, 10));
+    const result = cvd(years, { lowerTimeframeCandles: lower, anchor: "year" });
+    expect(result.map((p) => p.value)).toEqual([365, 365, 366]);
+  });
+});
+
 describe("cvd — anchor", () => {
   it("never resets by default", () => {
     const candles = Array.from({ length: 5 }, (_, i) => bar(i * DAY, 1, 2, 10));

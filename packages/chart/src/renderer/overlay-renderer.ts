@@ -359,8 +359,11 @@ export function computeSeriesBadges(
       s._channelsLen = s.data.length;
     }
     const { channelColors, color: ownColor } = resolveSeriesColors(s.config, theme);
+    // Channels can run past the last bar (Ichimoku's cloud ahead): the
+    // badge shows the value at the last bar, as the visible mode does.
+    const channelUpTo = searchUpTo ?? s.data.length - 1;
     for (const [channelName, values] of s._channels) {
-      const val = latestInArray(values, searchUpTo);
+      const val = latestInArray(values, channelUpTo);
       if (val === null) continue;
       const color =
         s._lineColors?.get(channelName) ?? channelColors?.[channelName] ?? ownColor ?? theme.text;

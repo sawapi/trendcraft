@@ -321,6 +321,36 @@ describe("connectIndicators", () => {
       expect(handles[0].updates[0]).toEqual({ time: 2, value: 65 });
     });
 
+    it("passes the live source's history on to the preset's factory", () => {
+      // Pivot Points' period "auto" settles from this history, as pivotPoints() does.
+      const { chart } = createMockChart();
+      const { source, registeredIndicators } = createMockLiveSource([candle(1, 100)]);
+      const received: unknown[] = [];
+      const preset = makeFactoryPreset("pivot");
+      const inner = (
+        preset.createFactory as (p: Record<string, unknown>) => (s?: unknown) => unknown
+      )({});
+      preset.createFactory = vi.fn(() => (state?: unknown, history?: readonly CandleData[]) => {
+        received.push(history);
+        return (inner as (s?: unknown) => never)(state);
+      });
+
+      const conn = connectIndicators(chart, {
+        presets: { pivot: preset },
+        candles: [],
+        live: source,
+      });
+      conn.add("pivot");
+
+      const history = [candle(1, 100), candle(2, 101)];
+      const factory = registeredIndicators.get("pivot") as (
+        s?: unknown,
+        h?: readonly CandleData[],
+      ) => unknown;
+      factory(undefined, history);
+      expect(received).toEqual([history]);
+    });
+
     it("should handle compute-only preset in live mode (static fallback)", () => {
       const { chart, handles } = createMockChart();
       const { source, emitTick } = createMockLiveSource([candle(1, 100)]);

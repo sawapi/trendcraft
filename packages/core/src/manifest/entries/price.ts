@@ -47,7 +47,7 @@ export const PRICE_MANIFESTS: IndicatorManifest[] = [
       "Method choice tunes the levels: standard (mainstream HLC), woodie (weights the current period's open: (H+L+2*open)/4), camarilla (tight reversals by Nick Scott), demark (weights the previous period's high or low by whether it closed above or below its own open), fibonacci (38.2/61.8 ratio levels)",
     ],
     pitfalls: [
-      "Calculated from the PREVIOUS period — the first period in the data has no levels, and when the data begins mid-period (a Wednesday for weekly levels) the next period has none either",
+      "Calculated from the PREVIOUS period — the first period in the data has no levels. The second has none either when the data begins clearly inside the first (from the 15th for monthly levels, mid-session for daily); a holiday at the start or a session opening after 00:00 UTC does not count, and neither does data starting up to about one bar gap late (a weekend for daily bars), so trim bars before the first full period if the data may start partway in",
       "The function's default `period: 'bar'` recomputes every bar; pass `period: 'day'` (or `'auto'`) for the session levels traders read",
       "Period boundaries are UTC as in resample() (day from 00:00, week from Monday, calendar month); a market whose session crosses midnight UTC gets levels split at midnight, and bars stamped at local midnight east of UTC (00:00 JST = 15:00 UTC) shift the boundaries by a bar",
       "`auto` judges by the median gap between bars: a day up to 15-minute bars, a week above that and below daily bars, a month from daily bars up. A LiveCandle stream settles it the same way from its history",

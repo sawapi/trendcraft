@@ -19,7 +19,12 @@
  * import { createLiveSimulator } from "@trendcraft/chart/replay";
  *
  * const sim = createLiveSimulator({ candles, seedRatio: 0.6, ticksPerCandle: 5 });
- * connectIndicators(chart, { presets: indicatorPresets, candles, live: sim.live });
+ * // Pass the seed, not every candle: the rest are still to be played.
+ * connectIndicators(chart, {
+ *   presets: indicatorPresets,
+ *   candles: [...sim.seedCandles],
+ *   live: sim.live,
+ * });
  * sim.play();
  * sim.onChange((state, progress) => console.log(state, progress));
  * ```

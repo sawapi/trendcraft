@@ -608,8 +608,10 @@ export function connectIndicators(
     if (canStream && liveSource?.addIndicator) {
       const factory = preset.createFactory?.(params);
       if (factory) {
-        liveSource.addIndicator(snapshotName, (state) => {
-          const instance = factory(state);
+        // Pass the history on: some factories settle their parameters from
+        // it (Pivot Points' period "auto"), as their batch functions do.
+        liveSource.addIndicator(snapshotName, (state, history) => {
+          const instance = factory(state, history);
           stream.instance = instance;
           return instance;
         });

@@ -133,11 +133,16 @@ named too: `Ichimoku(9, 26, 52, 22)`.
 `'bar'`, `'day'`, `'week'`, `'month'` or `'auto'`. With `'day'`, `'week'`
 or `'month'`, each bar gets the levels of the previous completed period, so
 they stay the same for the whole period and change at its boundary, the way
-pivot levels are read; the first period has none. A period counts only when
-the data covers it from its start: when the first bar is not at the start
-of its period (data from a Wednesday with `'week'`, from the 15th with
-`'month'`), that period is not taken as a full one, and the next period has
-no levels either.
+pivot levels are read; the first period has none. The period the data begins
+in still sets the second period's levels, unless the data begins clearly
+inside it: later into its period than the next period's first bar, by more
+than the longest gap between its bars (data from the 15th with `'month'`, or
+from mid-session with `'day'`). A holiday at the start, or a session that
+opens after 00:00 UTC, does not count against it. The rule cannot tell a
+few missing bars from a holiday: data that starts up to about one bar gap
+late (a weekend for daily bars, one bar for 24/7 data) counts as a full
+period. If the data may start partway into a period, drop the bars before
+the first full one.
 
 Boundaries are in UTC, as in `resample()`: a day starts at 00:00 UTC, a
 week on Monday 00:00 UTC, a month on the 1st. Bars stamped at local
@@ -211,7 +216,10 @@ This changes every value of `cvd()`, `cvdWithSignal()`, the `cvd` and
   direction. Both series must be stamped at the open of each bar's period.
   A lower-timeframe candle counts only inside its chart bar's interval,
   which runs until the next bar starts and no longer than the median gap
-  between chart bars (the last bar's interval is that gap long), so data
+  between chart bars (the last bar's interval is that gap long; bars four
+  weeks or more apart run up to the next bar, and the last of them ends
+  where the next period's bar would be when they are clearly calendar
+  months, so a monthly bar covers its whole month), so data
   newer than the chart or in a gap between bars (after-hours data under
   regular-hours bars) is ignored. Lower-timeframe candles out of time order
   or sharing a time throw. Bars with no lower-timeframe candle inside them

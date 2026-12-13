@@ -1305,7 +1305,7 @@ if (current > previous) {
 
 Both `candles` and `lowerTimeframeCandles` must be stamped at the open of their period (an hourly bar for 10:00–11:00 at 10:00). With bars stamped at their close, each chart bar picks up the lower-timeframe bars of the period after it.
 
-A lower-timeframe candle counts toward the chart bar whose interval contains its time. A chart bar's interval runs from its time until the next bar starts, but no longer than the bar spacing, the median gap between consecutive chart bars (one hour for an hourly chart, one day for a daily chart with weekend gaps); the last bar's interval is that spacing long. A lower-timeframe candle outside every interval is ignored: one before the first bar, one after the last bar's interval (data newer than the chart), or one in a gap between bars (such as after-hours and pre-market data under regular-hours bars). With a single chart bar there is no spacing to measure, and every later lower-timeframe candle counts toward it. A chart bar with no lower-timeframe candle inside it (e.g. older than the lower-timeframe history) uses its own direction.
+A lower-timeframe candle counts toward the chart bar whose interval contains its time. A chart bar's interval runs from its time until the next bar starts, but no longer than the bar spacing, the median gap between consecutive chart bars (one hour for an hourly chart, one day for a daily chart with weekend gaps); the last bar's interval is that spacing long. Bars four weeks or more apart (months, quarters, years) run up to the next bar unless the gap is more than 1.25 times the spacing (a missing month), since months differ in length. The last of them ends where the next period's bar would be when the bars are clearly calendar periods, each stamped near a month start (from less than a day before it to a week after it): at the same offset from the next month start when every bar has the same offset (the 1st, a fixed day such as the 5th, local midnight) and the gaps vary as months do, or the bars are yearly; at the last bar's offset when the offsets are at most an hour apart (local midnight shifted by daylight saving time, so the end can be an hour off in the month the clocks change); at the next UTC month start when the offsets differ otherwise, as first trading days do (or at the last bar's local midnight if that is on the 1st, before the UTC month start). A market that opens before 00:00 UTC (Sydney, Auckland) can then have its next period's first hours counted under the last bar. Otherwise, as for bars a fixed number of days apart (4-week or 13-week bars) and short runs whose gaps happen to be equal, the last bar is the spacing long. A lower-timeframe candle outside every interval is ignored: one before the first bar, one after the last bar's interval (data newer than the chart), or one in a gap between bars (such as after-hours and pre-market data under regular-hours bars). With a single chart bar there is no spacing to measure, and every later lower-timeframe candle counts toward it. A chart bar with no lower-timeframe candle inside it (e.g. older than the lower-timeframe history) uses its own direction.
 
 Without lower-timeframe candles each bar's delta is `+volume` or `-volume`: a coarse estimate, since a bar that closed up may have traded mostly down. Lower-timeframe candles narrow that down; neither form sees which side of the book each trade hit, which needs tick data.
 
@@ -1584,10 +1584,17 @@ const daily = pivotPoints(intradayCandles, { period: 'day' });
 Each bar gets the levels of the previous period. With `'bar'` that is the
 previous bar. With `'day'`, `'week'` or `'month'` it is the previous
 completed period, so the levels stay the same for the whole period and step
-at its boundary; the first period has none. A period counts only when the
-data covers it from its start, so when the first bar is not at the start of
-its period (data from a Wednesday with `'week'`), the next period has no
-levels either.
+at its boundary; the first period has none. The period the data begins in
+still sets the second period's levels, unless the data begins clearly inside
+it: later into its period than the next period's first bar, by more than the
+longest gap between its bars (data from the 15th with `'month'`, or from
+mid-session with `'day'`); then the second period has no
+levels either. A holiday at the start, or a session that opens after 00:00
+UTC, does not count against it. The rule cannot tell a few missing bars from
+a holiday: data that starts up to about one bar gap late (a weekend for
+daily bars, one bar for 24/7 data) counts as a full period, and the second
+period's levels then come from it. If the data may start partway into a
+period, drop the bars before the first full one.
 
 Boundaries are in UTC, as in `resample()`: a day starts at 00:00 UTC, a week
 on Monday 00:00 UTC, a month on the 1st. Bars stamped at local midnight east
