@@ -1775,7 +1775,8 @@ const result = analyzePair(
   candlesMSFT.map(c => ({ time: c.time, value: c.close })),
   { significanceLevel: 0.05, entryThreshold: 2.0, exitThreshold: 0.5, maxHalfLife: 100 },
 );
-// result.cointegration: { isCointegrated, adfStatistic, pValue, hedgeRatio, intercept, rSquared }
+// result.cointegration: { isCointegrated, adfStatistic, criticalValues, pValue, hedgeRatio, intercept, rSquared }
+//   (two-variable Engle-Granger critical values and p-value, not the one-variable ADF ones)
 // result.meanReversion: { halfLife, lambda, isMeanReverting, hurstExponent }
 // result.spreadSeries: SpreadPoint[] (time, spread, zScore, mean, stdDev)
 // result.signals: PairsSignal[] (open_long, open_short, close)
@@ -1786,7 +1787,7 @@ const pricesA = candlesGOOG.map(c => c.close);
 const pricesB = candlesMSFT.map(c => c.close);
 const times = candlesGOOG.map(c => c.time);
 const reg = olsRegression(pricesB, pricesA); // olsRegression(x, y): { beta, intercept, rSquared, residuals }
-const adf = adfTest(reg.residuals); // { adfStatistic, pValue, criticalValues, lag }
+const adf = adfTest(reg.residuals); // { adfStatistic, pValue, criticalValues, lag } (one-variable ADF values; analyzePair uses Engle-Granger ones)
 // calculateSpread(seriesY, seriesX, hedgeRatio, intercept, times, options?)
 const spread = calculateSpread(pricesA, pricesB, reg.beta, reg.intercept, times);
 const mr = analyzeMeanReversion(spread.map(p => p.spread)); // { halfLife, lambda, isMeanReverting, hurstExponent }

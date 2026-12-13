@@ -6867,7 +6867,7 @@ if (result.cointegration.isCointegrated) {
 **Options:**
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `significanceLevel` | `number` | `0.05` | Significance level for ADF test |
+| `significanceLevel` | `number` | `0.05` | Significance level for the Engle-Granger cointegration test |
 | `entryThreshold` | `number` | `2.0` | Z-score threshold for signal entry |
 | `exitThreshold` | `number` | `0.5` | Z-score threshold for signal exit |
 | `maxHalfLife` | `number` | `100` | Maximum half-life to consider mean-reverting |
@@ -6875,9 +6875,11 @@ if (result.cointegration.isCointegrated) {
 
 **Returns:** `PairsAnalysisResult` with `cointegration`, `meanReversion`, `spreadSeries`, `signals`, `assessment`.
 
+**Cointegration test.** `cointegration.adfStatistic` is the ADF statistic of the regression residuals. Because the hedge ratio is estimated from the same data, it is compared against the two-variable Engle-Granger critical values for the sample size (MacKinnon's response surface; about −3.94 / −3.36 / −3.06 at 1% / 5% / 10% for 250 bars), not the one-variable ADF values, and `pValue` comes from the matching distribution. Two independent random walks are flagged as cointegrated about 5% of the time at `significanceLevel: 0.05`.
+
 ### `adfTest(series, maxLag?)`
 
-Augmented Dickey-Fuller test for stationarity.
+Augmented Dickey-Fuller test for stationarity of a single observed series. Its critical values and p-value are the one-variable ones; for residuals of an estimated regression (a cointegration test), use `analyzePair`, which applies the Engle-Granger values.
 
 ```typescript
 const result = adfTest(residuals);

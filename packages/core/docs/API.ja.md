@@ -6803,7 +6803,7 @@ if (result.cointegration.isCointegrated) {
 **オプション:**
 | オプション | 型 | デフォルト | 説明 |
 |--------|------|---------|-------------|
-| `significanceLevel` | `number` | `0.05` | ADF検定の有意水準 |
+| `significanceLevel` | `number` | `0.05` | Engle-Granger 共和分検定の有意水準 |
 | `entryThreshold` | `number` | `2.0` | シグナルエントリーのZスコア閾値 |
 | `exitThreshold` | `number` | `0.5` | シグナルイグジットのZスコア閾値 |
 | `maxHalfLife` | `number` | `100` | 平均回帰と見なす最大半減期 |
@@ -6811,9 +6811,11 @@ if (result.cointegration.isCointegrated) {
 
 **戻り値:** `PairsAnalysisResult`（`cointegration`、`meanReversion`、`spreadSeries`、`signals`、`assessment` を含む）
 
+**共和分の検定。** `cointegration.adfStatistic` は回帰の残差の ADF 統計量です。ヘッジレシオを同じデータから推定しているため、1 変数の ADF の臨界値ではなく、標本の大きさに合わせた 2 変数の Engle-Granger の臨界値（MacKinnon の応答曲面。250 本で 1%／5%／10% がおよそ −3.94／−3.36／−3.06）と比べます。`pValue` も同じ分布から出します。独立した 2 本のランダムウォークが `significanceLevel: 0.05` で共和分ありと判定されるのは約 5% です。
+
 ### `adfTest(series, maxLag?)`
 
-拡張Dickey-Fuller検定（定常性検定）。
+拡張Dickey-Fuller検定（観測した 1 本の系列の定常性検定）。臨界値と p 値は 1 変数のものです。推定した回帰の残差（共和分の検定）には、Engle-Granger の値を使う `analyzePair` を使ってください。
 
 ```typescript
 const result = adfTest(residuals);

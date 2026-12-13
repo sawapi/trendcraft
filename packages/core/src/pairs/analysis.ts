@@ -15,6 +15,7 @@ import type {
 } from "../types/pairs";
 import { joinOnTime } from "../utils/align";
 import { adfTest } from "./adf";
+import { engleGrangerCriticalValues, engleGrangerPValue } from "./cointegration";
 import { analyzeMeanReversion } from "./mean-reversion";
 import { olsRegression } from "./regression";
 import { calculateSpread } from "./spread";
@@ -74,6 +75,10 @@ function generatePairsSignals(
  * analyzes mean reversion properties (half-life, Hurst exponent), and generates
  * trading signals based on z-score thresholds.
  *
+ * The residual ADF statistic is judged against the two-variable Engle-Granger
+ * critical values for the sample size, and `cointegration.pValue` comes from
+ * the same distribution (not the one-variable ADF values `adfTest` reports).
+ *
  * @param seriesA - Price series for instrument A (dependent variable)
  * @param seriesB - Price series for instrument B (independent variable).
  *   The two series are joined on `time`; only timestamps present in both are used.
@@ -109,8 +114,13 @@ export function analyzePair(
   // 1. OLS regression: A = beta * B + intercept + residuals
   const { beta: hedgeRatio, intercept, rSquared, residuals } = olsRegression(pricesB, pricesA);
 
-  // 2. ADF test on residuals (Engle-Granger method)
-  const adf = adfTest(residuals);
+  // 2. ADF test on residuals (Engle-Granger method). The residuals come from
+  // an estimated hedge ratio, so the statistic is compared against the
+  // two-variable cointegration critical values, not the one-variable ADF ones.
+  const adfStatistic = adfTest(residuals).adfStatistic;
+  const criticalValues = engleGrangerCriticalValues(residuals.length);
+  const pValue = engleGrangerPValue(adfStatistic);
+  const adf = { adfStatistic, criticalValues, pValue };
 
   const critValue =
     sigLevel <= 0.01

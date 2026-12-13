@@ -75,6 +75,25 @@ follows them. The function returned nothing unless it had
 `lookback: 60`, a squeeze on bar 69 was reported with the full data but not
 for the first 70. Each bar is now judged on the candles up to it alone.
 
+### Breaking — `analyzePair()` judges cointegration with Engle-Granger critical values
+
+`analyzePair()` compared the ADF statistic of its regression residuals with
+the one-variable ADF critical values (−3.43 / −2.86 / −2.57) and took the
+p-value from the same table. Residuals from an estimated hedge ratio look
+more stationary than the series behind them, so the test rejected far too
+often: on 2,000 pairs of independent random walks of 500 bars, 15.0% were
+reported as cointegrated at `significanceLevel: 0.05`, and 23.9% at 0.10
+(11.5–15.0% at 0.05 for 100 to 1,000 bars).
+
+The statistic is now compared with the two-variable Engle-Granger critical
+values for the sample size (MacKinnon's response surface: −3.94 / −3.36 /
+−3.06 at 1% / 5% / 10% for 250 bars, tending to −3.90 / −3.34 / −3.04), and
+`cointegration.criticalValues` and `cointegration.pValue` report those. On
+the same random walks 4.0% are now flagged at 0.05 and 9.0% at 0.10
+(3.6–4.5% at 0.05 across the sample sizes). Pairs near the old boundary are no longer reported as
+cointegrated, and `assessment.isViable` and `confidenceFactor` follow.
+`adfTest()` itself is unchanged: its values are right for a single observed
+series.
 ### Breaking — optimizing on `maxDrawdown` picked the deepest drawdown
 
 `gridSearch()`, `combinationSearch()` and the walk-forward analyses ranked

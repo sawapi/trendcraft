@@ -6,15 +6,15 @@
 export type CointegrationResult = {
   /** Whether the pair is cointegrated at the given significance level */
   isCointegrated: boolean;
-  /** ADF test statistic */
+  /** ADF test statistic of the cointegrating-regression residuals */
   adfStatistic: number;
-  /** Critical values at different significance levels */
+  /** Two-variable Engle-Granger critical values for the sample size */
   criticalValues: {
     "1%": number;
     "5%": number;
     "10%": number;
   };
-  /** P-value (approximate) */
+  /** Approximate p-value from the two-variable Engle-Granger distribution */
   pValue: number;
   /** Hedge ratio (beta coefficient from OLS regression) */
   hedgeRatio: number;
