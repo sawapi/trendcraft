@@ -217,7 +217,7 @@ apart. A signal exit is now magenta (`#e040fb`), and every exit marker is
 a diamond, so an exit differs from the round entry marker in shape as well
 as in colour. The other exit reasons keep their colours.
 
-### Changed — Volatility Regime plots the percentile its regime is classified by
+### Breaking — Volatility Regime plots the percentile its regime is classified by
 
 With `registerTrendCraftPresets()`, Volatility Regime was drawn as its ATR
 percentile, which often disagreed with the regime on the same bar: the
@@ -514,7 +514,7 @@ and colour all point the same way, and the triangles follow a theme's own
 fractal" and "Down fractal", each with its own swatch, where it showed one
 colour.
 
-### Changed — squeeze dots draw a release only from a per-bar state
+### Breaking — squeeze dots draw a release only from a per-bar state
 
 Callers that pass squeeze events (`{ time, type: "squeeze" }`, such as
 `bollingerSqueeze()` output) to `connectSqueezeDots()` /
@@ -650,7 +650,7 @@ exported as `SemanticColors` (the `semantic` field) and `ThemeColorToken`
 `IndicatorHandle.colorSpec` is new: the colour as the series holds it. Pass
 it as `series.color` to keep an instance's colour across a remove + add.
 
-### Changed — auto-assigned colours follow the theme
+### Breaking — auto-assigned colours follow the theme
 
 A series without a colour used to get a hex from one 12-colour list for
 both themes. Two of those colours were the candle colours, one was close
@@ -739,7 +739,7 @@ puts each level at `C + ratio × (B − A)`, and `addAutoFibExtension` sets C to
 the third swing. A thin dashed path joins A, B and C, in the drawing's
 `color` when it has one. A two-point drawing keeps its level prices.
 
-### Changed — Fibonacci extension lines start at C, with fewer default levels
+### Breaking — Fibonacci extension lines start at C, with fewer default levels
 
 These change how existing `fibExtension` drawings look, saved ones included:
 
@@ -775,7 +775,7 @@ both histograms, were drawn as lines. Now:
 - Both keep zero in their pane's range, so the bars stand on it and their
   heights can be compared.
 
-### Fixed — `zOrder: "below"` primitives were drawn over the candles
+### Breaking — `zOrder: "below"` primitives are drawn under the candles
 
 A `"below"` primitive ran after the candles and before the series, so a
 translucent background (S/R Confluence zones, the regime heatmap, session

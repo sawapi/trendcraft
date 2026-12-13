@@ -279,8 +279,10 @@ indicator's pane, now include the levels each indicator is read against:
   read, and PPO and Klinger, which share its shape, already had one.
 - **CMO:** `[-50, 0, 50]`, adding the zero line to the ±50 overbought and
   oversold levels.
-- **Connors RSI:** `[10, 90]` instead of `[30, 70]`, the levels its author
-  recommends for it.
+- **Connors RSI:** `[10, 90]` instead of `[30, 70]`. Connors RSI swings
+  much wider than a 14-period RSI: on daily stock bars more than half of its
+  values fall outside 30–70, so those lines marked most bars, while about one
+  in twenty falls outside 10–90.
 - **Cumulative returns:** a zero line (`[0]`), where the position breaks
   even.
 
