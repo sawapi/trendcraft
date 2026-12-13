@@ -223,7 +223,7 @@ const bt = TrendCraft.from(candles)
 
 ### Signal Lifecycle
 - `createSignalManager(opts?)` — Manage signal cooldown, debounce, and expiry
-- `processSignalsBatch(signals, options?, bars?)` — Batch signal processing (same `SignalManagerOptions` as `createSignalManager`); pass the candles as `bars` so `bars` settings count candles, not signals
+- `processSignalsBatch(signals, options?, bars?)` — Batch signal processing (same `SignalManagerOptions` as `createSignalManager`); pass the candles as `bars` so `bars` settings count candles, not signals; `expiry` does not change the result
 
 ## Backtesting
 

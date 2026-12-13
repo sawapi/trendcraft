@@ -28,8 +28,15 @@ appeared: a 5,000-bar random walk built that way gave none, with or without
 One end may now equal the previous body's end, as long as the other lies
 strictly outside. Such a pattern has confidence 70; both ends strictly
 outside keeps 80. The same random walk gives 1,256 engulfings (766 with
-`requireTrend`). `detectCoachingSignals()` now uses the same rule; it
-used to accept a body of exactly the previous size, which no longer counts.
+`requireTrend`). `detectCoachingSignals()` now uses the same rule: it used
+to accept a body of exactly the previous size, which no longer counts, and
+it now accepts a doji (open equal to close) as the previous candle.
+
+A doji counts as a bullish candle (close at or above open), so a doji
+followed by a down bar that covers it is a bearish engulfing, while a doji
+followed by an up bar is not a bullish one; TA-Lib's `CDLENGULFING` treats
+it the same way. `tokenizeCandles()` reads these patterns,
+so it now emits more engulfing tokens.
 
 ### Fixed — `detectTriangle()`, `detectWedge()` and `detectChannel()` looked only at the end of the data
 
@@ -37,26 +44,44 @@ Each detector fitted trendlines to only the last 10 windows of swing points
 (per window size and swing scale), so patterns earlier in the series were
 never found, and a pattern found on a shorter series disappeared once more
 bars were added. On a 2,000-bar random walk, the first triangle was at bar
-1857 (34 found); conditions built on them, such as `triangleDetected`, could
+1857 and the first wedge and channel at bar 1810 (34 triangles, 11 wedges,
+3 channels); conditions built on them, such as `triangleDetected`, could
 fire only near the end of a backtest.
 
-Every window is now examined: on the same data, 113 triangles, 176 wedges
-and 118 channels, the first at bars 163, 97 and 114. Detection on 20,000
-bars takes about 0.1 s per detector.
+Every window of swing highs is now examined, from the first. The lows of a
+window are the swing lows within the bar span of its highs; they used to be
+taken by the same position in the list of lows, so the two lines could
+describe different stretches of the chart. Of several overlapping patterns
+of the same type (sharing more than half of the shorter span), only the one
+that can be detected first is reported. On the same data: 17 triangles, 30 wedges and
+36 channels, the first at bars 278, 84 and 84. Detection on 20,000 bars
+takes about 0.1–0.2 s per detector.
+
+A pattern is reported from its `detectableTime`, the bar at which its last
+pivot is confirmed. From then on it is still reported, with the same type
+and span, when bars are added; its `time`, `confirmed`, breakout fields and
+target can change until `maxBreakoutBars` bars have passed. The result of
+each detector is now ordered by `detectableTime`, then by start, not by
+`time`.
 
 ### Fixed — `processSignalsBatch()` counted signals as bars
 
 `processSignalsBatch()` passed only the bars that had a signal to the
-signal manager, so `cooldown.bars`, `debounce.bars` and `expiry.bars`
-counted signal occurrences, not bars. With signals on bars 0, 20, 40 and
+signal manager, so `cooldown.bars` and `debounce.bars` counted signal
+occurrences, not bars. With signals on bars 0, 20, 40 and
 60, `cooldown: { bars: 3 }` kept only bars 0 and 60, and
 `debounce: { bars: 2 }` activated a signal seen on bars 0 and 50.
 
 It now takes the candles as an optional third argument, `bars`, and steps
 through every one of them, so the result matches calling `onBar()` on every
-bar: all four signals are kept and the debounced one never activates.
-Without `bars` the old timeline (signal times only) is kept; the docs now
-say so. The `ms` settings were not affected.
+bar: all four signals are kept and the debounced one never activates. A
+signal whose time is not a bar time is counted at the last bar at or
+before it (before the first bar, at the first bar; after the last bar, at
+the last bar), and a bar passes on at most one signal per signal key, so
+two signals on the same bar count once toward `debounce.bars`. Without `bars` the old
+timeline (signal times only) is kept; the docs now say so. The `ms`
+settings were not affected. `expiry` never changes the batch result, since
+a signal is returned on the bar it activates; the docs now say so too.
 
 ### Added — `detectGaps` and `validateCandles` read a trading calendar
 

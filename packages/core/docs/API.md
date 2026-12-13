@@ -2938,7 +2938,7 @@ patterns.forEach(p => {
 
 Detect symmetrical, ascending, and descending triangle patterns using OLS trendline fitting.
 
-The whole series is scanned, so a pattern found on part of the data is still found when more bars are added after it. `detectWedge` and `detectChannel` scan the same way.
+The whole series is scanned. Each window of swing highs is paired with the swing lows inside its bar span. Of overlapping patterns of the same type (sharing more than half of the shorter span), only the one detectable first is reported. A pattern is reported from its `detectableTime`, the bar at which its last pivot is confirmed, and from then on it is still reported, with the same type and span, when more bars are added. Its `time`, `confirmed`, breakout fields and target can still change until `maxBreakoutBars` bars have passed. The result is ordered by `detectableTime` (the bar at which the last pivot is confirmed), then by start, not by `time`. `detectWedge` and `detectChannel` work the same way.
 
 ```typescript
 import { detectTriangle } from 'trendcraft';
@@ -2972,6 +2972,8 @@ const patterns = detectWedge(candles);
 const fallingWedges = patterns.filter(p => p.type === 'falling_wedge');
 ```
 
+The result is ordered by `detectableTime` (the bar at which the last pivot is confirmed), then by start, not by `time`.
+
 **Options:** Same as `detectTriangle` (minus `flatTolerance`), except `minPoints` defaults to `3` (3 touches per trendline).
 
 ---
@@ -2985,6 +2987,8 @@ import { detectChannel } from 'trendcraft';
 
 const patterns = detectChannel(candles);
 ```
+
+The result is ordered by `detectableTime` (the bar at which the last pivot is confirmed), then by start, not by `time`.
 
 **Options:**
 | Option | Type | Default | Description |
@@ -6014,7 +6018,7 @@ const restored = createSignalManager(options, state);
 
 Applies lifecycle rules to an array of signals at once. Useful for backtest post-processing.
 
-Pass the candles the signals came from as `bars`. The manager then steps through every bar, including bars without a signal, so `cooldown.bars`, `debounce.bars` and `expiry.bars` count bars of the data, the same as calling `onBar()` on every bar. Without `bars`, only the distinct signal times make up the timeline, so the `bars` settings count signal occurrences. The `ms` settings are measured in time either way.
+Pass the candles the signals came from as `bars`. The manager then steps through every bar, including bars without a signal, so `cooldown.bars` and `debounce.bars` count bars of the data, the same as calling `onBar()` on every bar. A signal whose time is not a bar time is counted at the last bar at or before it (a signal before the first bar, at the first bar; every signal after the last bar, at the last bar). A bar passes on at most one signal per signal key, the first in input order, so two signals on the same bar count once toward `debounce.bars`. Without `bars`, only the distinct signal times make up the timeline, so the `bars` settings count signal occurrences. The `ms` settings are measured in time either way. `expiry` does not change the result: a signal is returned on the bar it activates, and expiry only changes its state afterwards.
 
 ```typescript
 import { processSignalsBatch, type TradeSignal } from 'trendcraft';
