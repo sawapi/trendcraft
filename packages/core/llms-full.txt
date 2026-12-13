@@ -1779,6 +1779,9 @@ const result = analyzePair(
 //   (two-variable Engle-Granger critical values and p-value, not the one-variable ADF ones)
 // result.meanReversion: { halfLife, lambda, isMeanReverting, hurstExponent }
 // result.spreadSeries: SpreadPoint[] (time, spread, zScore, mean, stdDev)
+//   Default: one full-sample fit, so values and signals depend on later bars (in-sample only).
+//   { hedgeRatioWindow: 60, rollingWindow: 20 }: rolling hedge ratio and z-score, no look-ahead;
+//   spread / zScore / mean / stdDev are null until their windows are full.
 // result.signals: PairsSignal[] (open_long, open_short, close)
 // result.assessment: { isViable, reason, confidenceFactor }
 

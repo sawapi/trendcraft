@@ -67,4 +67,32 @@ describe("calculateSpread (unit)", () => {
     );
     expect(() => calculateSpread(seriesY, seriesY, 1, 0, times.slice(1))).toThrow(/times: 5/);
   });
+
+  it("leaves the rolling z-score null until the window is full", () => {
+    const seriesY = [100, 110, 90, 100, 120];
+    const seriesX = [50, 50, 50, 50, 50];
+    const times = [1, 2, 3, 4, 5];
+
+    const result = calculateSpread(seriesY, seriesX, 1, 50, times, { rollingWindow: 3 });
+
+    for (const point of result.slice(0, 2)) {
+      expect(point.zScore).toBeNull();
+      expect(point.mean).toBeNull();
+      expect(point.stdDev).toBeNull();
+    }
+    // spreads = [0, 10, -10, 0, 20]; bar 2 uses [0, 10, -10]
+    expect(result[2].mean).toBe(0);
+    expect(result[2].zScore).toBeCloseTo(-10 / Math.sqrt(200 / 3), 10);
+    expect(result.map((p) => p.spread)).toEqual([0, 10, -10, 0, 20]);
+  });
+
+  it("rejects a rollingWindow that is not a non-negative integer", () => {
+    const y = [1, 2, 3, 4, 5];
+    const x = [1, 1, 2, 2, 3];
+    const t = [1, 2, 3, 4, 5];
+    expect(() => calculateSpread(y, x, 1, 0, t, { rollingWindow: 2.5 })).toThrow(RangeError);
+    expect(() => calculateSpread(y, x, 1, 0, t, { rollingWindow: -1 })).toThrow(RangeError);
+    expect(() => calculateSpread(y, x, 1, 0, t, { rollingWindow: 0 })).not.toThrow();
+    expect(() => calculateSpread(y, x, 1, 0, t, { rollingWindow: 3 })).not.toThrow();
+  });
 });

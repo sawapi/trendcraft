@@ -6871,9 +6871,20 @@ if (result.cointegration.isCointegrated) {
 | `entryThreshold` | `number` | `2.0` | Z-score threshold for signal entry |
 | `exitThreshold` | `number` | `0.5` | Z-score threshold for signal exit |
 | `maxHalfLife` | `number` | `100` | Maximum half-life to consider mean-reverting |
-| `rollingWindow` | `number` | `0` | Rolling window for z-score (0 = full sample) |
+| `rollingWindow` | `number` | `0` | Rolling window for z-score (0 = full sample); `null` until the window is full. A non-negative integer, else `RangeError` |
+| `hedgeRatioWindow` | `number` | `0` | Bars used to re-estimate the hedge ratio and intercept on every bar for `spreadSeries` and `signals` (0 = one full-sample fit). The z-score window is `rollingWindow`, or this window when `rollingWindow` is 0. An integer from 3 up to the number of joined bars, else `RangeError` |
 
 **Returns:** `PairsAnalysisResult` with `cointegration`, `meanReversion`, `spreadSeries`, `signals`, `assessment`.
+
+**Look-ahead.** By default the spread, z-scores and signals come from one fit over the whole sample, so every bar's value also depends on later bars: they describe the sample and are not a backtest. With `hedgeRatioWindow` (and optionally `rollingWindow`) each bar's spread, z-score and signal use only that bar and the ones before it, and are `null` (no signal) until their windows are full. `cointegration` and `meanReversion` always use the full-sample fit.
+
+```typescript
+const live = analyzePair(
+  candlesGOOG.map(c => ({ time: c.time, value: c.close })),
+  candlesMSFT.map(c => ({ time: c.time, value: c.close })),
+  { hedgeRatioWindow: 60, rollingWindow: 20 },
+);
+```
 
 **Cointegration test.** `cointegration.adfStatistic` is the ADF statistic of the regression residuals. Because the hedge ratio is estimated from the same data, it is compared against the two-variable Engle-Granger critical values for the sample size (MacKinnon's response surface; about −3.94 / −3.36 / −3.06 at 1% / 5% / 10% for 250 bars), not the one-variable ADF values, and `pValue` comes from the matching distribution. Two independent random walks are flagged as cointegrated about 5% of the time at `significanceLevel: 0.05`.
 
@@ -6892,7 +6903,7 @@ if (result.adfStatistic < result.criticalValues["5%"]) {
 
 ### `calculateSpread(seriesY, seriesX, hedgeRatio, intercept, times, options?)`
 
-Calculate spread and z-scores between two price series given a hedge ratio.
+Calculate spread and z-scores between two price series given a hedge ratio. With `rollingWindow`, `zScore`, `mean` and `stdDev` are `null` until the window is full.
 
 **Returns:** `SpreadPoint[]` with `time`, `spread`, `zScore`, `mean`, `stdDev`.
 

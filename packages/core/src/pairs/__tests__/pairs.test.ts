@@ -158,8 +158,11 @@ describe("calculateSpread", () => {
 
     expect(result).toHaveLength(n);
 
+    // No z-score until the window is full
+    for (let i = 0; i < 9; i++) expect(result[i].zScore).toBeNull();
+
     // Rolling z-scores should vary per point
-    const zScores = result.map((p) => p.zScore);
+    const zScores = result.slice(9).map((p) => p.zScore as number);
     const uniqueZScores = new Set(zScores.map((z) => z.toFixed(4)));
     expect(uniqueZScores.size).toBeGreaterThan(1);
   });
@@ -381,11 +384,13 @@ describe("analyzePair", () => {
     const resultRolling = analyzePair(seriesA, seriesB, { rollingWindow: 20 });
 
     // Full sample: all points have same mean/stdDev
-    const fullMeans = new Set(resultFull.spreadSeries.map((s) => s.mean.toFixed(6)));
+    const fullMeans = new Set(resultFull.spreadSeries.map((s) => s.mean?.toFixed(6)));
     expect(fullMeans.size).toBe(1);
 
     // Rolling: means should vary
-    const rollingMeans = new Set(resultRolling.spreadSeries.map((s) => s.mean.toFixed(6)));
+    const rollingMeans = new Set(
+      resultRolling.spreadSeries.filter((s) => s.mean !== null).map((s) => s.mean?.toFixed(6)),
+    );
     expect(rollingMeans.size).toBeGreaterThan(1);
   });
 
@@ -430,5 +435,75 @@ describe("analyzePair", () => {
       expect(confidenceFactor).toBeGreaterThanOrEqual(0);
       expect(confidenceFactor).toBeLessThanOrEqual(1);
     }
+  });
+
+  describe("without look-ahead (hedgeRatioWindow)", () => {
+    function cointegratedPair(n: number) {
+      const rng = seededRandom(1303);
+      const pricesX: number[] = [100];
+      for (let i = 1; i < n; i++) pricesX.push(pricesX[i - 1] + normalRandom(rng));
+      let noise = 0;
+      const pricesY = pricesX.map((x, i) => {
+        noise = 0.8 * noise + normalRandom(rng);
+        // A slowly drifting hedge ratio, so a full-sample fit differs from early fits
+        return (1.4 + i / 4000) * x + noise;
+      });
+      return {
+        a: pricesY.map((value, time) => ({ time, value })),
+        b: pricesX.map((value, time) => ({ time, value })),
+      };
+    }
+
+    it("gives the same spread and signals for a bar whatever data follows it", () => {
+      const { a, b } = cointegratedPair(600);
+      const opts = { hedgeRatioWindow: 60, rollingWindow: 20 };
+      const short = analyzePair(a.slice(0, 400), b.slice(0, 400), opts);
+      const long = analyzePair(a, b, opts);
+
+      expect(long.spreadSeries.slice(0, 400)).toEqual(short.spreadSeries);
+      expect(long.signals.filter((s) => s.time < 400)).toEqual(short.signals);
+      expect(short.signals.length).toBeGreaterThan(0);
+    });
+
+    it("has no spread before the hedge window and no z-score before both windows", () => {
+      const { a, b } = cointegratedPair(200);
+      const result = analyzePair(a, b, { hedgeRatioWindow: 60, rollingWindow: 20 });
+
+      expect(result.spreadSeries).toHaveLength(200);
+      for (const p of result.spreadSeries.slice(0, 59)) expect(p.spread).toBeNull();
+      expect(result.spreadSeries[59].spread).not.toBeNull();
+      for (const p of result.spreadSeries.slice(0, 78)) expect(p.zScore).toBeNull();
+      expect(result.spreadSeries[78].zScore).not.toBeNull();
+      for (const s of result.signals) expect(s.time).toBeGreaterThanOrEqual(78);
+    });
+
+    it("uses the hedge window for z-scores when rollingWindow is not set", () => {
+      const { a, b } = cointegratedPair(200);
+      const result = analyzePair(a, b, { hedgeRatioWindow: 50 });
+      // spreads from bar 49, a full 50-spread z window from bar 98
+      expect(result.spreadSeries[97].zScore).toBeNull();
+      expect(result.spreadSeries[98].zScore).not.toBeNull();
+    });
+
+    it("rejects hedge and rolling windows it cannot use", () => {
+      const { a, b } = cointegratedPair(100);
+      for (const hedgeRatioWindow of [1, 2, 2.5, -5, 101]) {
+        expect(() => analyzePair(a, b, { hedgeRatioWindow })).toThrow(RangeError);
+      }
+      expect(() => analyzePair(a, b, { hedgeRatioWindow: 60, rollingWindow: 1.5 })).toThrow(
+        RangeError,
+      );
+      expect(() => analyzePair(a, b, { rollingWindow: 1.5 })).toThrow(RangeError);
+      expect(() => analyzePair(a, b, { hedgeRatioWindow: 3 })).not.toThrow();
+      expect(() => analyzePair(a, b, { hedgeRatioWindow: 100 })).not.toThrow();
+    });
+
+    it("keeps the cointegration and mean-reversion results on the full sample", () => {
+      const { a, b } = cointegratedPair(400);
+      const full = analyzePair(a, b);
+      const rolling = analyzePair(a, b, { hedgeRatioWindow: 60 });
+      expect(rolling.cointegration).toEqual(full.cointegration);
+      expect(rolling.meanReversion).toEqual(full.meanReversion);
+    });
   });
 });

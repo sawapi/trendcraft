@@ -26,17 +26,20 @@ export type CointegrationResult = {
   significanceLevel: number;
 };
 
-/** Spread series data point */
+/**
+ * Spread series data point. With rolling windows, values are `null` until
+ * their window is full (`spread` only with `hedgeRatioWindow`).
+ */
 export type SpreadPoint = {
   time: number;
   /** Raw spread value */
-  spread: number;
+  spread: number | null;
   /** Z-score of the spread */
-  zScore: number;
+  zScore: number | null;
   /** Mean of the spread (rolling or full-sample) */
-  mean: number;
+  mean: number | null;
   /** Standard deviation */
-  stdDev: number;
+  stdDev: number | null;
 };
 
 /** Mean reversion analysis result */
@@ -66,8 +69,23 @@ export type PairsSignal = {
 export type PairsAnalysisOptions = {
   /** Significance level for cointegration test (default: 0.05) */
   significanceLevel?: number;
-  /** Rolling window for z-score calculation (default: 0, meaning full sample) */
+  /**
+   * Rolling window for z-score calculation (default: 0, meaning full sample).
+   * The full-sample z-score uses later bars' mean and standard deviation, so
+   * signals from it are in-sample. A rolling z-score is `null` until the
+   * window is full. Must be a non-negative integer, else a `RangeError`.
+   */
   rollingWindow?: number;
+  /**
+   * Bars used to re-estimate the hedge ratio and intercept on every bar for
+   * the spread series and signals (rolling OLS on that bar and the ones before
+   * it). Default: 0, one fit over the full sample, which uses later bars.
+   * When set, the z-score window is `rollingWindow`, or this window if
+   * `rollingWindow` is 0. `cointegration` and `meanReversion` always use the
+   * full-sample fit. When set, it must be an integer from 3 up to the number
+   * of joined bars, else a `RangeError`.
+   */
+  hedgeRatioWindow?: number;
   /** Z-score threshold to open position (default: 2.0) */
   entryThreshold?: number;
   /** Z-score threshold to close position (default: 0.5) */

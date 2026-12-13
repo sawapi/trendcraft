@@ -407,9 +407,7 @@ function generateReport(
     lines.push(`- **Hedge Ratio**: ${pairs.cointegration.hedgeRatio.toFixed(4)}`);
     lines.push(`- **Half-life**: ${pairs.meanReversion.halfLife.toFixed(1)} days`);
     lines.push(`- **Mean Reversion Speed (λ)**: ${pairs.meanReversion.lambda.toFixed(4)}`);
-    lines.push(
-      `- **Current Z-Score**: ${pairs.spreadSeries.length > 0 ? pairs.spreadSeries[pairs.spreadSeries.length - 1].zScore.toFixed(2) : "N/A"}`,
-    );
+    lines.push(`- **Current Z-Score**: ${pairs.spreadSeries.at(-1)?.zScore?.toFixed(2) ?? "N/A"}`);
     lines.push(`- **Signals Generated**: ${pairs.signals.length}`);
     lines.push("");
 

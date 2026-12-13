@@ -194,6 +194,34 @@ the spread flips sign every bar while its size halves at that rate (about
 reported as not mean-reverting. λ = 0 gives 0; λ ≤ −1 is still `Infinity`
 and not mean-reverting.
 
+### Breaking — `analyzePair()` signals without look-ahead, and rolling z-scores warm up
+
+`analyzePair()` built its spread, z-scores and signals from one hedge
+ratio and one mean and standard deviation fitted on the whole sample, so a
+signal on one bar depended on later bars. On a 600-bar pair, the hedge
+ratio was 1.65 on the first 400 bars and 1.74 on all 600, and 5 of the 6
+signals before bar 400 were different when the later 200 bars were passed.
+`rollingWindow` only made the z-score rolling (10 of 31 signals still
+changed), and it gave a z-score from the first bar: with `rollingWindow: 2`
+the series started 0, ±1, ±1, ….
+
+- New option `hedgeRatioWindow`: the hedge ratio and intercept are
+  re-estimated on every bar from that many bars ending at it, and the
+  z-score uses `rollingWindow` (or the same window when it is 0). Each
+  bar's spread, z-score and signal then use only the data up to it: the
+  same 31 signals before bar 400 come out whether or not the later bars
+  are passed. `cointegration` and `meanReversion` still use the full-sample
+  fit. The default stays one full-sample fit; its signals describe the
+  sample and are not a backtest, as the docs now say.
+- With `rollingWindow`, `zScore`, `mean` and `stdDev` are `null` until the
+  window is full (and `spread` until `hedgeRatioWindow` is), and no signal
+  is given there. `SpreadPoint`'s fields are now `number | null`: code that
+  reads them needs a null check (`point.zScore?.toFixed(2)`).
+- `rollingWindow` must be a non-negative integer and `hedgeRatioWindow`
+  an integer from 3 up to the number of bars; other values throw a
+  `RangeError`. A fractional `rollingWindow` used to misplace the window,
+  and a `hedgeRatioWindow` of 1 or 2 would fit every bar exactly.
+
 ### Fixed — docs: the `alignSeries` recipe showed a week's close before it happened
 
 The recipe for putting a weekly indicator on daily bars (the cookbook,
