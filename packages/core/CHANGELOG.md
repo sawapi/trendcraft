@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-13
+
+This release adds pivot levels per day, week or month, the Ichimoku cloud
+ahead of the last candle, a Linear Regression band and a straight channel,
+and an ATR filter for fair value gaps. CVD now counts each bar's volume by
+its direction and can take lower-timeframe candles, so its values change,
+as do DeMark pivot values. Incremental Pivot Points and CVD snapshots need
+a re-warm. The CommonJS build is still shipped; it is removed in 0.8.0.
+
+**Most likely to affect you**
+
+| What | Was | Now |
+| --- | --- | --- |
+| `cvd()`, `cvdWithSignal()` and their presets | Volume split by where the close sat in the bar's range, the same as `adl()` | Each bar's whole volume signed by its direction; `adl()` gives the old split ([details](#breaking--cvd-counts-volume-by-bar-direction-takes-lower-timeframe-candles-and-an-anchor)) |
+| DeMark pivot values | Previous bar's close compared with the current bar's open | Previous period's close compared with its own open ([details](#fixed--demark-pivots-compared-the-wrong-open)) |
+| Incremental `pivotPoints` and `cvd` snapshots | Resumed | Refused with the re-warm error ([details](#breaking--incremental-pivotpoints-snapshots-need-a-re-warm)) |
+| The `linearRegression` preset | "Linear Regression Channel", a curved band | "Linear Regression Band" with residual standard deviation bands; the straight channel is `linearRegressionChannel` ([details](#breaking--linear-regression-a-band-and-a-channel)) |
+| The `pivotPoints` presets | Levels recomputed every bar, labelled `Pivot` | `period: 'auto'`, one level per day, week or month, labelled e.g. `Pivot(monthly)`; pass `period: 'bar'` for the old levels ([details](#changed--the-pivot-points-presets-use-the-periods)) |
+| The `keltner` presets' default `multiplier`, which charts fill in | 1.5 | 2, as `keltnerChannel()`; pass `multiplier: 1.5` to keep the old width ([details](#changed--the-keltner-channel-presets-use-a-multiplier-of-2)) |
+| Series labels, among others | `Stoch(14, 3)` (also for Fast and Slow), `CVD` (with signal), `Adaptive MA(10)`, `LinReg(14)`, `EMA Ribbon`, `Ichimoku` | `Stoch(14, 3, 3)`, `Fast Stoch(14, 3)`, `Slow Stoch(14, 3)`, `CVD + EMA(9)`, `KAMA + ER(10)`, `LinReg(14, 2)`, `EMA Ribbon(8, 13, 21, 34, 55)`, `Ichimoku(9, 26, 52)` ([details](#changed--stochastics-variants-cvd-with-a-signal-line-and-adaptive-ma-are-named-for-what-they-are)) |
+
 ### Fixed — docs: ten functions showed no documentation in editors
 
 The published type declarations had no JSDoc for `vwap`, `getSwingLows`,

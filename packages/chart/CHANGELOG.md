@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-13
+
+This release draws TrendCraft indicators the way they are read: the
+Ichimoku cloud ahead of the last bar, pivot levels per period, flat levels
+for ORB and swing points, the states of the volume and volatility
+indicators, Volume MA over the volume bars and a Heikin-Ashi chart type.
+Each built-in theme gets its own palette, and colours can name theme
+tokens. Six Breaking changes, and a few changed defaults, need a change on
+your side to keep the old result. The cloud ahead, period pivots, named EMA
+Ribbon lines and swept levels come from `trendcraft` 0.7.0; with an older
+`trendcraft` the chart draws without them. The CommonJS build is still shipped; its removal moves to 0.9.0.
+
+**Most likely to affect you**
+
+| What | Was | Now |
+| --- | --- | --- |
+| Series without a colour | A hex from one list for both themes; `SeriesHandle.config.color` a hex | A palette per theme; `config.color` is the token `'@palette.N'` ([details](#breaking--auto-assigned-colours-follow-the-theme)) |
+| Volatility Regime with `registerTrendCraftPresets()` | The ATR percentile under the key `value` | The average of the ATR and bandwidth percentiles under the key `percentile` ([details](#breaking--volatility-regime-plots-the-percentile-its-regime-is-classified-by)) |
+| Squeeze events passed to `connectSqueezeDots()` | Red and green dots | Red dots only; pass a per-bar `{ time, value }` state for the green release dot ([details](#breaking--squeeze-dots-draw-a-release-only-from-a-per-bar-state)) |
+| `zOrder: "below"` primitives | Drawn over the candles | Drawn under the candles; use `"above"` or `renderAbove` to draw over them ([details](#breaking--zorder-below-primitives-are-drawn-under-the-candles)) |
+| `fibExtension` drawings without `levels` | Eleven levels across the pane | Seven levels from point C; give `levels` to keep the others ([details](#breaking--fibonacci-extension-lines-start-at-c-with-fewer-default-levels)) |
+| Market Profile `widthFraction` | A share of the pane, default 0.15 | A share of each session, default 0.7 ([details](#breaking--market-profile-widthfraction-is-a-share-of-the-sessions-width)) |
+| Volume MA with `registerTrendCraftPresets()` | A pane of its own | Over the volume bars; pass `series: { pane: 'sub' }` to keep its own pane ([details](#changed--volume-ma-draws-over-the-volume-bars)) |
+
 ### Deprecated — the CommonJS build's removal moves to 0.9.0
 
 0.7.0 announced that the CommonJS build (the `.cjs` files and their
@@ -2524,6 +2548,7 @@ Initial public release.
 - `react` (optional, `>=19.0.0`) — required only when using the React wrapper.
 - `vue` (optional, `>=3.3.0`) — required only when using the Vue wrapper.
 
+[0.8.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.8.0
 [0.7.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.7.0
 [0.6.1]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.6.1
 [0.6.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.6.0
