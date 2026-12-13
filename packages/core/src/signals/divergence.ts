@@ -3,7 +3,7 @@
  * Detects divergence between price and indicators (OBV, RSI, MACD, etc.)
  */
 
-import { assertFiniteCandles, ensureNormalized } from "../core/normalize";
+import { ensureInTimeOrder, ensureNormalized } from "../core/normalize";
 import { macd } from "../indicators/momentum/macd";
 import { rsi } from "../indicators/momentum/rsi";
 import { obv } from "../indicators/volume/obv";
@@ -228,7 +228,7 @@ export function detectDivergence(
   indicator: number[],
   options: DivergenceOptions = {},
 ): DivergenceSignal[] {
-  assertFiniteCandles(candles);
+  candles = ensureInTimeOrder(candles);
   const {
     swingLookback = 5,
     minSwingDistance = 5,

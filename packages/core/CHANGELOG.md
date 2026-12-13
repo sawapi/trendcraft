@@ -2,6 +2,36 @@
 
 ## [Unreleased]
 
+### Fixed — candles in epoch milliseconds out of time order gave wrong values
+
+Batch functions sort candles whose times are seconds or date strings when
+they parse them, but candles already in epoch milliseconds were used in the
+order given. Candles newest first, or with one pair swapped, went through
+every calculation as they were: an SMA's last value was the first day's,
+and a cross was never found. Such input is now sorted into a copy before
+the calculation, as other input is; candles already in time order are used
+as they are, and the array passed in is never changed. Candles that share
+a time are kept, in their order. This covers the indicators and the
+functions that step through candles (`runBacktest`, scoring, screening,
+the optimizers and walk-forward, `resample`, the MTF context, event
+studies, pattern projections, and `report`, `backtestByRegime` and
+`scoreBacktestResult` with their `candles` option), so a backtest's bars
+and its indicators' values follow one order; their epoch-millisecond
+times are never reinterpreted. For unsorted input, index arguments
+(`explainSignal`, `calculateScore`, `traceCondition`, ...) and returned
+indices count in time order too, and `backtestByRegime` sorts its
+`regimes` labels the same way. The same unsorted array is sorted once and
+shared, so an indicator cache keyed by it keeps working. Through `@trendcraft/mcp`, `calc_indicator` and the
+signal tools get the same fix.
+
+Since the results follow time order, a result's `i`th value belongs to the
+`i`th candle in time order, which for unsorted input is not the `i`th
+candle passed in.
+
+`validateCandles()` reports each candle earlier than the one before it as
+an `order` error (a new `ValidationFinding` category), on by default and
+turned off with `order: false`.
+
 ### Fixed — `createStreamingMtf().peek()` put a new period's first candle in the previous period
 
 `peek(candle)` merged the candle into the higher-timeframe bar in progress

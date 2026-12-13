@@ -35,7 +35,10 @@ function withWarmup(extra: NormalizedCandle[]): NormalizedCandle[] {
     base.push(makeCandle(i, o, h, l, c, 1000));
     price += i % 2 === 0 ? 0.3 : -0.3;
   }
-  return [...base, ...extra.map((c, idx) => ({ ...c, time: 1000000 + (30 + idx) * 86400000 }))];
+  return [
+    ...base,
+    ...extra.map((c, idx) => ({ ...c, time: 1_700_000_000_000 + (30 + idx) * 86_400_000 })),
+  ];
 }
 
 describe("vsa", () => {

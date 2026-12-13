@@ -204,13 +204,19 @@ describe("partial exits pay for their own time", () => {
 });
 
 describe("a non-monotonic exit time cannot produce a credit", () => {
-  it("charges zero rather than negative interest", () => {
+  it("sorts a bar stamped out of order, so the exit never precedes the entry", () => {
     // Candle times are caller-supplied; an exit stamped before its entry
-    // would otherwise hand the account free money.
+    // would hand the account free money. runBacktest sorts the candles into
+    // time order first: the bar stamped a day early becomes the first bar,
+    // and the hold from bar 11 to bar 40 is charged like any other. The
+    // engine still clamps a negative hold to zero.
     const candles = flatCandles(60, MS_PER_HOUR).map((c, i) =>
       i === 40 ? { ...c, time: BASE_TIME - MS_PER_DAY } : c,
     );
-    expect(charged(candles, at(10), at(39))).toBeCloseTo(0, 6);
+    expect(charged(candles, at(10), at(39))).toBeCloseTo(
+      charged(flatCandles(60, MS_PER_HOUR), at(10), at(39)),
+      6,
+    );
   });
 });
 

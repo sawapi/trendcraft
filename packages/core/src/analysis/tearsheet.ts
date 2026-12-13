@@ -10,6 +10,7 @@
  */
 
 import { depthPercent } from "../backtest/drawdown-tracker";
+import { ensureInTimeOrder } from "../core/normalize";
 import { calculateDailyReturns } from "../optimization/metrics";
 import type { BacktestResult, NormalizedCandle } from "../types";
 import { assertPositive, assertRate } from "../utils/validate-number";
@@ -136,7 +137,7 @@ export type ReportOptions = {
  */
 export function report(result: BacktestResult, options: ReportOptions): TearsheetReport {
   const {
-    candles,
+    candles: givenCandles,
     initialCapital = result.initialCapital,
     riskFree = 0,
     periodsPerYear: periodsPerYearOption,
@@ -150,6 +151,8 @@ export function report(result: BacktestResult, options: ReportOptions): Tearshee
   assertPeriod("report rollingWindow", rollingWindow);
   assertRate("report riskFree", riskFree);
   assertRate("report requiredReturn", requiredReturn);
+  // runBacktest steps through the candles in time order; read them the same way.
+  const candles = ensureInTimeOrder(givenCandles);
 
   const rawReturns = calculateDailyReturns(result, candles, initialCapital);
   // A valid backtest with no trades produces no daily returns; keep the series

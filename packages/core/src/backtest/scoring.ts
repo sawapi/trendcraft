@@ -15,6 +15,7 @@
  * ```
  */
 
+import { ensureInTimeOrder } from "../core/normalize";
 import { calculateDailyReturns, calculateSharpeRatio } from "../optimization/metrics";
 import type { BacktestResult, NormalizedCandle } from "../types";
 
@@ -183,7 +184,9 @@ export function scoreBacktestResult(
   let sharpeRaw = result.sharpeRatio;
   if (options.candles && options.candles.length > 0) {
     const initialCapital = options.initialCapital ?? result.initialCapital;
-    const dailyReturns = calculateDailyReturns(result, options.candles, initialCapital);
+    // runBacktest steps through the candles in time order; read them the same way.
+    const candles = ensureInTimeOrder(options.candles);
+    const dailyReturns = calculateDailyReturns(result, candles, initialCapital);
     sharpeRaw = calculateSharpeRatio(dailyReturns);
   }
 
