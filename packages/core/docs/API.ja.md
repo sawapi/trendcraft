@@ -5936,16 +5936,18 @@ const restored = createSignalManager(options, state);
 
 ### バッチ処理
 
-#### `processSignalsBatch(signals, options?)`
+#### `processSignalsBatch(signals, options?, bars?)`
 
 シグナル配列にライフサイクルルールを一括適用。バックテスト後のポスト処理に便利。
+
+シグナルを出したローソク足を `bars` に渡すと、シグナルのない足も含めて 1 本ずつ進めるので、`cooldown.bars`・`debounce.bars`・`expiry.bars` はデータの足の数で数えられる（毎足 `onBar()` を呼んだときと同じ）。`bars` を省くと、シグナルのある時刻だけを足として扱うため、`bars` の設定はシグナルの回数を数えることになる。`ms` の設定はどちらでも時間で測る。
 
 ```typescript
 import { processSignalsBatch, type TradeSignal } from 'trendcraft';
 
 const allSignals: TradeSignal[] = [/* バックテストのシグナル */];
-const filtered = processSignalsBatch(allSignals, { cooldown: { bars: 3 } });
-// 3バー以内の重複シグナルを除去
+const filtered = processSignalsBatch(allSignals, { cooldown: { bars: 3 } }, candles);
+// 直前から 3 本以内に出た同じシグナルを除く
 ```
 
 ---

@@ -211,6 +211,59 @@ describe("processSignalsBatch", () => {
     expect(result.length).toBe(0);
   });
 
+  describe("with bars", () => {
+    const DAY = 86_400_000;
+    const bars = Array.from({ length: 80 }, (_, i) => ({ time: i * DAY }));
+
+    function streamEveryBar(
+      signalBars: number[],
+      options: Parameters<typeof createSignalManager>[0],
+    ) {
+      const manager = createSignalManager(options);
+      const out: TradeSignal[] = [];
+      for (const bar of bars) {
+        const index = bar.time / DAY;
+        const incoming = signalBars.includes(index) ? [makeSignal(bar.time)] : [];
+        out.push(...manager.onBar(incoming, bar.time));
+      }
+      return out.map((s) => s.time / DAY);
+    }
+
+    it("counts cooldown bars as bars of the data, not as signal occurrences", () => {
+      const signalBars = [0, 20, 40, 60];
+      const signals = signalBars.map((i) => makeSignal(i * DAY));
+      const filtered = processSignalsBatch(signals, { cooldown: { bars: 3 } }, bars);
+      expect(filtered.map((s) => s.time / DAY)).toEqual([0, 20, 40, 60]);
+      expect(filtered.map((s) => s.time / DAY)).toEqual(
+        streamEveryBar(signalBars, { cooldown: { bars: 3 } }),
+      );
+      // Same answer as the equivalent time-based cooldown
+      const byMs = processSignalsBatch(signals, { cooldown: { ms: 3 * DAY } }, bars);
+      expect(byMs.map((s) => s.time / DAY)).toEqual([0, 20, 40, 60]);
+    });
+
+    it("still suppresses a repeat inside the cooldown window", () => {
+      const signalBars = [0, 2, 3, 10];
+      const signals = signalBars.map((i) => makeSignal(i * DAY));
+      const filtered = processSignalsBatch(signals, { cooldown: { bars: 3 } }, bars);
+      expect(filtered.map((s) => s.time / DAY)).toEqual([0, 3, 10]);
+      expect(filtered.map((s) => s.time / DAY)).toEqual(
+        streamEveryBar(signalBars, { cooldown: { bars: 3 } }),
+      );
+    });
+
+    it("requires debounce bars to be consecutive bars of the data", () => {
+      const signals = [makeSignal(0), makeSignal(50 * DAY)];
+      const filtered = processSignalsBatch(signals, { debounce: { bars: 2 } }, bars);
+      expect(filtered).toEqual([]);
+      expect(streamEveryBar([0, 50], { debounce: { bars: 2 } })).toEqual([]);
+
+      const consecutive = [makeSignal(10 * DAY), makeSignal(11 * DAY)];
+      const activated = processSignalsBatch(consecutive, { debounce: { bars: 2 } }, bars);
+      expect(activated.map((s) => s.time / DAY)).toEqual([11]);
+    });
+  });
+
   it("groups signals at same time", () => {
     const signals = [
       makeSignal(1000, "BUY"),

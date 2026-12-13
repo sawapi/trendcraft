@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Fixed — `processSignalsBatch()` counted signals as bars
+
+`processSignalsBatch()` passed only the bars that had a signal to the
+signal manager, so `cooldown.bars`, `debounce.bars` and `expiry.bars`
+counted signal occurrences, not bars. With signals on bars 0, 20, 40 and
+60, `cooldown: { bars: 3 }` kept only bars 0 and 60, and
+`debounce: { bars: 2 }` activated a signal seen on bars 0 and 50.
+
+It now takes the candles as an optional third argument, `bars`, and steps
+through every one of them, so the result matches calling `onBar()` on every
+bar: all four signals are kept and the debounced one never activates.
+Without `bars` the old timeline (signal times only) is kept; the docs now
+say so. The `ms` settings were not affected.
+
 ### Added — `detectGaps` and `validateCandles` read a trading calendar
 
 `GapDetectionOptions` takes a `calendar`: any object with

@@ -5996,16 +5996,18 @@ const restored = createSignalManager(options, state);
 
 ### Batch Processing
 
-#### `processSignalsBatch(signals, options?)`
+#### `processSignalsBatch(signals, options?, bars?)`
 
 Applies lifecycle rules to an array of signals at once. Useful for backtest post-processing.
+
+Pass the candles the signals came from as `bars`. The manager then steps through every bar, including bars without a signal, so `cooldown.bars`, `debounce.bars` and `expiry.bars` count bars of the data, the same as calling `onBar()` on every bar. Without `bars`, only the distinct signal times make up the timeline, so the `bars` settings count signal occurrences. The `ms` settings are measured in time either way.
 
 ```typescript
 import { processSignalsBatch, type TradeSignal } from 'trendcraft';
 
 const allSignals: TradeSignal[] = [/* signals from backtest */];
-const filtered = processSignalsBatch(allSignals, { cooldown: { bars: 3 } });
-// Removes duplicate signals within 3-bar windows
+const filtered = processSignalsBatch(allSignals, { cooldown: { bars: 3 } }, candles);
+// Drops a repeat of the same signal within 3 candles of the last one
 ```
 
 ---
