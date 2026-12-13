@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Fixed — `createStreamingMtf().peek()` put a new period's first candle in the previous period
+
+`peek(candle)` merged the candle into the higher-timeframe bar in progress
+even when the candle starts the next period, so the higher-timeframe bar it
+previewed carried the new candle's prices under the previous period's time,
+and differed from what `next(candle)` then returned. It now completes the
+period in progress first, as `next()` does, and previews the new period's
+bar from the candle alone, stamped at the period's start. The first candle
+peeked before any `next()` is stamped at its period's start too, as `next()`
+stamps it.
+
+To give the same values as `next()` across a period boundary, an
+indicator's `create` must restore the state it is given (`create: (s) =>
+createSma({ period: 20 }, restoreState(s))`):
+`peek()` then runs a copy restored from the indicator's state, so the
+indicator itself is not changed. A factory that ignores the state, such as
+`create: () => createSma({ period: 20 })`, cannot be copied; its indicator
+peeks the new period's candle without the period just completed.
 ### Fixed — `createSignalEmitter` missed signals from stateful conditions
 
 `createSignalEmitter` evaluated the entry and exit conditions twice per
