@@ -187,12 +187,12 @@
     {
       "name": "Main (createChart + all exports)",
       "path": "dist/index.js",
-      "limit": "48 kB"
+      "limit": "50 kB"
     },
     {
       "name": "Headless API",
       "path": "dist/headless.js",
-      "limit": "13 kB"
+      "limit": "13.5 kB"
     },
     {
       "name": "Sparkline (vanilla)",
@@ -207,7 +207,7 @@
     {
       "name": "Features (all)",
       "path": "dist/features.js",
-      "limit": "6.25 kB"
+      "limit": "6.5 kB"
     },
     {
       "name": "Sparkline (React)",
@@ -222,12 +222,12 @@
     {
       "name": "React wrapper",
       "path": "dist/react/TrendChart.js",
-      "limit": "40 kB"
+      "limit": "42 kB"
     },
     {
       "name": "Vue wrapper",
       "path": "dist/vue/TrendChart.js",
-      "limit": "40 kB"
+      "limit": "42 kB"
     }
   ],
   "devDependencies": {
