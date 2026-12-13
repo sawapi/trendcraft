@@ -141,7 +141,8 @@ export function rsiDivergence(
 
   const rsiData = rsi(normalized, { period: 14 });
   const prices = normalized.map((c) => c.close);
-  const rsiValues = rsiData.map((d) => d.value ?? 50); // Use 50 as neutral if null
+  // Warm-up bars have no RSI: NaN keeps them out of every pivot window.
+  const rsiValues = rsiData.map((d) => d.value ?? Number.NaN);
 
   return detectDivergence(normalized, prices, rsiValues, options);
 }
@@ -176,7 +177,8 @@ export function macdDivergence(
 
   const macdData = macd(normalized);
   const prices = normalized.map((c) => c.close);
-  const macdValues = macdData.map((d) => d.value.macd ?? 0); // Use 0 as neutral if null
+  // Warm-up bars have no MACD: NaN keeps them out of every pivot window.
+  const macdValues = macdData.map((d) => d.value.macd ?? Number.NaN);
 
   return detectDivergence(normalized, prices, macdValues, options);
 }
@@ -196,7 +198,8 @@ export function macdDivergence(
  *
  * @param candles - Normalized candles (for timestamps)
  * @param prices - Price series (typically close prices)
- * @param indicator - Indicator series
+ * @param indicator - Indicator series. `NaN` marks a bar without a value (an
+ *   indicator's warm-up): no pivot is found in a window that contains one.
  * Each signal is anchored at its second pivot (`time`/`secondIdx`) but is only
  * knowable `swingLookback` bars later; `confirmedAt`/`confirmedIdx` carry that
  * decision time and are what causal consumers should act on. A divergence
@@ -358,7 +361,9 @@ function findSwingHighs(data: number[], lookback: number): SwingPoint[] {
 
     // Check if current point is higher than all points in lookback range
     for (let j = i - lookback; j <= i + lookback; j++) {
-      if (j !== i && data[j] >= data[i]) {
+      // A bar without a value (NaN, e.g. an indicator's warm-up) in the
+      // window means the comparison cannot be made: no pivot here.
+      if (!Number.isFinite(data[j]) || (j !== i && data[j] >= data[i])) {
         isHigh = false;
         break;
       }
@@ -383,7 +388,9 @@ function findSwingLows(data: number[], lookback: number): SwingPoint[] {
 
     // Check if current point is lower than all points in lookback range
     for (let j = i - lookback; j <= i + lookback; j++) {
-      if (j !== i && data[j] <= data[i]) {
+      // A bar without a value (NaN, e.g. an indicator's warm-up) in the
+      // window means the comparison cannot be made: no pivot here.
+      if (!Number.isFinite(data[j]) || (j !== i && data[j] <= data[i])) {
         isLow = false;
         break;
       }

@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Fixed — `rsiDivergence()` and `macdDivergence()` found pivots in the warm-up
+
+Both filled the indicator's warm-up bars with a neutral value (50 for RSI,
+0 for MACD) before looking for pivots, so in the first bars of the data an
+indicator pivot could be decided by comparing against values that never
+existed. The warm-up bars are now left without a value, and no pivot is
+found in a window that contains one; signals after the first windows are
+unchanged. `detectDivergence()` treats `NaN` in its `indicator` series the
+same way.
 ### Fixed — a `ManagedSession` risk guard did not count drawdown from the starting capital
 
 `createManagedSession()` never told its `RiskGuard` the starting capital.
