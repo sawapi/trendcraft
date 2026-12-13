@@ -41,13 +41,13 @@ export type SpreadPoint = {
 
 /** Mean reversion analysis result */
 export type MeanReversionResult = {
-  /** Half-life in bars (time for spread to revert halfway to mean) */
+  /** Half-life in bars of the deviation's size: -ln(2) / ln|lambda| for 0 < |lambda| < 1, 0 for lambda = 0, Infinity when |lambda| >= 1 */
   halfLife: number;
   /** Speed of mean reversion (lambda coefficient from AR(1) model) */
   lambda: number;
-  /** Is mean-reverting (halfLife > 0 and < reasonable threshold) */
+  /** Is mean-reverting (-1 < lambda < 1 and halfLife < maxHalfLife) */
   isMeanReverting: boolean;
-  /** Hurst exponent estimate */
+  /** Hurst exponent of the spread (variance of lagged differences): < 0.5 mean-reverting, ≈ 0.5 random walk */
   hurstExponent: number;
 };
 

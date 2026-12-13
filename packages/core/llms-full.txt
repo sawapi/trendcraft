@@ -1791,6 +1791,8 @@ const adf = adfTest(reg.residuals); // { adfStatistic, pValue, criticalValues, l
 // calculateSpread(seriesY, seriesX, hedgeRatio, intercept, times, options?)
 const spread = calculateSpread(pricesA, pricesB, reg.beta, reg.intercept, times);
 const mr = analyzeMeanReversion(spread.map(p => p.spread)); // { halfLife, lambda, isMeanReverting, hurstExponent }
+// hurstExponent: variance of lagged differences on the spread level (<0.5 mean-reverting, ~0.5 random walk)
+// halfLife: -ln2/ln|lambda| for 0 < |lambda| < 1 (negative lambda included), 0 for lambda = 0; confidenceFactor is clamped to [0, 1]
 ```
 
 Types: `PairsAnalysisResult`, `SpreadPoint`, `PairsSignal`, `MeanReversionResult`.

@@ -153,7 +153,10 @@ export function analyzePair(
     confidenceFactor = 0.3;
   } else {
     reason = `Viable pair: cointegrated (p=${adf.pValue.toFixed(3)}), half-life=${meanReversion.halfLife.toFixed(1)} bars, Hurst=${meanReversion.hurstExponent.toFixed(3)}.`;
-    confidenceFactor = Math.min(1, (1 - adf.pValue) * (1 - meanReversion.hurstExponent * 2));
+    confidenceFactor = Math.max(
+      0,
+      Math.min(1, (1 - adf.pValue) * (1 - meanReversion.hurstExponent * 2)),
+    );
   }
 
   return {

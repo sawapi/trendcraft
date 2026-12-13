@@ -8,62 +8,46 @@ import type { MeanReversionResult } from "../types/pairs";
 import { olsRegression } from "./regression";
 
 /**
- * Estimate Hurst exponent using rescaled range (R/S) analysis
+ * Estimate the Hurst exponent of a series from how the size of its
+ * changes grows with the horizon: `rms(x[t+τ] − x[t]) ∝ τ^H`, fitted over
+ * τ = 2…20 (fewer for short series) on a log-log scale.
  *
- * H < 0.5 indicates mean-reverting behavior
- * H = 0.5 indicates random walk
- * H > 0.5 indicates trending behavior
+ * The estimate works on the series level, so for a spread:
+ * - H < 0.5: mean-reverting (H ≈ 0 for a spread that is white noise)
+ * - H ≈ 0.5: random walk
+ * - H > 0.5: trending
+ *
+ * Rescaled-range (R/S) analysis is not used here: it expects the
+ * increments of a process, and applied to a stationary level it reports
+ * H above 0.5 even for a strongly mean-reverting spread.
  */
 function estimateHurst(series: number[]): number {
   const n = series.length;
-  if (n < 20) return 0.5;
+  const maxLag = Math.min(20, Math.floor(n / 4));
+  if (maxLag < 4) return 0.5;
 
-  const sizes: number[] = [];
-  const rsValues: number[] = [];
-
-  for (let size = 10; size <= Math.floor(n / 2); size = Math.floor(size * 1.5)) {
-    const numBlocks = Math.floor(n / size);
-    if (numBlocks < 1) break;
-
-    let rsSum = 0;
-    let validBlocks = 0;
-
-    for (let b = 0; b < numBlocks; b++) {
-      const block = series.slice(b * size, (b + 1) * size);
-      const mean = block.reduce((a, v) => a + v, 0) / block.length;
-
-      // Cumulative deviations
-      let cumDev = 0;
-      let maxDev = Number.NEGATIVE_INFINITY;
-      let minDev = Number.POSITIVE_INFINITY;
-      let sumSq = 0;
-
-      for (const v of block) {
-        cumDev += v - mean;
-        maxDev = Math.max(maxDev, cumDev);
-        minDev = Math.min(minDev, cumDev);
-        sumSq += (v - mean) ** 2;
-      }
-
-      const range = maxDev - minDev;
-      const stdDev = Math.sqrt(sumSq / block.length);
-
-      if (stdDev > 0) {
-        rsSum += range / stdDev;
-        validBlocks++;
-      }
+  const logLags: number[] = [];
+  const logStds: number[] = [];
+  for (let lag = 2; lag <= maxLag; lag++) {
+    // Mean square of the τ-differences, not demeaned: a spread has no drift
+    // to remove, and demeaning shrinks the long-lag values on short samples,
+    // which biases H low.
+    let sumSq = 0;
+    for (let i = lag; i < n; i++) {
+      const d = series[i] - series[i - lag];
+      sumSq += d * d;
     }
-
-    if (validBlocks > 0) {
-      sizes.push(Math.log(size));
-      rsValues.push(Math.log(rsSum / validBlocks));
+    const meanSquare = sumSq / (n - lag);
+    if (meanSquare > 0) {
+      logLags.push(Math.log(lag));
+      logStds.push(0.5 * Math.log(meanSquare));
     }
   }
 
-  if (sizes.length < 2) return 0.5;
+  if (logLags.length < 2) return 0.5;
 
-  // Linear regression: log(R/S) = H * log(n) + c
-  const { beta: hurst } = olsRegression(sizes, rsValues);
+  // Linear regression: log(std) = H * log(lag) + c
+  const { beta: hurst } = olsRegression(logLags, logStds);
   return Math.max(0, Math.min(1, hurst));
 }
 
@@ -71,7 +55,11 @@ function estimateHurst(series: number[]): number {
  * Analyze mean reversion properties of a spread series
  *
  * Uses AR(1) model: spread_t = lambda * spread_{t-1} + error
- * Half-life = -ln(2) / ln(lambda)
+ * Half-life = -ln(2) / ln|lambda| for 0 < |lambda| < 1 (a negative lambda
+ * flips the sign each bar while the size halves at that rate), 0 for
+ * lambda = 0, and Infinity for |lambda| >= 1.
+ * The Hurst exponent comes from the variance of lagged differences of the
+ * spread: below 0.5 for a mean-reverting spread, about 0.5 for a random walk.
  *
  * @param spreads - Spread values
  * @param maxHalfLife - Maximum half-life to consider mean-reverting (default: 100)
@@ -100,17 +88,22 @@ export function analyzeMeanReversion(spreads: number[], maxHalfLife = 100): Mean
   const x = spreads.slice(0, -1);
   const { beta: lambda } = olsRegression(x, y);
 
-  // Half-life
+  // Half-life of the deviation's size. A negative lambda flips the sign each
+  // bar while |lambda| still sets how fast the size shrinks; lambda = 0
+  // reverts within one bar; |lambda| >= 1 never reverts.
   const halfLife =
-    lambda < 1 && lambda > 0 ? -Math.log(2) / Math.log(lambda) : Number.POSITIVE_INFINITY;
+    Math.abs(lambda) < 1
+      ? lambda === 0
+        ? 0
+        : -Math.log(2) / Math.log(Math.abs(lambda))
+      : Number.POSITIVE_INFINITY;
 
-  // Hurst exponent (rescaled range method)
+  // Hurst exponent (variance of lagged differences on the spread level)
   const hurstExponent = estimateHurst(spreads);
 
-  // Primary criterion: AR(1) half-life within reasonable range
-  // Hurst exponent from R/S analysis can overestimate for short-memory processes,
-  // so we use it as supplementary evidence rather than a hard gate
-  const isMeanReverting = halfLife > 0 && halfLife < maxHalfLife && lambda < 1;
+  // Primary criterion: AR(1) half-life within reasonable range.
+  // The Hurst exponent is reported as supplementary evidence, not a gate.
+  const isMeanReverting = lambda > -1 && lambda < 1 && halfLife < maxHalfLife;
 
   return { halfLife, lambda, isMeanReverting, hurstExponent };
 }

@@ -388,4 +388,47 @@ describe("analyzePair", () => {
     const rollingMeans = new Set(resultRolling.spreadSeries.map((s) => s.mean.toFixed(6)));
     expect(rollingMeans.size).toBeGreaterThan(1);
   });
+
+  it("gives a cointegrated mean-reverting pair a Hurst below 0.5 and a positive confidence", () => {
+    const rng = seededRandom(1301);
+    const n = 500;
+    const pricesX: number[] = [100];
+    for (let i = 1; i < n; i++) pricesX.push(pricesX[i - 1] + normalRandom(rng));
+    let noise = 0;
+    const pricesY = pricesX.map((x) => {
+      noise = 0.5 * noise + normalRandom(rng);
+      return 2 * x + 10 + noise;
+    });
+
+    const result = analyzePair(
+      pricesY.map((value, time) => ({ time, value })),
+      pricesX.map((value, time) => ({ time, value })),
+    );
+
+    expect(result.assessment.isViable).toBe(true);
+    expect(result.meanReversion.hurstExponent).toBeLessThan(0.5);
+    expect(result.assessment.confidenceFactor).toBeGreaterThan(0);
+    expect(result.assessment.confidenceFactor).toBeLessThanOrEqual(1);
+  });
+
+  it("keeps confidenceFactor within [0, 1]", () => {
+    const rng = seededRandom(1302);
+    for (let k = 0; k < 100; k++) {
+      const n = 300;
+      const pricesX: number[] = [100];
+      for (let i = 1; i < n; i++) pricesX.push(pricesX[i - 1] + normalRandom(rng));
+      const lambda = k / 100;
+      let noise = 0;
+      const pricesY = pricesX.map((x) => {
+        noise = lambda * noise + normalRandom(rng);
+        return 1.5 * x + noise;
+      });
+      const { confidenceFactor } = analyzePair(
+        pricesY.map((value, time) => ({ time, value })),
+        pricesX.map((value, time) => ({ time, value })),
+      ).assessment;
+      expect(confidenceFactor).toBeGreaterThanOrEqual(0);
+      expect(confidenceFactor).toBeLessThanOrEqual(1);
+    }
+  });
 });

@@ -6834,7 +6834,10 @@ if (result.adfStatistic < result.criticalValues["5%"]) {
 
 ### `analyzeMeanReversion(spreads, maxHalfLife?)`
 
-AR(1)半減期とHurst指数（R/S分析）を使用した平均回帰特性の分析。
+AR(1) の半減期とスプレッドの Hurst 指数を使った平均回帰特性の分析。
+
+- `halfLife` は、乖離の大きさが半分になるまでの本数です。`0 < |lambda| < 1` のとき `-ln(2) / ln|lambda|`（`lambda` が負だと符号は毎本入れ替わりますが、大きさはこの速さで半分になります。`lambda = -0.9` で約 6.6 本）、`lambda = 0` のとき `0`、`|lambda| >= 1` のとき `Infinity` です。`isMeanReverting` は `-1 < lambda < 1` かつ `halfLife < maxHalfLife` です。
+- `hurstExponent` は、系列の変化の大きさが期間とともにどう増えるか（`x[t+τ] − x[t]` の二乗平均平方根 ∝ `τ^H`、τ = 2…20。短い系列では少なくする）から求めます。白色雑音のスプレッドでおよそ 0、平均回帰するスプレッドで 0.5 未満、ランダムウォークでおよそ 0.5 です。ランダムウォーク 500 本の平均は 500 本で 0.50、250 本で 0.49、100 本で 0.47、60 本で 0.455 で、短い標本ではやや低めに出ます。
 
 **戻り値:** `{ halfLife, lambda, isMeanReverting, hurstExponent }`
 

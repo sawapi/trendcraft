@@ -6898,7 +6898,10 @@ Calculate spread and z-scores between two price series given a hedge ratio.
 
 ### `analyzeMeanReversion(spreads, maxHalfLife?)`
 
-Analyze mean reversion properties using AR(1) half-life and Hurst exponent (R/S analysis).
+Analyze mean reversion properties using the AR(1) half-life and the Hurst exponent of the spread.
+
+- `halfLife` is the number of bars for a deviation's size to halve: `-ln(2) / ln|lambda|` for `0 < |lambda| < 1` (a negative `lambda` flips the sign every bar, and the size still halves at that rate: about 6.6 bars at `lambda = -0.9`), `0` for `lambda = 0` and `Infinity` for `|lambda| >= 1`. `isMeanReverting` is `-1 < lambda < 1` with `halfLife < maxHalfLife`.
+- `hurstExponent` comes from how the size of the series' changes grows with the horizon (root mean square of `x[t+τ] − x[t]` ∝ `τ^H`, τ = 2…20, fewer for short series): about 0 for a white-noise spread, below 0.5 for a mean-reverting one, about 0.5 for a random walk. Averaged over 500 random walks it is 0.50 at 500 bars, 0.49 at 250, 0.47 at 100 and 0.455 at 60, so short samples read slightly low.
 
 **Returns:** `{ halfLife, lambda, isMeanReverting, hurstExponent }`
 

@@ -170,6 +170,30 @@ Migration: nothing to change in code. Backtests with `slTpMode:
 "intraday"` and stops give different exits; re-run them if you compare
 against stored results.
 
+### Breaking — the pairs Hurst exponent reads below 0.5 for a mean-reverting spread
+
+`analyzeMeanReversion()` (and `analyzePair().meanReversion`) ran
+rescaled-range analysis on the spread level. R/S expects the increments of
+a process, so on a level it reported a mean-reverting spread as trending:
+averaged over 500 AR(1) spreads of 500 bars, `hurstExponent` was 0.56 for
+white noise, 0.66 for λ = 0.5, 0.86 for λ = 0.9 and 0.98 for a random
+walk. `assessment.confidenceFactor`, `(1 − p)(1 − 2H)`, then went negative
+for viable pairs: on 500 cointegrated pairs with an AR(1) λ = 0.5 spread,
+all 500 were viable and all had a negative factor (mean −0.31).
+
+The Hurst exponent now comes from how the size of the spread's changes
+grows with the horizon (root mean square of `x[t+τ] − x[t]` ∝ `τ^H`, for
+τ = 2…20): 0.00, 0.04, 0.32 and 0.50 for the same 500 spreads, and those
+500 pairs now average a factor of 0.92. `confidenceFactor` is also clamped
+to [0, 1]. Shorter samples read slightly low: averaged over the same 500
+random walks, H is 0.49 at 250 bars, 0.47 at 100 and 0.455 at 60.
+
+For a negative AR(1) coefficient the half-life is now `-ln(2) / ln|λ|`:
+the spread flips sign every bar while its size halves at that rate (about
+6.6 bars at λ = −0.9). It used to be `Infinity`, so such a spread was
+reported as not mean-reverting. λ = 0 gives 0; λ ≤ −1 is still `Infinity`
+and not mean-reverting.
+
 ### Fixed — docs: the `alignSeries` recipe showed a week's close before it happened
 
 The recipe for putting a weekly indicator on daily bars (the cookbook,
