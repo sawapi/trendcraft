@@ -371,7 +371,11 @@ too (see `addIndicator` in the API docs).
 
 `TimeScale.slotEndIndex` is new: one past the last bar slot in view,
 counting the empty slots after the last bar, where `endIndex` stops at the
-last bar.
+last bar. In the headless entry, `DataLayer.addSeries()` takes the values
+ahead as an optional fourth argument, and `DataLayer.futureSlots()` gives
+how many slots ahead the visible series need. `DataLayer.hasSeriesInPane()`
+is new too (whether a pane still holds a series), and
+`DataLayer.setBacktestResult()` takes `null` to clear the backtest.
 
 In live mode the cloud ahead stays whole: `connectIndicators` passes the
 streaming Ichimoku's `future()` with each update, so the 26 bars ahead
@@ -448,7 +452,9 @@ out to series without a colour of their own), `semantic` (`profit`,
 colour instead of giving one: `'@up'`, `'@down'`, `'@profit'`, `'@loss'`,
 `'@palette.2'` and so on. Tokens are resolved each time the chart draws,
 so `setTheme()` recolours them. `resolveThemeColor(color, theme)` returns
-the colour a token stands for, for renderer plugins.
+the colour a token stands for, for renderer plugins. The types are
+exported as `SemanticColors` (the `semantic` field) and `ThemeColorToken`
+(the token strings).
 
 `IndicatorHandle.colorSpec` is new: the colour as the series holds it. Pass
 it as `series.color` to keep an instance's colour across a remove + add.

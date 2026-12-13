@@ -309,13 +309,13 @@ chart.addBacktest(backtestResult);
 
 | Register function | Enables | Adds to a bundle (brotli) |
 |---|---|---|
-| `registerDrawingTools(chart)` | `addDrawing`, `setDrawingTool`, drawing hotkeys, the drawing auto-injection helpers | 1.8 kB |
-| `registerBacktest(chart)` | `addBacktest`, `addPatterns` | 1.3 kB |
-| `registerMarkers(chart)` | `addSignals`, `addTrades` | 0.6 kB |
+| `registerDrawingTools(chart)` | `addDrawing`, `setDrawingTool`, drawing hotkeys, the drawing auto-injection helpers | 2.0 kB |
+| `registerBacktest(chart)` | `addBacktest`, `addPatterns` | 2.3 kB |
+| `registerMarkers(chart)` | `addSignals`, `addTrades` | 0.7 kB |
 | `registerScores(chart)` | `addScores` | 0.2 kB |
-| `registerAll(chart)` | all of the above | 3.8 kB |
+| `registerAll(chart)` | all of the above | 4.9 kB |
 
-Sizes are the increase over a bundle of everything `@trendcraft/chart` exports (41.5 kB), measured with esbuild (minified, brotli level 11).
+Sizes are the increase over a bundle of everything `@trendcraft/chart` exports (48.1 kB), measured with esbuild (minified, brotli level 11).
 
 Registering twice is harmless. In React and Vue, pass the functions as the `features` prop (see [Framework wrappers](#framework-wrappers)).
 

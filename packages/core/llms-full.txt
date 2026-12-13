@@ -172,6 +172,12 @@ Donchian Channel. Default period: 20.
 
 Returns `Series<{ upper, middle, lower }>` (all `number | null`).
 
+### `historicalVolatility(candles, { period?, annualFactor?, source? })`
+Close-to-close volatility: sample stddev of log returns over `period` (default 20), annualized, in percent. `annualFactor` = bars per year (default 252 for daily stock bars; 365 for daily crypto, 252 × bars per session for intraday).
+
+### `garmanKlass(candles, { period?, annualFactor? })`
+Garman-Klass volatility from each bar's OHLC, annualized, in percent. Defaults 20 / 252; `annualFactor` as for `historicalVolatility`.
+
 ### `keltnerChannel(candles, { emaPeriod?, atrPeriod?, multiplier? })`
 Keltner Channel. Defaults: 20/10/2.
 

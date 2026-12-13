@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Changed — indicator values and descriptions from trendcraft 0.7
+
+This release depends on trendcraft 0.7, and `calc_indicator`, the signal
+tools and the indicator manifest serve what it computes and describes.
+`calc_indicator` returns different DeMark pivot point values. The
+manifest describes the new behaviour of CVD (now volume signed by bar
+direction, no longer the same as ADL) and Linear Regression (a band of
+residual standard deviations), which `calc_indicator` does not compute.
+Manifest entries changed for adaptiveMa (display name "KAMA + ER"),
+Linear Regression, Ichimoku, Pivot Points, Fair Value Gap, ATR Stops, CVD,
+CVD with signal and the volatility indicators (Historical Volatility,
+Garman-Klass, EWMA volatility), with new or changed parameter hints
+(`anchor`, `lowerTimeframeCandles`, `session`, `stdDev`, `period`,
+`annualFactor`, `periodsPerYear`, `minGapAtr`). See trendcraft's CHANGELOG
+for each change.
+
 ### Deprecated — the CommonJS build, to be removed with trendcraft 0.8.0
 
 The package ships an ESM build and a CommonJS build (the `.cjs` files and

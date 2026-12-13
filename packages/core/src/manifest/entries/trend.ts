@@ -79,6 +79,7 @@ export const TREND_MANIFESTS: IndicatorManifest[] = [
       "Originally designed for daily Japanese equities; default 9/26/52 is widely cited as reflecting Japan's historical 6-day trading week — tuning needed elsewhere",
       "Cross signals inside the cloud are weak/neutral; treat thin clouds as weak S/R",
       "Ignoring the Chikou span often leads to false-confidence entries against the longer-term picture",
+      "The cloud ahead of the last bar (Senkou A/B plotted `displacement` bars forward, 26 by default) is in the result's non-enumerable `future` property, not in the rows: a spread, `JSON.stringify` or an MCP response drops it. Read `ichimoku(candles).future` directly",
     ],
     synergy: [
       "Use Kijun-sen as a dynamic trailing stop rather than Tenkan (less noisy)",
