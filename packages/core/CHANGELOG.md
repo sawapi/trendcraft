@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Fixed — `createSignalEmitter` missed signals from stateful conditions
+
+`createSignalEmitter` evaluated the entry and exit conditions twice per
+candle, once in its trading session and again in a second pipeline built
+from the same options, which shared the conditions. A condition that keeps
+state between bars, such as `crossOver` or `crossUnder`, had already seen
+the bar when the second pipeline evaluated it, so the cross never fired
+there and `onSignal` was never called, while the session's `entry` event
+for the same bar was. `onSignal` now gets the signals of the session's own
+pipeline, so it is called on the bars of the session's `entry`, `exit` and
+`signal` events, with a copy of the snapshot those events hold. The events `onTrade()` and `close()` return do not change.
+
 ## [0.7.0] - 2026-12-13
 
 This release adds pivot levels per day, week or month, the Ichimoku cloud
