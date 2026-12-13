@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Fixed — `calculateRuntimeMetrics()` reported the wrong maximum drawdown percent
+
+`maxDrawdownPercent` was the percentage at the largest fall in money, not
+the deepest fall in percent. After an account has grown, a larger dollar
+fall can be a smaller percentage: equity going 100k, 70k, 1,000k, 880k
+reported 12% where the deepest fall was 30%, the figure `runBacktest`
+gives for the same path. The two are now tracked apart, and
+`calmarRatio`, which divides by it, changes with it.
 ### Fixed — `stitchOosEquity()` levered every trade up to the whole account
 
 `stitchOosEquity()` compounded each out-of-sample trade's `returnPercent`
