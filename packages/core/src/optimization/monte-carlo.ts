@@ -17,10 +17,11 @@ import {
 } from "../analysis/return-metrics";
 import { depthPercent } from "../backtest/drawdown-tracker";
 import { mulberry32 } from "../core/random";
-import type { BacktestResult, Trade } from "../types";
+import type { BacktestResult } from "../types";
 import type { MetricStatistics, MonteCarloOptions, MonteCarloResult } from "../types/optimization";
 import { err, ok, type Result, tcError } from "../types/result";
 import { assertOneOf, keywords } from "../utils/validate-keyword";
+import { type AccountTrade, toAccountReturns } from "./account-returns";
 
 const METHODS = keywords<NonNullable<MonteCarloOptions["method"]>>()(["shuffle", "bootstrap"]);
 
@@ -128,48 +129,10 @@ export function calculateStatistics(values: number[]): MetricStatistics {
 }
 
 /**
- * A trade reduced to what the resampler needs: its dollar P&L and its
- * return on account equity at the time it was taken.
- */
-type ResampleTrade = {
-  pnl: number;
-  accountReturn: number;
-};
-
-/**
- * Express each trade as a return on account equity rather than on its own
- * notional.
- *
- * `Trade.returnPercent` is P&L over the position's cost basis, so it only
- * equals the account's return when the whole account is in the trade
- * (`full-capital` sizing, no scale-outs). Compounding it against full equity
- * levers every other sizing up to 100% — a 20%-of-equity position that lost
- * 6.87% on its notional moved the account by -1.37%, not -6.87%. Dividing
- * the dollar P&L by the realised equity before the trade gives the account
- * return for any sizing, and treats each scale-out slice as the account
- * move it actually was instead of re-applying the per-share return per slice.
- *
- * Equity is reconstructed as `initialCapital` plus the realised P&L of the
- * preceding trades, in the order the backtest closed them. `Trade.return`
- * carries every cost of the round trip (both commissions, tax and margin
- * interest), so the unshuffled path ends at the engine's own final capital.
- */
-function toAccountReturns(trades: Trade[], initialCapital: number): ResampleTrade[] {
-  let equity = initialCapital;
-  return trades.map((trade) => {
-    // An account at or below zero has nothing left to return on; any further
-    // trade is recorded as a total loss rather than a division by <= 0.
-    const accountReturn = equity > 0 ? Math.max(-1, trade.return / equity) : -1;
-    equity += trade.return;
-    return { pnl: trade.return, accountReturn };
-  });
-}
-
-/**
  * Recalculate metrics from resampled trades
  */
 function recalculateMetricsFromTrades(
-  trades: ResampleTrade[],
+  trades: AccountTrade[],
   initialCapital: number,
   periodsPerYear: number,
 ): {

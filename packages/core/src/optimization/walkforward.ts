@@ -17,6 +17,7 @@ import type {
   WalkForwardResult,
 } from "../types/optimization";
 import { err, ok, type Result, tcError } from "../types/result";
+import { toAccountReturns } from "./account-returns";
 import { DEFAULT_BACKTEST_CAPITAL } from "./constants";
 import { generateParameterCombinations, gridSearch, type StrategyFactory } from "./grid-search";
 import { assertOptimizerKeywords, calculateAllMetrics } from "./metrics";
@@ -530,14 +531,14 @@ export function wfeRatio(result: WalkForwardResult): number {
  * every period's out-of-sample trades in chronological order and
  * compounds each trade's return, so the curve shows the intra-period
  * path — the canonical "stitched OOS equity" used to visualize walk-
- * forward robustness. Points are placed at trade exits, the finest
- * granularity the walk-forward result carries (per-candle marks are not
- * retained on the period backtests).
+ * forward robustness. Points are placed at trade exits; for a per-bar
+ * curve, chain the period backtests' own `equityCurve`.
  *
- * Each trade is compounded against the running equity
- * (`equity *= 1 + returnPercent/100`), matching the full-capital
- * trade-compounding convention used elsewhere in the library (e.g. the
- * Monte Carlo resampler). A leading anchor point at the first period's
+ * Each trade is compounded as the move it made on its period's account:
+ * its dollar P&L (`Trade.return`, after costs) over that account's equity
+ * before it. With non-overlapping windows the curve then ends where the
+ * period backtests' own final capitals, chained, end, whatever the
+ * position sizing. A leading anchor point at the first period's
  * `testStart` with the initial capital starts the curve.
  *
  * Trades from every period are merged and sorted globally by exit time
@@ -572,16 +573,26 @@ export function stitchOosEquity(
     curve.push({ time: firstPeriod.testStart, equity });
   }
 
-  // Merge every period's out-of-sample trades and sort by exit time
-  // globally. Sorting per period would leave the curve non-chronological
-  // when test windows overlap (a later period can hold trades that
-  // exited before the previous period's last trade).
-  const trades = result.periods
-    .flatMap((period) => period.testBacktest.trades)
+  // Each trade's move on its period's account: its dollar P&L over that
+  // account's equity before it, in the order the period closed them.
+  // `returnPercent` is on the position's own cost, so compounding it into
+  // the account would lever any sizing below the full account up to 100%.
+  // Then merge every period's trades and sort by exit time globally.
+  // Sorting per period would leave the curve non-chronological when test
+  // windows overlap (a later period can hold trades that exited before the
+  // previous period's last trade).
+  const moves = result.periods
+    .flatMap((period) => {
+      const { trades, initialCapital: periodCapital } = period.testBacktest;
+      return toAccountReturns(trades, periodCapital).map((t, i) => ({
+        exitTime: trades[i].exitTime,
+        accountReturn: t.accountReturn,
+      }));
+    })
     .sort((a, b) => a.exitTime - b.exitTime);
-  for (const trade of trades) {
-    equity += equity * (trade.returnPercent / 100);
-    curve.push({ time: trade.exitTime, equity });
+  for (const move of moves) {
+    equity += equity * move.accountReturn;
+    curve.push({ time: move.exitTime, equity });
   }
 
   return curve;

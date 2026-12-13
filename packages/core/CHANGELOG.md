@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Fixed — `stitchOosEquity()` levered every trade up to the whole account
+
+`stitchOosEquity()` compounded each out-of-sample trade's `returnPercent`
+into the account. That is the return on the position's own cost, so with
+any sizing below the full account it overstated every gain and loss: with
+25% of the account per position, a trade that lost 5.41% on its position
+moved the curve by -5.41% instead of -1.35%, and a run that really ended at
+94,219 was drawn ending at 77,974. Each trade now moves the curve by its
+dollar P&L over its period's account equity before it, so with
+non-overlapping windows the curve ends where the period backtests' final
+capitals, chained, end. The old curve was also wrong with full-capital
+sizing whenever a position was closed in parts: every slice carries the
+whole position's return, so each scale-out compounded it again. Only
+full-capital sizing with no partial exits and no costs gives the same
+curve as before.
+
 ### Fixed — the Monte Carlo shuffle verdict compared two different drawdowns
 
 `runMonteCarloSimulation()` measures each resampled drawdown on the equity

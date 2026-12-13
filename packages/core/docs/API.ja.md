@@ -4334,6 +4334,8 @@ if (Number.isFinite(wfe) && wfe >= 0.5) console.log(`堅牢: WFE ${(wfe * 100).t
 
 // 各期間のアウトオブサンプルトレードを 1 本の連続エクイティカーブに連結する。
 // トレード 1 件につき 1 点（先頭に最初の期間の testStart のアンカー点を追加）。
+// 各トレードは、その損益を期間の口座の資産で割った率で曲線を動かすので、
+// 建玉の大きさによらず口座の動きをたどる。
 const curve = stitchOosEquity(wf, 100_000); // -> Array<{ time: number; equity: number }>
 ```
 
