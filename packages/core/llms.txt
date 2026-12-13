@@ -465,10 +465,15 @@ const spread = zipSeries(sma5, sma25, (fast, slow) =>
 const normalized = mapSeries(rsi14, (val) => (val !== null ? val / 100 : null));
 const oversold = filterSeries(rsi14, (val) => val !== null && val < 30);
 
-// Align a weekly series onto daily timestamps
+// Align a weekly series onto daily timestamps. A weekly bar is stamped at its
+// first day but known only once the week closes: stamp each value at the next
+// week's start so a day sees only closed weeks.
 const weeklySma = sma(resample(dailyCandles, 'weekly'), { period: 20 });
 const dailySma = sma(dailyCandles, { period: 20 });
-const aligned = alignSeries(weeklySma, dailySma);
+const closedWeeklySma = weeklySma
+  .slice(0, -1)
+  .map((point, i) => ({ time: weeklySma[i + 1].time, value: point.value }));
+const aligned = alignSeries(closedWeeklySma, dailySma);
 ```
 
 ### Trade Analysis

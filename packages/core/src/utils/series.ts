@@ -209,6 +209,12 @@ export function filterSeries<T>(
  * For each timestamp in the target, finds the matching or most recent prior value in the source.
  * Useful for aligning higher-timeframe indicators to lower-timeframe data.
  *
+ * It matches by time only. A bar from `resample` is stamped at the start of
+ * its period but is only complete at its end, so aligning it as it is shows
+ * a week's close on every day of that week, before it happened. Stamp each
+ * higher-timeframe value at the start of the next period first, as below,
+ * so a lower-timeframe bar sees only periods that have closed.
+ *
  * @param source - Source series to align
  * @param target - Target series providing the timestamps
  * @returns Aligned series matching target timestamps
@@ -221,8 +227,13 @@ export function filterSeries<T>(
  * const weeklySma = sma(weeklyCandles, { period: 20 });
  * const dailySma = sma(dailyCandles, { period: 20 });
  *
- * // Align weekly SMA to daily timestamps
- * const dailyAlignedWeeklySma = alignSeries(weeklySma, dailySma);
+ * // Each weekly value becomes known when the week closes: stamp it at the
+ * // start of the next week, then align to daily timestamps
+ * const closedWeeklySma = weeklySma.slice(0, -1).map((point, i) => ({
+ *   time: weeklySma[i + 1].time,
+ *   value: point.value,
+ * }));
+ * const dailyAlignedWeeklySma = alignSeries(closedWeeklySma, dailySma);
  * ```
  */
 export function alignSeries<T>(source: Series<T>, target: Series<unknown>): Series<T | null> {
