@@ -43,6 +43,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with no such candle are left out, and for `setData`, points after the
   last candle are kept for the bars still to come, as before. Squeeze dots
   still use the `candles` you pass to decide which bar follows a squeeze.
+- **Live `connectIndicators` no longer puts bars still to come into the
+  history.** In live mode the connection merged `candles` with the live
+  source's completed candles and kept all of them, so passing a replay's
+  full candle array gave every indicator computed from that history the
+  bars not yet played. With 200 candles, 120 seeded and 3 played, the
+  zigzag series had 203 points, and 24 of the 123 bars on the chart
+  differed from zigzag computed on the played bars (the last one showed a
+  pivot at 112.02 where the played bars give none); each played bar was
+  appended after the 200, out of time order. The connection now leaves out the candles after the source's last
+  completed one (with no completed candle, from its forming candle on) and
+  warns once on the console; a completed bar replaces the bar with its
+  time, and one older than the last bar with no bar of its own is left
+  out.
 
 ### Changed — size limits for the next release
 

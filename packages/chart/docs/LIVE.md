@@ -187,6 +187,10 @@ Each `add` call:
 
 1. Registers the incremental factory on `live`.
 2. Backfills the series from `candles` (and optionally `live.completedCandles`).
+   Candles after the live source's last completed candle are left out of
+   this history, with a console warning: the source has not reached those
+   bars, so indicators must not see them. For a replay, pass its seed
+   candles.
 3. Subscribes to `live.on('tick')` to push incremental updates to the chart.
 
 Ichimoku keeps its whole cloud ahead in live mode: on each tick the
