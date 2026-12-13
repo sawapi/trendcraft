@@ -226,17 +226,21 @@ export type SlTpMode = "intraday" | "close-only";
 export type BacktestSizingContext = {
   /** Current cash equity before the entry (compounding basis) */
   equity: number;
-  /** Slippage-adjusted entry price */
+  /** Slippage-adjusted fill price */
   entryPrice: number;
   /** Shares a full-capital entry would buy after commission (the engine's default policy) */
   proposedShares: number;
   /** Position direction for this backtest */
   direction: PositionDirection;
-  /** ATR(14) value at the entry bar, or null during warmup */
+  /**
+   * ATR(14) at the signal bar, or null during warmup. With `next-bar-open`
+   * or an order type the fill comes on a later bar, whose range is not
+   * known when the order is placed.
+   */
   atr: number | null;
-  /** Entry bar candle */
+  /** Signal bar candle (the bar the entry was decided on) */
   candle: NormalizedCandle;
-  /** Entry bar index */
+  /** Signal bar index */
   index: number;
   /**
    * Trades closed so far in this backtest run. A live view of the trade
@@ -263,8 +267,8 @@ export type BacktestSizingContext = {
  *   A long stop at or below zero (`stopLoss >= 100`) is sized as a stop at 0,
  *   i.e. a share can lose its whole price.
  * - `atr-based`: risk `riskPercent` of equity against an ATR-derived stop
- *   distance (`atrValue × atrMultiplier`). Entries are skipped while ATR is
- *   still warming up.
+ *   distance (`atrValue × atrMultiplier`), with ATR taken at the signal bar.
+ *   Entries are skipped while ATR is still warming up.
  * - `kelly`: Kelly criterion with user-supplied statistics. Entries are
  *   skipped when the Kelly fraction is zero or negative (no edge).
  * - `custom`: per-entry callback returning the number of shares; return 0

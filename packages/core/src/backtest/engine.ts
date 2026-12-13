@@ -513,6 +513,11 @@ export function runBacktest(
   /**
    * Open a position given entry price and ATR. Returns the created position or null
    * if volume constraint prevents the trade.
+   *
+   * `signalIndex` is the bar the entry was decided on. Sizing reads its ATR
+   * and candle, never the fill bar's: when the order fills on a later bar,
+   * that bar's high, low and close (and an ATR that includes them) are not
+   * known when the order is placed.
    */
   function openPositionFromEntry(
     entryPrice: number,
@@ -521,7 +526,7 @@ export function runBacktest(
     initialHigh: number,
     initialLow: number,
     candle: NormalizedCandle,
-    barIndex: number,
+    signalIndex: number,
     allowPartialFill?: boolean,
   ): Position | null {
     const availCap = getAvailableCapital();
@@ -551,9 +556,9 @@ export function runBacktest(
           entryPrice,
           proposedShares: fullCapitalShares,
           direction: dir,
-          atr: sizingAtrSeries ? (sizingAtrSeries[barIndex]?.value ?? null) : null,
-          candle,
-          index: barIndex,
+          atr: sizingAtrSeries ? (sizingAtrSeries[signalIndex]?.value ?? null) : null,
+          candle: candles[signalIndex],
+          index: signalIndex,
           closedTrades: trades,
         },
         stopDistance,
@@ -662,7 +667,7 @@ export function runBacktest(
             fillPrice,
             fillPrice,
             candle,
-            i,
+            pendingOrder.signalIndex,
             pendingOrder.allowPartialFill,
           );
           if (opened) {
@@ -685,7 +690,7 @@ export function runBacktest(
         candle.high,
         candle.low,
         candle,
-        i,
+        pendingEntry.signalIndex,
       );
       if (opened) {
         position = opened;

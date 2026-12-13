@@ -3117,9 +3117,9 @@ const result = runBacktest(candles, entry, exit, {
 | `'full-capital'` | — | 全額投入（デフォルト、従来動作） |
 | `'fixed-fractional'` | `fractionPercent` | 現在資金の固定割合を投入 |
 | `'risk-based'` | `riskPercent` | 設定済みストップ（`stopLoss` または `atrRisk.atrStopMultiplier`）に対して資金の一定割合をリスクに取る。ストップ未設定時は full-capital にフォールバック。ロングのストップが 0 以下になる場合（`stopLoss >= 100`）は、ストップを 0 とみなしてサイジングする |
-| `'atr-based'` | `riskPercent`, `atrMultiplier?` (2), `atrPeriod?` (14) | ATR由来のストップ距離に対してリスクを取る。ATRウォームアップ中のエントリーはスキップ |
+| `'atr-based'` | `riskPercent`, `atrMultiplier?` (2), `atrPeriod?` (14) | ATR由来のストップ距離に対してリスクを取る。ATR はシグナルの足の値を使う。ATRウォームアップ中のエントリーはスキップ |
 | `'kelly'` | `winRate`, `winLossRatio`, `kellyFraction?` (0.5), `maxKellyPercent?` (25) | ユーザー指定の統計値によるケリー基準。エッジがない場合はエントリーをスキップ |
-| `'custom'` | `calculate(ctx)` | エントリーごとのコールバック。`BacktestSizingContext`（現在資金、エントリー価格、全額投入時の株数、ATR、約定済みトレード）を受け取り株数を返す。0を返すとスキップ |
+| `'custom'` | `calculate(ctx)` | エントリーごとのコールバック。`BacktestSizingContext`（現在資金、約定価格、全額投入時の株数、シグナルの足のローソク足・インデックス・ATR、約定済みトレード）を受け取り株数を返す。0を返すとスキップ |
 
 リスク量は常に現在の（複利の）現金資金を基準に計算され、結果は買付余力に
 クランプされます。`margin` 設定時は `risk-based` / `atr-based` が買付余力
@@ -3129,6 +3129,11 @@ const result = runBacktest(candles, entry, exit, {
 `result.settings.sizing` に丸ごと記録されます（`custom` はメソッド名のみ）。
 Strategy JSON では `backtest.sizing` に `custom` 以外のメソッドを指定
 できます（コールバックはシリアライズ不可のため）。
+
+サイジングはエントリーを決めた足の情報で行います。`fillMode: 'next-bar-open'`
+や `orderType` では後の足で約定し、その足の高値・安値・終値は注文の時点では
+わからないため、`atr-based` と `custom` はシグナルの足の ATR とローソク足を
+使います。約定の足から使うのは約定価格だけです。
 
 #### 先読みバイアス対策
 

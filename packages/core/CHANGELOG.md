@@ -101,6 +101,27 @@ instead. Other metrics are unchanged.
 Migration: nothing to change in code. Runs optimized on `maxDrawdown` now
 return the shallowest drawdown; re-run them if you stored their results.
 
+### Breaking — `atr-based` and `custom` sizing read the fill bar's range
+
+With `fillMode: "next-bar-open"` or an `orderType`, `runBacktest()` sized
+an entry with the ATR and candle of the bar it filled on. That bar's high,
+low and close, and an ATR that includes them, are not known when the order
+is placed, and a wide fill bar shrank the position after the fact: on flat
+bars with ATR 2, widening only the fill bar to 70–130 cut an `atr-based`
+entry (1% risk, 2× ATR) from 2,500 shares to about 814.
+
+Sizing now uses the signal bar, the bar the entry was decided on: its ATR
+for `atr-based`, and its candle, index and ATR in the `custom` callback's
+context (`ctx.index` is the signal bar, one before the fill with
+`next-bar-open`). `ctx.entryPrice` is still the fill price. `same-bar-close`
+entries are unchanged, since there the signal bar is the fill bar.
+
+Migration: a `custom` callback that reads `candles[ctx.index]`, `ctx.candle`
+or `ctx.atr` now sees the signal bar. With `next-bar-open`, the fill bar is
+`ctx.index + 1`, and `ctx.entryPrice` is the fill price (that bar's open
+with slippage). Reading that bar's high, low or close sizes on prices not
+known when the order is placed.
+
 ### Fixed — docs: the `alignSeries` recipe showed a week's close before it happened
 
 The recipe for putting a weekly indicator on daily bars (the cookbook,

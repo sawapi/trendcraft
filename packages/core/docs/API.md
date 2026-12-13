@@ -3146,9 +3146,9 @@ const result = runBacktest(candles, entry, exit, {
 | `'full-capital'` | — | Deploy all available capital (default, legacy behavior) |
 | `'fixed-fractional'` | `fractionPercent` | Deploy a fixed percentage of current equity |
 | `'risk-based'` | `riskPercent` | Risk a percentage of equity against the configured stop (`stopLoss`, or `atrRisk.atrStopMultiplier`). Falls back to full-capital when no stop is configured. A long stop at or below zero (`stopLoss >= 100`) is sized as a stop at 0 |
-| `'atr-based'` | `riskPercent`, `atrMultiplier?` (2), `atrPeriod?` (14) | Risk against an ATR-implied stop distance. Entries are skipped while ATR is warming up |
+| `'atr-based'` | `riskPercent`, `atrMultiplier?` (2), `atrPeriod?` (14) | Risk against an ATR-implied stop distance, with ATR taken at the signal bar. Entries are skipped while ATR is warming up |
 | `'kelly'` | `winRate`, `winLossRatio`, `kellyFraction?` (0.5), `maxKellyPercent?` (25) | Kelly criterion from user-supplied statistics. Entries are skipped when there is no positive edge |
-| `'custom'` | `calculate(ctx)` | Per-entry callback receiving a `BacktestSizingContext` (current equity, entry price, proposed full-capital shares, ATR, closed trades so far). Return the share count, or 0 to skip the entry |
+| `'custom'` | `calculate(ctx)` | Per-entry callback receiving a `BacktestSizingContext` (current equity, fill price, proposed full-capital shares, the signal bar's candle, index and ATR, closed trades so far). Return the share count, or 0 to skip the entry |
 
 All sized methods compute their risk on current (compounding) cash equity
 and are clamped to available buying power — with `margin` configured,
@@ -3158,6 +3158,11 @@ buying-power cap. Shares stay fractional, and sizing composes with
 `maxVolumePercent` is a finite number above 0). The full sizing config is
 recorded in `result.settings.sizing`. In strategy JSON, set `backtest.sizing`
 with any method except `custom` (callbacks are not serializable).
+
+Sizing reads the bar the entry was decided on. With `fillMode: 'next-bar-open'`
+or an `orderType`, the order fills on a later bar whose high, low and close are
+not known when it is placed, so `atr-based` and `custom` use the signal bar's
+ATR and candle; only the fill price comes from the fill bar.
 
 #### Look-Ahead Bias Prevention
 
