@@ -110,3 +110,27 @@ describe("calculateRuntimeMetrics", () => {
     expect(metrics.recoveryFactor).toBe(2);
   });
 });
+
+describe("maxDrawdownPercent is the deepest fall in percent", () => {
+  // 100k -> 70k -> 1,000k -> 880k: the largest fall in money is 120k (12%)
+  // after the account grew, but the deepest in percent is the first, 30%.
+  const DAY = 86_400_000;
+  const trades = [-30_000, 930_000, -120_000].map((r, i) =>
+    makeTrade({
+      return: r,
+      returnPercent: r / 1_000,
+      entryTime: i * 30 * DAY,
+      exitTime: (i * 30 + 20) * DAY,
+    }),
+  );
+  const metrics = calculateRuntimeMetrics(trades, { initialCapital: 100_000 });
+
+  it("keeps the money and the percent figures apart", () => {
+    expect(metrics.maxDrawdown).toBe(120_000);
+    expect(metrics.maxDrawdownPercent).toBeCloseTo(30, 10);
+  });
+
+  it("divides the Calmar ratio by the percent figure", () => {
+    expect(metrics.calmarRatio).toBeCloseTo(metrics.annualizedReturnPercent / 30, 10);
+  });
+});

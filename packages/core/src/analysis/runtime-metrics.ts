@@ -38,7 +38,10 @@ export type RuntimeMetrics = TradeStats & {
   calmarRatio: number;
   /** Maximum drawdown in absolute value */
   maxDrawdown: number;
-  /** Maximum drawdown as percentage from peak */
+  /**
+   * Deepest fall from a peak, in percent of that peak. Tracked apart from
+   * `maxDrawdown`: the largest fall in money can be a smaller percentage.
+   */
   maxDrawdownPercent: number;
   /** Total return in absolute value */
   totalReturn: number;
@@ -139,11 +142,13 @@ export function calculateRuntimeMetrics(
     if (equity > peakEquity) {
       peakEquity = equity;
     }
+    // The deepest fall in money and the deepest fall in percent are tracked
+    // apart: after the account has grown, a larger dollar fall can be a
+    // smaller percentage, so they need not happen at the same point.
     const dd = peakEquity - equity;
-    if (dd > maxDrawdown) {
-      maxDrawdown = dd;
-      maxDrawdownPercent = depthPercent(peakEquity, equity);
-    }
+    if (dd > maxDrawdown) maxDrawdown = dd;
+    const ddPercent = depthPercent(peakEquity, equity);
+    if (ddPercent > maxDrawdownPercent) maxDrawdownPercent = ddPercent;
   }
 
   const totalReturn = equity - initialCapital;
