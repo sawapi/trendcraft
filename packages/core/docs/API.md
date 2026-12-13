@@ -6668,7 +6668,25 @@ console.log(decay.breaks);                 // CUSUM structural break points
 
 ### `createObservationsFromTrades(trades)`
 
-Convert backtest trades into decay observations. Sets signal=1 for all trades (long bias).
+Convert backtest trades into decay observations. Give each trade a `signal` (the strength of its entry signal, such as the score) to measure the Information Coefficient. Take the score of the bar the entry was decided on: under the default `fillMode: "next-bar-open"` that is the bar before `entryTime`, since the fill bar's own score uses a later close. Without signals every trade gets signal 1. Either every trade has a signal or none has: a mix (such as a score lookup that missed) throws.
+
+When every signal in a window is equal (or every return is), the IC is undefined: that window's `ic` and `pValue` are `null`, and with no IC in the latest window `assessment.currentIC` is `null` and the status rests on the hit rate (here the win rate): `critical` below 45%, `degraded` below 50% or after two CUSUM degradation breaks, otherwise `healthy`.
+
+```typescript
+// Win rate only
+const decay = analyzeAlphaDecay(createObservationsFromTrades(result.trades));
+
+// With the score of the bar the entry was decided on: under the default
+// fillMode "next-bar-open", the bar before entryTime (the fill bar)
+const scoreByTime = new Map(scoreSeries.map((s) => [s.time, s.score]));
+const decidedScore = new Map<number, number | undefined>();
+for (let i = 1; i < candles.length; i++) {
+  decidedScore.set(candles[i].time, scoreByTime.get(candles[i - 1].time));
+}
+const scored = createObservationsFromTrades(
+  result.trades.map((t) => ({ ...t, signal: decidedScore.get(t.entryTime) })),
+);
+```
 
 ### `createObservationsFromScores(scores, candles, forwardBars?)`
 
@@ -6867,17 +6885,30 @@ if (result.cointegration.isCointegrated) {
 **Options:**
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `significanceLevel` | `number` | `0.05` | Significance level for ADF test |
+| `significanceLevel` | `number` | `0.05` | Significance level for the Engle-Granger cointegration test |
 | `entryThreshold` | `number` | `2.0` | Z-score threshold for signal entry |
 | `exitThreshold` | `number` | `0.5` | Z-score threshold for signal exit |
 | `maxHalfLife` | `number` | `100` | Maximum half-life to consider mean-reverting |
-| `rollingWindow` | `number` | `0` | Rolling window for z-score (0 = full sample) |
+| `rollingWindow` | `number` | `0` | Rolling window for z-score (0 = full sample); `null` until the window is full. A non-negative integer, else `RangeError` |
+| `hedgeRatioWindow` | `number` | `0` | Bars used to re-estimate the hedge ratio and intercept on every bar for `spreadSeries` and `signals` (0 = one full-sample fit). The z-score window is `rollingWindow`, or this window when `rollingWindow` is 0. An integer from 3 up to the number of joined bars, else `RangeError` |
 
 **Returns:** `PairsAnalysisResult` with `cointegration`, `meanReversion`, `spreadSeries`, `signals`, `assessment`.
 
+**Look-ahead.** By default the spread, z-scores and signals come from one fit over the whole sample, so every bar's value also depends on later bars: they describe the sample and are not a backtest. With `hedgeRatioWindow` (and optionally `rollingWindow`) each bar's spread, z-score and signal use only that bar and the ones before it, and are `null` (no signal) until their windows are full. `cointegration` and `meanReversion` always use the full-sample fit.
+
+```typescript
+const live = analyzePair(
+  candlesGOOG.map(c => ({ time: c.time, value: c.close })),
+  candlesMSFT.map(c => ({ time: c.time, value: c.close })),
+  { hedgeRatioWindow: 60, rollingWindow: 20 },
+);
+```
+
+**Cointegration test.** `cointegration.adfStatistic` is the ADF statistic of the regression residuals. Because the hedge ratio is estimated from the same data, it is compared against the two-variable Engle-Granger critical values for the sample size (MacKinnon's response surface; about −3.94 / −3.36 / −3.06 at 1% / 5% / 10% for 250 bars), not the one-variable ADF values, and `pValue` comes from the matching distribution. Two independent random walks are flagged as cointegrated about 5% of the time at `significanceLevel: 0.05`.
+
 ### `adfTest(series, maxLag?)`
 
-Augmented Dickey-Fuller test for stationarity.
+Augmented Dickey-Fuller test for stationarity of a single observed series. Its critical values and p-value are the one-variable ones; for residuals of an estimated regression (a cointegration test), use `analyzePair`, which applies the Engle-Granger values.
 
 ```typescript
 const result = adfTest(residuals);
@@ -6890,13 +6921,16 @@ if (result.adfStatistic < result.criticalValues["5%"]) {
 
 ### `calculateSpread(seriesY, seriesX, hedgeRatio, intercept, times, options?)`
 
-Calculate spread and z-scores between two price series given a hedge ratio.
+Calculate spread and z-scores between two price series given a hedge ratio. With `rollingWindow`, `zScore`, `mean` and `stdDev` are `null` until the window is full.
 
 **Returns:** `SpreadPoint[]` with `time`, `spread`, `zScore`, `mean`, `stdDev`.
 
 ### `analyzeMeanReversion(spreads, maxHalfLife?)`
 
-Analyze mean reversion properties using AR(1) half-life and Hurst exponent (R/S analysis).
+Analyze mean reversion properties using the AR(1) half-life and the Hurst exponent of the spread.
+
+- `halfLife` is the number of bars for a deviation's size to halve: `-ln(2) / ln|lambda|` for `0 < |lambda| < 1` (a negative `lambda` flips the sign every bar, and the size still halves at that rate: about 6.6 bars at `lambda = -0.9`), `0` for `lambda = 0` and `Infinity` for `|lambda| >= 1`. `isMeanReverting` is `-1 < lambda < 1` with `halfLife < maxHalfLife`.
+- `hurstExponent` comes from how the size of the series' changes grows with the horizon (root mean square of `x[t+τ] − x[t]` ∝ `τ^H`, τ = 2…20, fewer for short series): about 0 for a white-noise spread, below 0.5 for a mean-reverting one, about 0.5 for a random walk. Averaged over 500 random walks it is 0.50 at 500 bars, 0.49 at 250, 0.47 at 100 and 0.455 at 60, so short samples read slightly low.
 
 **Returns:** `{ halfLife, lambda, isMeanReverting, hurstExponent }`
 

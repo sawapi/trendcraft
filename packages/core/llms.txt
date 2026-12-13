@@ -501,7 +501,7 @@ const aligned = alignSeries(closedWeeklySma, dailySma);
 
 ## Alpha Decay Monitor
 - `analyzeAlphaDecay(observations, opts?)` — Track strategy alpha degradation via rolling IC, hit rate, CUSUM
-- `createObservationsFromTrades(trades)` — Convert backtest trades to decay observations
+- `createObservationsFromTrades(trades)` — Convert backtest trades to decay observations (optional per-trade `signal` strength; without it the IC is null and the verdict uses the win rate)
 - `createObservationsFromScores(scores, candles, forwardBars?)` — Pair scores with forward returns
 - `spearmanCorrelation(x, y)` — Spearman rank correlation with p-value
 
@@ -511,10 +511,10 @@ const aligned = alignSeries(closedWeeklySma, dailySma);
 - `scoreToGrade(score)` — Convert numeric score (0-100) to letter grade
 
 ## Pairs Trading
-- `analyzePair(seriesA, seriesB, opts?)` — Full pairs analysis (cointegration, spread, mean reversion, signals)
+- `analyzePair(seriesA, seriesB, opts?)` — Full pairs analysis (cointegration, spread, mean reversion, signals); `hedgeRatioWindow` for signals without look-ahead
 - `adfTest(series, maxLag?)` — Augmented Dickey-Fuller stationarity test
 - `calculateSpread(seriesY, seriesX, hedgeRatio, intercept, times, opts?)` — Spread and z-score calculation
-- `analyzeMeanReversion(spreads, maxHalfLife?)` — Half-life and Hurst exponent analysis
+- `analyzeMeanReversion(spreads, maxHalfLife?)` — Half-life and Hurst exponent of the spread (H < 0.5 mean-reverting)
 - `olsRegression(x, y)` — OLS regression
 
 ## Cross-Asset Correlation

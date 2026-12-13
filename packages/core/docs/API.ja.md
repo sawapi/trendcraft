@@ -6604,7 +6604,25 @@ console.log(decay.breaks);                 // CUSUM構造的ブレークポイ�
 
 ### `createObservationsFromTrades(trades)`
 
-バックテストのトレードを減衰観測に変換します。
+バックテストのトレードを減衰観測に変換します。情報係数（IC）を測るには、各トレードに `signal`（エントリーのシグナルの強さ。スコアなど）を渡します。スコアはエントリーを決めた足のものを使います。既定の `fillMode: "next-bar-open"` では `entryTime` の 1 本前の足です。約定の足のスコアは後の終値を使っているためです。シグナルを渡さないと、すべてのトレードのシグナルは 1 です。全トレードに渡すか、どれにも渡さないかのどちらかにしてください。混ざっていると（スコアの検索に失敗した場合など）エラーにします。
+
+窓の中のシグナルがすべて同じ（またはリターンがすべて同じ）だと IC は定義できません。その窓の `ic` と `pValue` は `null` になり、最新の窓に IC がなければ `assessment.currentIC` は `null` で、状態は的中率（ここでは勝率）だけで決めます。45% 未満で `critical`、50% 未満か CUSUM の悪化の変化点が 2 つ以上で `degraded`、それ以外は `healthy` です。
+
+```typescript
+// 勝率だけ
+const decay = analyzeAlphaDecay(createObservationsFromTrades(result.trades));
+
+// エントリーを決めた足のスコアを付けて IC も測る
+// （既定の fillMode "next-bar-open" では entryTime（約定の足）の 1 本前）
+const scoreByTime = new Map(scoreSeries.map((s) => [s.time, s.score]));
+const decidedScore = new Map<number, number | undefined>();
+for (let i = 1; i < candles.length; i++) {
+  decidedScore.set(candles[i].time, scoreByTime.get(candles[i - 1].time));
+}
+const scored = createObservationsFromTrades(
+  result.trades.map((t) => ({ ...t, signal: decidedScore.get(t.entryTime) })),
+);
+```
 
 ### `createObservationsFromScores(scores, candles, forwardBars?)`
 
@@ -6803,17 +6821,30 @@ if (result.cointegration.isCointegrated) {
 **オプション:**
 | オプション | 型 | デフォルト | 説明 |
 |--------|------|---------|-------------|
-| `significanceLevel` | `number` | `0.05` | ADF検定の有意水準 |
+| `significanceLevel` | `number` | `0.05` | Engle-Granger 共和分検定の有意水準 |
 | `entryThreshold` | `number` | `2.0` | シグナルエントリーのZスコア閾値 |
 | `exitThreshold` | `number` | `0.5` | シグナルイグジットのZスコア閾値 |
 | `maxHalfLife` | `number` | `100` | 平均回帰と見なす最大半減期 |
-| `rollingWindow` | `number` | `0` | Zスコアのローリングウィンドウ（0=全サンプル） |
+| `rollingWindow` | `number` | `0` | Zスコアのローリングウィンドウ（0=全サンプル）。窓がそろうまでは `null`。0 以上の整数でないと `RangeError` |
+| `hedgeRatioWindow` | `number` | `0` | `spreadSeries` と `signals` 用に、足ごとにヘッジレシオと切片を推定し直す本数（0=全期間で 1 回の推定）。Zスコアの窓は `rollingWindow`、それが 0 ならこの窓。3 以上、突き合わせた足の数以下の整数でないと `RangeError` |
 
 **戻り値:** `PairsAnalysisResult`（`cointegration`、`meanReversion`、`spreadSeries`、`signals`、`assessment` を含む）
 
+**未来の参照。** 既定では、スプレッド・Zスコア・シグナルは全期間で 1 回推定した値から出すため、どの足の値も後の足に依存します。標本の説明用で、バックテストには使えません。`hedgeRatioWindow`（と必要なら `rollingWindow`）を指定すると、各足のスプレッド・Zスコア・シグナルはその足までのデータだけを使い、窓がそろうまでは `null`（シグナルなし）です。`cointegration` と `meanReversion` は常に全期間の推定を使います。
+
+```typescript
+const live = analyzePair(
+  candlesGOOG.map(c => ({ time: c.time, value: c.close })),
+  candlesMSFT.map(c => ({ time: c.time, value: c.close })),
+  { hedgeRatioWindow: 60, rollingWindow: 20 },
+);
+```
+
+**共和分の検定。** `cointegration.adfStatistic` は回帰の残差の ADF 統計量です。ヘッジレシオを同じデータから推定しているため、1 変数の ADF の臨界値ではなく、標本の大きさに合わせた 2 変数の Engle-Granger の臨界値（MacKinnon の応答曲面。250 本で 1%／5%／10% がおよそ −3.94／−3.36／−3.06）と比べます。`pValue` も同じ分布から出します。独立した 2 本のランダムウォークが `significanceLevel: 0.05` で共和分ありと判定されるのは約 5% です。
+
 ### `adfTest(series, maxLag?)`
 
-拡張Dickey-Fuller検定（定常性検定）。
+拡張Dickey-Fuller検定（観測した 1 本の系列の定常性検定）。臨界値と p 値は 1 変数のものです。推定した回帰の残差（共和分の検定）には、Engle-Granger の値を使う `analyzePair` を使ってください。
 
 ```typescript
 const result = adfTest(residuals);
@@ -6826,13 +6857,16 @@ if (result.adfStatistic < result.criticalValues["5%"]) {
 
 ### `calculateSpread(seriesY, seriesX, hedgeRatio, intercept, times, options?)`
 
-ヘッジレシオを指定して2つの価格系列間のスプレッドとZスコアを計算します。
+ヘッジレシオを指定して2つの価格系列間のスプレッドとZスコアを計算します。`rollingWindow` を指定すると、窓がそろうまで `zScore`・`mean`・`stdDev` は `null` です。
 
 **戻り値:** `SpreadPoint[]`（`time`、`spread`、`zScore`、`mean`、`stdDev` を含む）
 
 ### `analyzeMeanReversion(spreads, maxHalfLife?)`
 
-AR(1)半減期とHurst指数（R/S分析）を使用した平均回帰特性の分析。
+AR(1) の半減期とスプレッドの Hurst 指数を使った平均回帰特性の分析。
+
+- `halfLife` は、乖離の大きさが半分になるまでの本数です。`0 < |lambda| < 1` のとき `-ln(2) / ln|lambda|`（`lambda` が負だと符号は毎本入れ替わりますが、大きさはこの速さで半分になります。`lambda = -0.9` で約 6.6 本）、`lambda = 0` のとき `0`、`|lambda| >= 1` のとき `Infinity` です。`isMeanReverting` は `-1 < lambda < 1` かつ `halfLife < maxHalfLife` です。
+- `hurstExponent` は、系列の変化の大きさが期間とともにどう増えるか（`x[t+τ] − x[t]` の二乗平均平方根 ∝ `τ^H`、τ = 2…20。短い系列では少なくする）から求めます。白色雑音のスプレッドでおよそ 0、平均回帰するスプレッドで 0.5 未満、ランダムウォークでおよそ 0.5 です。ランダムウォーク 500 本の平均は 500 本で 0.50、250 本で 0.49、100 本で 0.47、60 本で 0.455 で、短い標本ではやや低めに出ます。
 
 **戻り値:** `{ halfLife, lambda, isMeanReverting, hurstExponent }`
 

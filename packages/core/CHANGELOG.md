@@ -75,6 +75,25 @@ follows them. The function returned nothing unless it had
 `lookback: 60`, a squeeze on bar 69 was reported with the full data but not
 for the first 70. Each bar is now judged on the candles up to it alone.
 
+### Breaking — `analyzePair()` judges cointegration with Engle-Granger critical values
+
+`analyzePair()` compared the ADF statistic of its regression residuals with
+the one-variable ADF critical values (−3.43 / −2.86 / −2.57) and took the
+p-value from the same table. Residuals from an estimated hedge ratio look
+more stationary than the series behind them, so the test rejected far too
+often: on 2,000 pairs of independent random walks of 500 bars, 15.0% were
+reported as cointegrated at `significanceLevel: 0.05`, and 23.9% at 0.10
+(11.5–15.0% at 0.05 for 100 to 1,000 bars).
+
+The statistic is now compared with the two-variable Engle-Granger critical
+values for the sample size (MacKinnon's response surface: −3.94 / −3.36 /
+−3.06 at 1% / 5% / 10% for 250 bars, tending to −3.90 / −3.34 / −3.04), and
+`cointegration.criticalValues` and `cointegration.pValue` report those. On
+the same random walks 4.0% are now flagged at 0.05 and 9.0% at 0.10
+(3.6–4.5% at 0.05 across the sample sizes). Pairs near the old boundary are no longer reported as
+cointegrated, and `assessment.isViable` and `confidenceFactor` follow.
+`adfTest()` itself is unchanged: its values are right for a single observed
+series.
 ### Breaking — optimizing on `maxDrawdown` picked the deepest drawdown
 
 `gridSearch()`, `combinationSearch()` and the walk-forward analyses ranked
@@ -150,6 +169,81 @@ low, so the current bar's peak still counts there.
 Migration: nothing to change in code. Backtests with `slTpMode:
 "intraday"` and stops give different exits; re-run them if you compare
 against stored results.
+
+### Breaking — the pairs Hurst exponent reads below 0.5 for a mean-reverting spread
+
+`analyzeMeanReversion()` (and `analyzePair().meanReversion`) ran
+rescaled-range analysis on the spread level. R/S expects the increments of
+a process, so on a level it reported a mean-reverting spread as trending:
+averaged over 500 AR(1) spreads of 500 bars, `hurstExponent` was 0.56 for
+white noise, 0.66 for λ = 0.5, 0.86 for λ = 0.9 and 0.98 for a random
+walk. `assessment.confidenceFactor`, `(1 − p)(1 − 2H)`, then went negative
+for viable pairs: on 500 cointegrated pairs with an AR(1) λ = 0.5 spread,
+all 500 were viable and all had a negative factor (mean −0.31).
+
+The Hurst exponent now comes from how the size of the spread's changes
+grows with the horizon (root mean square of `x[t+τ] − x[t]` ∝ `τ^H`, for
+τ = 2…20): 0.00, 0.04, 0.32 and 0.50 for the same 500 spreads, and those
+500 pairs now average a factor of 0.92. `confidenceFactor` is also clamped
+to [0, 1]. Shorter samples read slightly low: averaged over the same 500
+random walks, H is 0.49 at 250 bars, 0.47 at 100 and 0.455 at 60.
+
+For a negative AR(1) coefficient the half-life is now `-ln(2) / ln|λ|`:
+the spread flips sign every bar while its size halves at that rate (about
+6.6 bars at λ = −0.9). It used to be `Infinity`, so such a spread was
+reported as not mean-reverting. λ = 0 gives 0; λ ≤ −1 is still `Infinity`
+and not mean-reverting.
+
+### Breaking — `analyzePair()` signals without look-ahead, and rolling z-scores warm up
+
+`analyzePair()` built its spread, z-scores and signals from one hedge
+ratio and one mean and standard deviation fitted on the whole sample, so a
+signal on one bar depended on later bars. On a 600-bar pair, the hedge
+ratio was 1.65 on the first 400 bars and 1.74 on all 600, and 5 of the 6
+signals before bar 400 were different when the later 200 bars were passed.
+`rollingWindow` only made the z-score rolling (10 of 31 signals still
+changed), and it gave a z-score from the first bar: with `rollingWindow: 2`
+the series started 0, ±1, ±1, ….
+
+- New option `hedgeRatioWindow`: the hedge ratio and intercept are
+  re-estimated on every bar from that many bars ending at it, and the
+  z-score uses `rollingWindow` (or the same window when it is 0). Each
+  bar's spread, z-score and signal then use only the data up to it: the
+  same 31 signals before bar 400 come out whether or not the later bars
+  are passed. `cointegration` and `meanReversion` still use the full-sample
+  fit. The default stays one full-sample fit; its signals describe the
+  sample and are not a backtest, as the docs now say.
+- With `rollingWindow`, `zScore`, `mean` and `stdDev` are `null` until the
+  window is full (and `spread` until `hedgeRatioWindow` is), and no signal
+  is given there. `SpreadPoint`'s fields are now `number | null`: code that
+  reads them needs a null check (`point.zScore?.toFixed(2)`).
+- `rollingWindow` must be a non-negative integer and `hedgeRatioWindow`
+  an integer from 3 up to the number of bars; other values throw a
+  `RangeError`. A fractional `rollingWindow` used to misplace the window,
+  and a `hedgeRatioWindow` of 1 or 2 would fit every bar exactly.
+
+### Breaking — alpha decay from trades no longer reports an IC of 0
+
+`createObservationsFromTrades()` set every observation's signal to 1, and a
+rank correlation with a constant signal is undefined, but the rolling IC
+reported it as 0 (p-value 1). `analyzeAlphaDecay()` then called every
+trade list `degraded` (IC below 0.05) or worse: 120 trades with a 90% win
+rate were "degraded (IC=0.000)".
+
+- `createObservationsFromTrades()` takes an optional `signal` per trade
+  (the entry signal's strength, such as its score), so the IC can be
+  measured from trades. Use the score of the bar the entry was decided on:
+  with the default next-bar-open fills, the bar before `entryTime`.
+  Without signals every trade still gets 1; a mix of trades with and
+  without a signal throws, so a missed score lookup is not counted as 1.
+- A window whose signals (or returns) are all equal has `ic` and `pValue`
+  `null`, and CUSUM runs on the windows that have an IC. When the latest
+  window has none, `assessment.currentIC` is `null` and the status rests on
+  the hit rate, which is the win rate here: `critical` below 45%,
+  `degraded` below 50% or after two CUSUM degradation breaks, otherwise
+  `healthy`. The 90%-win-rate trades are now `healthy`.
+- `RollingICPoint.ic`, `RollingICPoint.pValue` and
+  `DecayAssessment.currentIC` are now `number | null`.
 
 ### Fixed — docs: the `alignSeries` recipe showed a week's close before it happened
 

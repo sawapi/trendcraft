@@ -17,10 +17,13 @@ export type DecayObservation = {
 /** Rolling IC data point */
 export type RollingICPoint = {
   time: number;
-  /** Information Coefficient (rank correlation between signal and forward return) */
-  ic: number;
-  /** P-value for the IC (significance) */
-  pValue: number;
+  /**
+   * Information Coefficient (rank correlation between signal and forward
+   * return); `null` when the signal or the return is constant in the window
+   */
+  ic: number | null;
+  /** P-value for the IC (significance); `null` with the IC */
+  pValue: number | null;
   /** Number of observations in the window */
   sampleSize: number;
 };
@@ -52,8 +55,8 @@ export type DecayAssessment = {
   status: "healthy" | "warning" | "degraded" | "critical";
   /** Human-readable explanation */
   reason: string;
-  /** Current rolling IC (latest window) */
-  currentIC: number;
+  /** Current rolling IC (latest window); `null` when it cannot be computed (the status then rests on the hit rate) */
+  currentIC: number | null;
   /** Current hit rate (latest window) */
   currentHitRate: number;
   /** Trend of IC over time (slope of linear regression on IC) */

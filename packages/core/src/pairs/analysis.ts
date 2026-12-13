@@ -15,9 +15,15 @@ import type {
 } from "../types/pairs";
 import { joinOnTime } from "../utils/align";
 import { adfTest } from "./adf";
+import { engleGrangerCriticalValues, engleGrangerPValue } from "./cointegration";
 import { analyzeMeanReversion } from "./mean-reversion";
 import { olsRegression } from "./regression";
-import { calculateSpread } from "./spread";
+import {
+  assertHedgeRatioWindow,
+  assertRollingWindow,
+  calculateRollingHedgeSpread,
+  calculateSpread,
+} from "./spread";
 
 /**
  * Generate pairs trading signals based on z-score thresholds
@@ -32,6 +38,7 @@ function generatePairsSignals(
 
   for (const point of spread) {
     const { time, zScore, spread: spreadValue } = point;
+    if (zScore === null || spreadValue === null) continue;
 
     if (position === "none") {
       if (zScore < -entryThreshold) {
@@ -74,6 +81,16 @@ function generatePairsSignals(
  * analyzes mean reversion properties (half-life, Hurst exponent), and generates
  * trading signals based on z-score thresholds.
  *
+ * By default the spread and z-scores come from one fit over the whole sample,
+ * so each signal also depends on bars after it: use them to describe the
+ * sample, not as a backtest. Set `hedgeRatioWindow` (and optionally
+ * `rollingWindow`) for a spread series and signals that use only the data up
+ * to each bar; values are `null` until their windows are full.
+ *
+ * The residual ADF statistic is judged against the two-variable Engle-Granger
+ * critical values for the sample size, and `cointegration.pValue` comes from
+ * the same distribution (not the one-variable ADF values `adfTest` reports).
+ *
  * @param seriesA - Price series for instrument A (dependent variable)
  * @param seriesB - Price series for instrument B (independent variable).
  *   The two series are joined on `time`; only timestamps present in both are used.
@@ -105,12 +122,21 @@ export function analyzePair(
 
   // Pair prices observed at the same time, not at the same array index.
   const { times, a: pricesA, b: pricesB } = joinOnTime(seriesA, seriesB);
+  const hedgeRatioWindow = options.hedgeRatioWindow ?? 0;
+  const rollingWindow = options.rollingWindow ?? 0;
+  assertRollingWindow("analyzePair", rollingWindow);
+  if (hedgeRatioWindow !== 0) assertHedgeRatioWindow("analyzePair", hedgeRatioWindow, times.length);
 
   // 1. OLS regression: A = beta * B + intercept + residuals
   const { beta: hedgeRatio, intercept, rSquared, residuals } = olsRegression(pricesB, pricesA);
 
-  // 2. ADF test on residuals (Engle-Granger method)
-  const adf = adfTest(residuals);
+  // 2. ADF test on residuals (Engle-Granger method). The residuals come from
+  // an estimated hedge ratio, so the statistic is compared against the
+  // two-variable cointegration critical values, not the one-variable ADF ones.
+  const adfStatistic = adfTest(residuals).adfStatistic;
+  const criticalValues = engleGrangerCriticalValues(residuals.length);
+  const pValue = engleGrangerPValue(adfStatistic);
+  const adf = { adfStatistic, criticalValues, pValue };
 
   const critValue =
     sigLevel <= 0.01
@@ -120,12 +146,21 @@ export function analyzePair(
         : adf.criticalValues["10%"];
   const isCointegrated = adf.adfStatistic < critValue;
 
-  // 3. Spread series
-  const spreadSeries = calculateSpread(pricesA, pricesB, hedgeRatio, intercept, times, options);
+  // 3. Spread series (and the signals below). With hedgeRatioWindow each
+  // bar's spread uses only that bar and the ones before it.
+  const spreadSeries =
+    hedgeRatioWindow > 0
+      ? calculateRollingHedgeSpread(
+          pricesA,
+          pricesB,
+          times,
+          hedgeRatioWindow,
+          rollingWindow > 0 ? rollingWindow : hedgeRatioWindow,
+        )
+      : calculateSpread(pricesA, pricesB, hedgeRatio, intercept, times, options);
 
-  // 4. Mean reversion analysis
-  const spreads = spreadSeries.map((s) => s.spread);
-  const meanReversion = analyzeMeanReversion(spreads, maxHalfLife);
+  // 4. Mean reversion analysis of the full-sample spread (the OLS residuals)
+  const meanReversion = analyzeMeanReversion(residuals, maxHalfLife);
 
   // 5. Generate signals
   const signals = generatePairsSignals(spreadSeries, entryThreshold, exitThreshold);
@@ -143,7 +178,10 @@ export function analyzePair(
     confidenceFactor = 0.3;
   } else {
     reason = `Viable pair: cointegrated (p=${adf.pValue.toFixed(3)}), half-life=${meanReversion.halfLife.toFixed(1)} bars, Hurst=${meanReversion.hurstExponent.toFixed(3)}.`;
-    confidenceFactor = Math.min(1, (1 - adf.pValue) * (1 - meanReversion.hurstExponent * 2));
+    confidenceFactor = Math.max(
+      0,
+      Math.min(1, (1 - adf.pValue) * (1 - meanReversion.hurstExponent * 2)),
+    );
   }
 
   return {

@@ -1698,6 +1698,10 @@ const observations = createObservationsFromTrades(result.trades);
 const decay = analyzeAlphaDecay(observations, { window: 60, cusumThreshold: 4.0 });
 // decay.assessment.status: "healthy" | "warning" | "degraded" | "critical"
 // decay.assessment.currentIC, decay.assessment.halfLife
+// Trades carry no signal strength (signal = 1), so the IC is null and the status rests on the win rate.
+// Pass one to measure the IC: createObservationsFromTrades(trades.map(t => ({ ...t, signal: score })))
+// Use the score of the bar the entry was decided on (next-bar-open: the bar before entryTime).
+// Every trade has a signal or none does; a mix throws.
 // decay.rollingIC, decay.rollingHitRate, decay.breaks (CUSUM structural breaks)
 
 // From signal scores
@@ -1775,9 +1779,13 @@ const result = analyzePair(
   candlesMSFT.map(c => ({ time: c.time, value: c.close })),
   { significanceLevel: 0.05, entryThreshold: 2.0, exitThreshold: 0.5, maxHalfLife: 100 },
 );
-// result.cointegration: { isCointegrated, adfStatistic, pValue, hedgeRatio, intercept, rSquared }
+// result.cointegration: { isCointegrated, adfStatistic, criticalValues, pValue, hedgeRatio, intercept, rSquared }
+//   (two-variable Engle-Granger critical values and p-value, not the one-variable ADF ones)
 // result.meanReversion: { halfLife, lambda, isMeanReverting, hurstExponent }
 // result.spreadSeries: SpreadPoint[] (time, spread, zScore, mean, stdDev)
+//   Default: one full-sample fit, so values and signals depend on later bars (in-sample only).
+//   { hedgeRatioWindow: 60, rollingWindow: 20 }: rolling hedge ratio and z-score, no look-ahead;
+//   spread / zScore / mean / stdDev are null until their windows are full.
 // result.signals: PairsSignal[] (open_long, open_short, close)
 // result.assessment: { isViable, reason, confidenceFactor }
 
@@ -1786,10 +1794,12 @@ const pricesA = candlesGOOG.map(c => c.close);
 const pricesB = candlesMSFT.map(c => c.close);
 const times = candlesGOOG.map(c => c.time);
 const reg = olsRegression(pricesB, pricesA); // olsRegression(x, y): { beta, intercept, rSquared, residuals }
-const adf = adfTest(reg.residuals); // { adfStatistic, pValue, criticalValues, lag }
+const adf = adfTest(reg.residuals); // { adfStatistic, pValue, criticalValues, lag } (one-variable ADF values; analyzePair uses Engle-Granger ones)
 // calculateSpread(seriesY, seriesX, hedgeRatio, intercept, times, options?)
 const spread = calculateSpread(pricesA, pricesB, reg.beta, reg.intercept, times);
 const mr = analyzeMeanReversion(spread.map(p => p.spread)); // { halfLife, lambda, isMeanReverting, hurstExponent }
+// hurstExponent: variance of lagged differences on the spread level (<0.5 mean-reverting, ~0.5 random walk)
+// halfLife: -ln2/ln|lambda| for 0 < |lambda| < 1 (negative lambda included), 0 for lambda = 0; confidenceFactor is clamped to [0, 1]
 ```
 
 Types: `PairsAnalysisResult`, `SpreadPoint`, `PairsSignal`, `MeanReversionResult`.

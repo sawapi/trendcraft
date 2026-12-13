@@ -57,9 +57,9 @@ export function analyzeAlphaDecay(
   // Calculate rolling hit rate
   const rollingHitRate = calculateRollingHitRate(observations, window);
 
-  // Run CUSUM on IC series
+  // Run CUSUM on the IC series (windows where the IC is defined)
   const { cusumSeries, breaks } = detectCusumBreaks(
-    rollingIC.map((p) => ({ time: p.time, value: p.ic })),
+    rollingIC.flatMap((p) => (p.ic === null ? [] : [{ time: p.time, value: p.ic }])),
     cusumThreshold,
   );
 
@@ -73,24 +73,50 @@ export function analyzeAlphaDecay(
  * Create decay observations from backtest trades
  *
  * Converts an array of trade results into observations suitable for
- * alpha decay analysis. Since all trades represent executed signals,
- * the signal is set to 1 (long) by default.
+ * alpha decay analysis. Give each trade a `signal` (the strength of the
+ * entry signal, such as its score) to measure the Information Coefficient.
+ * The signal must be known when the entry is decided: under the default
+ * `fillMode: "next-bar-open"` that is the bar before `entryTime` (the fill
+ * bar), whose own score already uses a later close.
  *
- * @param trades - Array of trade results with entry time and return
+ * Without signals, every trade gets signal 1 ("this trade should pay"):
+ * with every signal equal the IC cannot be computed, so `analyzeAlphaDecay`
+ * reports it as `null` and judges on the hit rate (the win rate) alone.
+ * Either every trade has a signal or none has: a mix (for example a score
+ * lookup that missed) throws, since a default of 1 among real scores would
+ * distort the IC.
+ *
+ * @param trades - Array of trade results with entry time, return and optional signal strength
  * @returns Array of decay observations
+ * @throws {Error} If some trades have a `signal` and others do not
  *
  * @example
  * ```ts
+ * // Win rate only
  * const observations = createObservationsFromTrades(result.trades);
- * const decay = analyzeAlphaDecay(observations);
+ *
+ * // With the score of the bar the entry was decided on (scores[i] belongs
+ * // to candles[i]; with next-bar-open fills that is the bar before entryTime)
+ * const decidedScore = new Map<number, number>();
+ * for (let i = 1; i < candles.length; i++) decidedScore.set(candles[i].time, scores[i - 1]);
+ * const scored = createObservationsFromTrades(
+ *   result.trades.map((t) => ({ ...t, signal: decidedScore.get(t.entryTime) })),
+ * );
+ * const decay = analyzeAlphaDecay(scored);
  * ```
  */
 export function createObservationsFromTrades(
-  trades: Array<{ entryTime: number; returnPercent: number }>,
+  trades: Array<{ entryTime: number; returnPercent: number; signal?: number }>,
 ): DecayObservation[] {
+  const withSignal = trades.filter((t) => t.signal !== undefined).length;
+  if (withSignal > 0 && withSignal < trades.length) {
+    throw new Error(
+      `createObservationsFromTrades: ${trades.length - withSignal} of ${trades.length} trades have no signal; give every trade a signal or none`,
+    );
+  }
   return trades.map((t) => ({
     time: t.entryTime,
-    signal: 1,
+    signal: t.signal ?? 1,
     forwardReturn: t.returnPercent,
   }));
 }
@@ -147,6 +173,11 @@ function calculateRollingIC(obs: DecayObservation[], window: number): RollingICP
     const windowObs = obs.slice(i - window + 1, i + 1);
     const signals = windowObs.map((o) => o.signal);
     const returns = windowObs.map((o) => o.forwardReturn);
+    // A rank correlation is undefined when either side is constant
+    if (isConstant(signals) || isConstant(returns)) {
+      results.push({ time: obs[i].time, ic: null, pValue: null, sampleSize: window });
+      continue;
+    }
     const { rho, pValue } = spearmanCorrelation(signals, returns);
     results.push({
       time: obs[i].time,
@@ -156,6 +187,11 @@ function calculateRollingIC(obs: DecayObservation[], window: number): RollingICP
     });
   }
   return results;
+}
+
+function isConstant(values: number[]): boolean {
+  for (let i = 1; i < values.length; i++) if (values[i] !== values[0]) return false;
+  return true;
 }
 
 function calculateRollingHitRate(obs: DecayObservation[], window: number): HitRatePoint[] {
@@ -256,10 +292,46 @@ function assessDecay(
   const currentHitRate =
     rollingHitRate.length > 0 ? rollingHitRate[rollingHitRate.length - 1].hitRate : 0.5;
 
-  // Calculate IC trend (slope of linear regression)
-  const x = rollingIC.map((_, i) => i);
-  const y = rollingIC.map((p) => p.ic);
-  const { slope: icTrend } = linearRegression(x, y);
+  // Recent degradation breaks
+  const recentBreaks = breaks.filter((b) => b.direction === "degradation");
+
+  // Calculate IC trend (slope of linear regression over the windows where it is defined)
+  const x: number[] = [];
+  const y: number[] = [];
+  rollingIC.forEach((p, i) => {
+    if (p.ic !== null) {
+      x.push(i);
+      y.push(p.ic);
+    }
+  });
+  const icTrend = x.length >= 2 ? linearRegression(x, y).slope : 0;
+
+  if (currentIC === null) {
+    // Constant signals (or returns) in the latest window: no IC, so judge on the hit rate
+    const hitRateText = `hit rate=${(currentHitRate * 100).toFixed(1)}%`;
+    const basis = "IC not available: the signal (or the return) is constant in the latest window";
+    let status: DecayAssessment["status"];
+    let reason: string;
+    if (currentHitRate < 0.45) {
+      status = "critical";
+      reason = `Strategy is losing (${hitRateText}; ${basis}). Consider retiring or re-optimizing.`;
+    } else if (currentHitRate < 0.5 || recentBreaks.length >= 2) {
+      status = "degraded";
+      reason = `Hit rate has degraded (${hitRateText}; ${basis}).`;
+    } else {
+      status = "healthy";
+      reason = `Hit rate is stable (${hitRateText}; ${basis}).`;
+    }
+    return {
+      status,
+      reason,
+      currentIC,
+      currentHitRate,
+      icTrend,
+      halfLife: null,
+      breaks: recentBreaks,
+    };
+  }
 
   // Estimate half-life
   let halfLife: number | null = null;
@@ -267,9 +339,6 @@ function assessDecay(
     halfLife = Math.round(-currentIC / (2 * icTrend));
     if (halfLife < 0) halfLife = null;
   }
-
-  // Recent degradation breaks
-  const recentBreaks = breaks.filter((b) => b.direction === "degradation");
 
   // Determine status
   let status: DecayAssessment["status"];
