@@ -142,3 +142,57 @@ describe("connectIndicators history order", () => {
     expect(seen).toEqual(times);
   });
 });
+
+describe("connectIndicators history from a host's own candles", () => {
+  function probeSource(completed: SourceCandle[], forming: SourceCandle | null) {
+    return {
+      completedCandles: completed,
+      candle: forming,
+      snapshot: {},
+      on() {
+        return () => {};
+      },
+    } as unknown as LiveSource;
+  }
+
+  function connectProbe(
+    source: LiveSource,
+    candles: SourceCandle[],
+    initHistory?: boolean,
+  ): { seen: number[]; warned: number } {
+    let seen: number[] = [];
+    const presets = {
+      probe: {
+        meta: { overlay: true, label: "Probe" },
+        defaultParams: {},
+        snapshotName: "probe",
+        compute: (cs: SourceCandle[]) => {
+          seen = cs.map((c) => c.time);
+          return cs.map((c) => ({ time: c.time, value: c.close }));
+        },
+      },
+    };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const conn = connectIndicators(makeChart(), { presets, candles, live: source, initHistory });
+    conn.add("probe");
+    const warned = warn.mock.calls.length;
+    warn.mockRestore();
+    return { seen, warned };
+  }
+
+  it("keeps the host's candles when the source lags behind them", () => {
+    const candles = makeCandles(100);
+    // The source has completed bars 0-89; the REST history runs to 99.
+    const { seen, warned } = connectProbe(probeSource(candles.slice(0, 90), null), candles, false);
+    expect(seen).toEqual(candles.map((c) => c.time));
+    expect(warned).toBe(0);
+  });
+
+  it("keeps the forming bar a history includes, without a warning", () => {
+    const candles = makeCandles(100);
+    // REST history 0-99, where 99 is the bar the source is still forming.
+    const { seen, warned } = connectProbe(probeSource(candles.slice(0, 99), candles[99]), candles);
+    expect(seen).toEqual(candles.map((c) => c.time));
+    expect(warned).toBe(0);
+  });
+});

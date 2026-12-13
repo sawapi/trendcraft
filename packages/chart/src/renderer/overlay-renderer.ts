@@ -155,13 +155,25 @@ export function currentPriceLabelYs(
 }
 
 /**
+ * End (exclusive) of the period of `candles[k]`: the next candle's time, or
+ * for the last candle its time plus the previous period's length. A lone
+ * candle has no length to go by and runs to the end of the chart.
+ */
+function periodEnd(candles: readonly CandleData[], k: number): number {
+  if (k + 1 < candles.length) return candles[k + 1].time;
+  if (k > 0) return candles[k].time + (candles[k].time - candles[k - 1].time);
+  return Number.POSITIVE_INFINITY;
+}
+
+/**
  * Render multi-timeframe candles as semi-transparent overlays.
  *
  * Each higher-timeframe candle spans the chart bars of its period: from the
  * first bar at or after its time to the bar before the next candle's first
- * bar, or to the last bar for the last candle (its period may not be over
- * yet). Positions come from the time scale, so the overlay pans and zooms
- * with the bars it summarizes.
+ * bar. The last candle's period is taken to be as long as the one before it
+ * (a lone candle runs to the last bar), so it covers the bars of its period
+ * that exist and no more, even when the overlay ends before the chart does. Positions come from the time scale, so the overlay
+ * pans and zooms with the bars it summarizes.
  */
 export function renderTimeframeOverlays(
   ctx: CanvasRenderingContext2D,
@@ -204,7 +216,7 @@ export function renderTimeframeOverlays(
       if (!isFiniteOHLC(candle)) continue;
 
       const startIdx = dataLayer.indexAtTime(candle.time);
-      const endIdx = k + 1 < htf.length ? dataLayer.indexAtTime(htf[k + 1].time) - 1 : count - 1;
+      const endIdx = dataLayer.indexAtTime(periodEnd(htf, k)) - 1;
       // No chart bar falls in this period, or the period is out of view.
       if (endIdx < startIdx || endIdx < visStart || startIdx >= visEnd) continue;
 

@@ -206,11 +206,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   first point after it. The same series drawn without downsampling broke at
   the gap, so the picture depended on the zoom. For 2000 points with a
   100-point gap, downsampled to 200, no null remained and two neighbouring
-  output points jumped from index 599 to 700. `lttb` now downsamples each
-  stretch between nulls on its own, with a share of the target proportional
-  to its length, and keeps one null between stretches, so the line breaks
-  at the gap at every zoom. Data whose only nulls are the warm-up at the
-  start gives the same points as before.
+  output points jumped from index 599 to 700. `lttb` now keeps every gap at
+  least about two output points wide (`2 * length / target` points): the
+  stretches either side are downsampled on their own, with a share of the
+  target proportional to their length, and one null stays between them, so
+  the line breaks at the gap at every zoom. Narrower gaps cannot show at
+  that density and are joined as before. The output stays within one point
+  of the target. Data whose only nulls are the warm-up at the start gives
+  the same points as before.
 - **`addTimeframe` overlays follow the time axis.** The higher-timeframe
   candles were placed at fixed fractions of the pane width (bar index over
   bar count) instead of through the time scale, so they stayed put when
@@ -218,10 +221,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   view did not show exactly all bars. The last candle was drawn as if its
   period ran 7 days past its start; with empty space after the last bar
   (`rightOffset`) it reached the pane's right edge. Each candle now spans
-  the bars of its period, the last one ends at the last bar, and the
-  overlay pans and zooms with the chart. Finding each candle's next
-  neighbour no longer scans the whole overlay, so drawing is no longer
-  quadratic in the number of overlay candles.
+  the bars of its period, and the overlay pans and zooms with the chart.
+  The last candle's period is taken to be as long as the one before it, so
+  it ends at the last bar while its period is still running, and at the
+  end of its period when the overlay data stops before the chart does.
+  Finding each candle's next neighbour no longer scans the whole overlay,
+  so drawing is no longer quadratic in the number of overlay candles.
 - **`setData` and the per-bar primitives place data by time.**
   `SeriesHandle.setData` laid the new points on the candles by array
   position, and so did the regime heatmap, session zones, Wyckoff phase
@@ -234,19 +239,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with no such candle are left out, and for `setData`, points after the
   last candle are kept for the bars still to come, as before. Squeeze dots
   still use the `candles` you pass to decide which bar follows a squeeze.
-- **Live `connectIndicators` no longer puts bars still to come into the
-  history.** In live mode the connection merged `candles` with the live
-  source's completed candles and kept all of them, so passing a replay's
-  full candle array gave every indicator computed from that history the
-  bars not yet played. With 200 candles, 120 seeded and 3 played, the
-  zigzag series had 203 points, and 24 of the 123 bars on the chart
-  differed from zigzag computed on the played bars (the last one showed a
-  pivot at 112.02 where the played bars give none); each played bar was
-  appended after the 200, out of time order. The connection now leaves out the candles after the source's last
-  completed one (with no completed candle, from its forming candle on) and
-  warns once on the console; a completed bar replaces the bar with its
-  time, and one older than the last bar with no bar of its own is left
-  out.
+  One case that used to draw no longer does: a `setData` series whose times
+  match no candle, such as times in seconds for candles in milliseconds,
+  was drawn bar by bar from the first candle; now none of its points is
+  drawn, and the chart warns once per series (`setData: none of the N
+  points has the time of a candle`). Give the points the candles' times.
 
 ### Changed — size limits for the next release
 
@@ -3240,7 +3237,7 @@ The chart's responsibility is only rendering; the candle aggregation and increme
 
 These mechanisms keep large datasets (10K+ candles) responsive:
 
-- **LTTB decimation.** Above a threshold, line series are downsampled using [Largest-Triangle-Three-Buckets](https://github.com/sveinn-steinarsson/flot-downsample) to roughly one point per pixel column. Gaps (null values) stay gaps: each stretch between them is downsampled separately. Candlesticks are decimated by aggregation (OHLC reduction).
+- **LTTB decimation.** Above a threshold, line series are downsampled using [Largest-Triangle-Three-Buckets](https://github.com/sveinn-steinarsson/flot-downsample) to roughly one point per pixel column. Gaps (null values) wide enough to see at that density stay gaps: the stretches between them are downsampled separately. Candlesticks are decimated by aggregation (OHLC reduction).
 - **Incremental repaints.** Only dirty frames repaint. Crosshair moves repaint a single overlay, not the series layer.
 - **Cached tick computation.** Axis labels, pane layouts, and pixel-snapped coordinates are memoized across frames where possible.
 - **No per-frame allocation on the hot path.** `DrawHelper` is reused across frames; data points are read via index, not spread.
@@ -3675,7 +3672,7 @@ addTimeframe(overlay: TimeframeOverlay): void
 removeTimeframe(id: string): void
 ```
 
-Draws higher-timeframe candles as a semi-transparent overlay on the main pane. Each candle spans the chart bars of its period, from the first bar at or after its `time` to the bar before the next candle starts; the last candle ends at the last bar. The overlay moves with the visible range.
+Draws higher-timeframe candles as a semi-transparent overlay on the main pane. Each candle spans the chart bars of its period, from the first bar at or after its `time` to the bar before the next candle starts. The last candle's period is taken to be as long as the one before it, so it ends at the last bar while that period is running, and stops at the end of its period when the overlay data ends before the chart. The overlay moves with the visible range.
 
 ### Event methods
 
@@ -4166,8 +4163,9 @@ Use `introspect()` to replicate the chart's auto-detection in custom code (e.g. 
 ```typescript
 lttb(data: readonly DataPoint<number | null>[], targetCount: number, indexOffset?: number): DecimatedPoints<number | null>
 // Largest-Triangle-Three-Buckets downsampling. targetCount = target point count.
-// Null values split the data into runs that are downsampled separately, with
-// one null kept between them, so gaps stay gaps.
+// Gaps (nulls) at least 2 * data.length / targetCount points wide split the data
+// into stretches downsampled separately, with one null kept between them, so
+// those gaps stay gaps. At most targetCount + 1 points.
 
 decimateCandles(candles: readonly CandleData[], startIndex: number, endIndex: number, maxBars: number): DecimatedCandles
 // OHLC aggregation for candles.
@@ -4441,10 +4439,12 @@ Each `add` call:
 
 1. Registers the incremental factory on `live`.
 2. Backfills the series from `candles` (and optionally `live.completedCandles`).
-   Candles after the live source's last completed candle are left out of
-   this history, with a console warning: the source has not reached those
-   bars, so indicators must not see them. For a replay, pass its seed
-   candles.
+   When the connection primes the chart (`initHistory`, the default),
+   candles after the live source's latest one (forming, else last
+   completed) are left out of this history, with a console warning: the
+   chart does not have those bars yet, so indicators must not see them. For
+   a replay, pass its seed candles. With `initHistory: false` the history
+   keeps every candle, even when the source lags behind them.
 3. Subscribes to `live.on('tick')` to push incremental updates to the chart.
 
 Ichimoku keeps its whole cloud ahead in live mode: on each tick the

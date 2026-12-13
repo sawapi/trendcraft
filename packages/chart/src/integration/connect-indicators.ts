@@ -111,10 +111,11 @@ export type ConnectIndicatorsOptions = {
   /** Indicator preset registry (e.g., `indicatorPresets` from trendcraft) */
   presets?: Record<string, IndicatorPresetEntry>;
   /**
-   * Candle data for static computation and backfill. In live mode, the
-   * candles after the live source's last completed one are left out: those
-   * bars have not happened yet for the source (a replay's queue, for one),
-   * and indicators must not see them.
+   * Candle data for static computation and backfill. In live mode with
+   * `initHistory` (the default), the candles after the live source's latest
+   * one (forming, else last completed) are left out: the chart does not
+   * have those bars yet (a replay's queue, for one), and indicators must
+   * not see them. With `initHistory: false` all are kept.
    */
   candles?: readonly SourceCandle[];
   /** Live data source — when provided, enables streaming mode */
@@ -368,8 +369,8 @@ export function connectIndicators(
    *
    * In live mode, seeded once at construction by `mergeByTime(options.candles,
    * liveSource.completedCandles)` (deduplicated by `time`, with completedCandles
-   * winning on conflict), cut after the source's last completed candle (see
-   * {@link liveHistory}). Each subsequent `candleComplete` event appends the
+   * winning on conflict), without the candles the chart does not have yet
+   * (see {@link liveHistory}). Each subsequent `candleComplete` event appends the
    * incoming candle (or replaces the entry with its `time`) — we do
    * NOT re-read `liveSource.completedCandles`, so source-side trimming
    * (`maxHistory`) cannot retroactively shrink our long-lookback view.
@@ -378,7 +379,7 @@ export function connectIndicators(
    * replaces the entire array.
    */
   const _runningHistory: SourceCandle[] = liveSource
-    ? liveHistory(initialCandles, liveSource)
+    ? liveHistory(initialCandles, liveSource, options.initHistory !== false)
     : [...initialCandles];
 
   // Unsub handles for live events
@@ -798,25 +799,29 @@ function mergeByTime(a: readonly SourceCandle[], b: readonly SourceCandle[]): So
 
 /**
  * The live-mode history: `candles` merged with the source's completed
- * candles, without the candles after the source's last completed one (or,
- * with none completed, from its forming candle on). Those are bars the
- * source has yet to reach; kept, they would put future prices into every
- * indicator computed from the history.
+ * candles. When the connection primes the chart from the source
+ * (`initHistory`), the chart shows the source's completed candles and its
+ * forming one, and a candle after those is a bar the chart does not have
+ * yet (a replay's queue, for one): it is left out, or every indicator
+ * computed from the history would read prices still to come. When the host
+ * primes the chart itself, its candles are the history, kept whole even if
+ * the source lags behind them.
  */
-function liveHistory(candles: readonly SourceCandle[], source: LiveSource): SourceCandle[] {
+function liveHistory(
+  candles: readonly SourceCandle[],
+  source: LiveSource,
+  initHistory: boolean,
+): SourceCandle[] {
   const merged = mergeByTime(candles, source.completedCandles);
+  if (!initHistory) return merged;
   const done = source.completedCandles;
-  const lastDone = done[done.length - 1]?.time;
-  const forming = source.candle?.time;
+  const last = source.candle?.time ?? done[done.length - 1]?.time;
+  if (last === undefined) return merged;
   let end = merged.length;
-  if (lastDone !== undefined) {
-    while (end > 0 && merged[end - 1].time > lastDone) end--;
-  } else if (forming !== undefined) {
-    while (end > 0 && merged[end - 1].time >= forming) end--;
-  }
+  while (end > 0 && merged[end - 1].time > last) end--;
   if (end < merged.length) {
     console.warn(
-      `[@trendcraft/chart] connectIndicators: left ${merged.length - end} candle(s) after the live source's last completed candle out of the history. Pass only candles the source has completed (for a replay, its seed candles).`,
+      `[@trendcraft/chart] connectIndicators: left ${merged.length - end} candle(s) after the live source's latest candle out of the history; the chart does not have them yet. Pass only the candles the source has reached (for a replay, its seed candles), or prime the chart yourself with initHistory: false.`,
     );
     merged.length = end;
   }

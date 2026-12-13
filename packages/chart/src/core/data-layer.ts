@@ -196,6 +196,8 @@ export class DataLayer {
     };
     this._series.set(id, internal);
     this.markDirty();
+    // setData warns once per series when no point lands on a candle.
+    let warnedNoMatch = false;
 
     const handle: SeriesHandle = {
       id,
@@ -241,6 +243,17 @@ export class DataLayer {
         // series computed on part of the candles, or on a history that has
         // since lost its oldest bars, must not start at the first bar.
         let trimmed = this._alignedOrSame(newData as DataPoint<unknown>[]);
+        if (
+          !warnedNoMatch &&
+          newData.length > 0 &&
+          this._candles.length > 0 &&
+          !this._anyAtCandle(newData)
+        ) {
+          warnedNoMatch = true;
+          this._onWarn?.(
+            `setData: none of the ${newData.length} points has the time of a candle, so none is drawn. Use the candles' times (in the same unit) for the points.`,
+          );
+        }
         if (this._maxCandles && trimmed.length > this._maxCandles) {
           trimmed = trimmed.slice(-this._maxCandles);
         }
@@ -456,6 +469,14 @@ export class DataLayer {
       if (point.time > lastTime) aligned.push(point);
     }
     return aligned;
+  }
+
+  /** Whether any point of `series` has the time of a candle (false when empty). */
+  private _anyAtCandle(series: readonly DataPoint<unknown>[]): boolean {
+    for (const point of series) {
+      if (this._timeToIndex.has(point.time)) return true;
+    }
+    return false;
   }
 
   /** Align indicator series to candle indices (null-padded to candle length) */

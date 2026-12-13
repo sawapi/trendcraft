@@ -8,7 +8,7 @@ type Timed = { readonly time: number };
 
 const cache = new WeakMap<
   object,
-  { layer: DataLayer; version: number; aligned: readonly (Timed | undefined)[] }
+  { layer: DataLayer; version: number; length: number; aligned: readonly (Timed | undefined)[] }
 >();
 
 /**
@@ -20,7 +20,10 @@ const cache = new WeakMap<
  * Primitives draw per-bar data by candle index; data computed on a slice of
  * the candles, or on a live history that has lost its oldest bars, would
  * otherwise start at the first bar instead of at its own time. The result
- * is cached per array until the chart's data changes.
+ * is cached per array until the chart's data or the array's length
+ * changes. The arrays are treated as immutable: replace an array rather
+ * than editing its items in place, or the cached result goes stale (an
+ * append, which changes the length, is picked up).
  *
  * @example
  * ```ts
@@ -38,7 +41,7 @@ export function alignToCandles<T extends Timed>(
 ): readonly (T | undefined)[] {
   const hit = cache.get(data);
   const version = dataLayer.version;
-  if (hit && hit.layer === dataLayer && hit.version === version) {
+  if (hit && hit.layer === dataLayer && hit.version === version && hit.length === data.length) {
     return hit.aligned as readonly (T | undefined)[];
   }
 
@@ -59,6 +62,6 @@ export function alignToCandles<T extends Timed>(
     }
     aligned = out;
   }
-  cache.set(data, { layer: dataLayer, version, aligned });
+  cache.set(data, { layer: dataLayer, version, length: data.length, aligned });
   return aligned;
 }

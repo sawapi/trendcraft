@@ -80,6 +80,43 @@ describe("lttb", () => {
     expect(result.points.length).toBeLessThanOrEqual(203);
   });
 
+  it("stays near the target when values alternate with nulls", () => {
+    const data: DataPoint<number | null>[] = Array.from({ length: 100_000 }, (_, i) => ({
+      time: i,
+      value: i % 2 === 0 ? Math.sin(i * 0.001) : null,
+    }));
+    const result = lttb(data, 800);
+    expect(result.points.length).toBeLessThanOrEqual(801);
+    expect(result.points.length).toBeGreaterThan(700);
+  });
+
+  it("stays near the target with many short stretches", () => {
+    // 10,000 stretches of 10 values, each followed by one null.
+    const data: DataPoint<number | null>[] = Array.from({ length: 110_000 }, (_, i) => ({
+      time: i,
+      value: i % 11 === 10 ? null : Math.cos(i * 0.01),
+    }));
+    const result = lttb(data, 800);
+    expect(result.points.length).toBeLessThanOrEqual(801);
+  });
+
+  it("stays near the target with as many wide gaps as fit", () => {
+    // Stretches of 5 values separated by gaps of exactly the kept width.
+    const target = 100;
+    const n = 20_000;
+    const minGap = Math.ceil((2 * n) / target);
+    const period = 5 + minGap;
+    const data: DataPoint<number | null>[] = Array.from({ length: n }, (_, i) => ({
+      time: i,
+      value: i % period < 5 ? i : null,
+    }));
+    const result = lttb(data, target);
+    expect(result.points.length).toBeLessThanOrEqual(target + 1);
+    // Every gap is kept as a break.
+    const gaps = Math.floor((n - 1) / period);
+    expect(result.points.filter((p) => p.value === null).length).toBe(gaps);
+  });
+
   it("gives identical output to plain LTTB when there are only leading nulls", () => {
     const data: DataPoint<number | null>[] = Array.from({ length: 1000 }, (_, i) => ({
       time: i,

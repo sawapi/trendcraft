@@ -97,4 +97,18 @@ describe("renderTimeframeOverlays", () => {
     expect(rects[0][0]).toBeCloseTo(ts.indexToX(10) - half, 6);
     expect(rects[0][0] + rects[0][2]).toBeCloseTo(ts.indexToX(14) + half, 6);
   });
+
+  it("keeps the last candle of stale data to its own week", () => {
+    const { dl, ts } = setup();
+    // Weekly data that stops after week 3; the chart runs two weeks longer.
+    const stale: TimeframeOverlay = { id: "w", timeframe: "1W", candles: weeklyBars(3) };
+    const ctx = mockCtx();
+    renderTimeframeOverlays(ctx, [stale], paneRects, priceScales, dl, DARK_THEME, ts);
+    const rects = bodies(ctx);
+    expect(rects.length).toBe(3);
+    const [x, , width] = rects[2];
+    const half = ts.barSpacing / 2;
+    expect(x).toBeCloseTo(ts.indexToX(10) - half, 6);
+    expect(x + width).toBeCloseTo(ts.indexToX(14) + half, 6);
+  });
 });
