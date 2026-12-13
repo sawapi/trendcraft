@@ -252,6 +252,69 @@ describe("processSignalsBatch", () => {
       );
     });
 
+    it("counts a signal between bars at the last bar at or before it", () => {
+      const tenBars = Array.from({ length: 30 }, (_, i) => ({ time: i * 10 }));
+      const signals = [makeSignal(200), makeSignal(205), makeSignal(210)];
+      // 205 falls on bar 200, so 210 is one bar after the first activation
+      const filtered = processSignalsBatch(signals, { cooldown: { bars: 2 } }, tenBars);
+      expect(filtered.map((s) => s.time)).toEqual([200]);
+      // Two bars later the cooldown is over
+      const later = processSignalsBatch(
+        [makeSignal(200), makeSignal(205), makeSignal(220)],
+        { cooldown: { bars: 2 } },
+        tenBars,
+      );
+      expect(later.map((s) => s.time)).toEqual([200, 220]);
+    });
+
+    it("counts signals that land on the same bar once", () => {
+      const tenBars = Array.from({ length: 30 }, (_, i) => ({ time: i * 10 }));
+      // 200 and 205 both fall on bar 200: one bar, not two consecutive ones
+      const debounced = processSignalsBatch(
+        [makeSignal(200), makeSignal(205)],
+        { debounce: { bars: 2 } },
+        tenBars,
+      );
+      expect(debounced).toEqual([]);
+      // Without settings, only the first of them is returned
+      const plain = processSignalsBatch([makeSignal(200), makeSignal(205)], {}, tenBars);
+      expect(plain.map((s) => s.time)).toEqual([200]);
+      // Different signals on the same bar are both kept
+      const both = processSignalsBatch(
+        [makeSignal(200, "BUY"), makeSignal(205, "SELL")],
+        {},
+        tenBars,
+      );
+      expect(both.map((s) => s.time)).toEqual([200, 205]);
+    });
+
+    it("counts every signal after the last bar at the last bar", () => {
+      const tenBars = Array.from({ length: 30 }, (_, i) => ({ time: i * 10 }));
+      const filtered = processSignalsBatch(
+        [makeSignal(5000), makeSignal(9999)],
+        { cooldown: { bars: 3 } },
+        tenBars,
+      );
+      expect(filtered.map((s) => s.time)).toEqual([5000]);
+    });
+
+    it("counts a signal before the first bar at the first bar", () => {
+      const tenBars = Array.from({ length: 30 }, (_, i) => ({ time: 100 + i * 10 }));
+      const filtered = processSignalsBatch(
+        [makeSignal(50), makeSignal(100), makeSignal(110)],
+        { cooldown: { bars: 2 } },
+        tenBars,
+      );
+      expect(filtered.map((s) => s.time)).toEqual([50]);
+    });
+
+    it("returns the same signals whatever the expiry", () => {
+      const signals = [0, 1, 5, 9].map((i) => makeSignal(i * DAY));
+      const base = processSignalsBatch(signals, {}, bars);
+      expect(processSignalsBatch(signals, { expiry: { bars: 1 } }, bars)).toEqual(base);
+      expect(processSignalsBatch(signals, { expiry: { bars: 1000 } }, bars)).toEqual(base);
+    });
+
     it("requires debounce bars to be consecutive bars of the data", () => {
       const signals = [makeSignal(0), makeSignal(50 * DAY)];
       const filtered = processSignalsBatch(signals, { debounce: { bars: 2 } }, bars);

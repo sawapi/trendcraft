@@ -2909,7 +2909,7 @@ patterns.forEach(p => {
 
 対称・上昇・下降トライアングルパターンをOLSトレンドラインフィッティングで検出。
 
-全期間を調べるので、データの一部で見つかったパターンは、後ろに足を足しても見つかる。`detectWedge`・`detectChannel` も同じ。
+全期間を調べる。スイング高値の窓ごとに、その足の範囲にあるスイング安値を組み合わせる。同じ種類で重なるパターン（短い方の期間の半分を超えて重なる）は、先に検出できるものだけを返す。パターンは最後のピボットが確定する足（`detectableTime`）から返り、それ以降は後ろに足を足しても同じ種類・同じ期間で返る。`time`・`confirmed`・ブレイクアウトの項目・目標値は、`maxBreakoutBars` 本が過ぎるまで変わることがある。結果は `time` ではなく、`detectableTime`（最後のピボットが確定する足）の順、同じなら開始の順に並ぶ。`detectWedge`・`detectChannel` も同じ。
 
 ```typescript
 import { detectTriangle } from 'trendcraft';
@@ -2943,6 +2943,8 @@ const patterns = detectWedge(candles);
 const fallingWedges = patterns.filter(p => p.type === 'falling_wedge');
 ```
 
+結果は `time` ではなく、`detectableTime`（最後のピボットが確定する足）の順、同じなら開始の順に並ぶ。
+
 **オプション:** `detectTriangle`と同様（`flatTolerance`を除く）。ただし `minPoints` のデフォルトは `3`（トレンドラインあたり3タッチ）。
 
 ---
@@ -2956,6 +2958,8 @@ import { detectChannel } from 'trendcraft';
 
 const patterns = detectChannel(candles);
 ```
+
+結果は `time` ではなく、`detectableTime`（最後のピボットが確定する足）の順、同じなら開始の順に並ぶ。
 
 **オプション:**
 | オプション | 型 | デフォルト | 説明 |
@@ -5954,7 +5958,7 @@ const restored = createSignalManager(options, state);
 
 シグナル配列にライフサイクルルールを一括適用。バックテスト後のポスト処理に便利。
 
-シグナルを出したローソク足を `bars` に渡すと、シグナルのない足も含めて 1 本ずつ進めるので、`cooldown.bars`・`debounce.bars`・`expiry.bars` はデータの足の数で数えられる（毎足 `onBar()` を呼んだときと同じ）。`bars` を省くと、シグナルのある時刻だけを足として扱うため、`bars` の設定はシグナルの回数を数えることになる。`ms` の設定はどちらでも時間で測る。
+シグナルを出したローソク足を `bars` に渡すと、シグナルのない足も含めて 1 本ずつ進めるので、`cooldown.bars`・`debounce.bars` はデータの足の数で数えられる（毎足 `onBar()` を呼んだときと同じ）。時刻がどの足とも一致しないシグナルは、その時刻以前で最後の足で数える（最初の足より前のシグナルは最初の足、最後の足より後のシグナルはすべて最後の足で数える）。1 本の足が渡すシグナルは、シグナルのキーごとに 1 つ（入力の順で最初のもの）なので、同じ足に入った 2 つのシグナルは `debounce.bars` で 1 回と数える。`bars` を省くと、シグナルのある時刻だけを足として扱うため、`bars` の設定はシグナルの回数を数えることになる。`ms` の設定はどちらでも時間で測る。`expiry` は結果を変えない。シグナルは有効になった足で返され、expiry はその後の状態を変えるだけ。
 
 ```typescript
 import { processSignalsBatch, type TradeSignal } from 'trendcraft';

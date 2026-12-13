@@ -36,8 +36,21 @@ import type {
 
 /**
  * Default signal key: action + direction + sorted reason names
+ *
+ * @example
+ * ```ts
+ * const signal: TradeSignal = {
+ *   id: "s1",
+ *   time: 0,
+ *   action: "BUY",
+ *   direction: "LONG",
+ *   confidence: 70,
+ *   reasons: [{ source: "cross", name: "goldenCross" }],
+ * };
+ * defaultSignalKey(signal); // "BUY|LONG|cross:goldenCross"
+ * ```
  */
-function defaultSignalKey(signal: TradeSignal): string {
+export function defaultSignalKey(signal: TradeSignal): string {
   const reasons = signal.reasons
     .map((r) => `${r.source}:${r.name}`)
     .sort()

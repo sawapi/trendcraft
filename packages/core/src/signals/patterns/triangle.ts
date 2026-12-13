@@ -28,6 +28,7 @@ import {
   lookupAtr,
   type TrendlineFit,
 } from "./trendline-utils";
+import { keepFirstOfOverlapping, type PatternCandidate, pointsInRange } from "./trendline-windows";
 import type { PatternSignal, TriangleOptions } from "./types";
 
 type TriangleSubtype = "triangle_symmetrical" | "triangle_ascending" | "triangle_descending";
@@ -115,7 +116,7 @@ function calculateTriangleConfidence(
  *
  * @param candles - Price data
  * @param options - Detection options
- * @returns Array of detected triangle patterns
+ * @returns Detected triangle patterns, ordered by `detectableTime` (then start), not by `time`
  *
  * @example
  * ```ts
@@ -144,10 +145,9 @@ export function detectTriangle(
   const normalized = ensureNormalized(candles);
   if (normalized.length < minBars) return [];
 
-  const results: PatternSignal[] = [];
+  const results: PatternCandidate[] = [];
   const atrData = calcAtr(normalized, { period: 14 });
   const scales = [swingLookback, swingLookback + 2, swingLookback + 5];
-  const seenPatterns = new Set<string>();
 
   for (const scale of scales) {
     const swingOpts = { leftBars: scale, rightBars: scale };
@@ -159,15 +159,20 @@ export function detectTriangle(
     const windowSizes = [3, 4, 5, 6];
 
     for (const winSize of windowSizes) {
-      // Slide the window across all swing points, from the first, so that adding
-      // bars never drops a pattern found earlier in the series
+      // Slide the window across all swing highs, from the first, so a pattern
+      // found earlier in the series is still found when bars are added
       const maxWindows = Math.max(highs.length - winSize + 1, 1);
       for (let wi = 0; wi < maxWindows; wi++) {
         const recentHighs = highs.slice(wi, wi + winSize).map((h) => ({
           index: h.index,
           price: h.price,
         }));
-        const recentLows = lows.slice(wi, Math.min(wi + winSize, lows.length)).map((l) => ({
+        // Lows within the bar span of these highs, so both lines describe the same stretch
+        const recentLows = pointsInRange(
+          lows,
+          recentHighs[0].index,
+          recentHighs[recentHighs.length - 1].index,
+        ).map((l) => ({
           index: l.index,
           price: l.price,
         }));
@@ -187,11 +192,6 @@ export function detectTriangle(
         const avgPrice = avgClosePrice(normalized, startIndex, endIndex);
         const subtype = classifyTriangle(upper, lower, avgPrice, flatTolerance);
         if (!subtype) continue;
-
-        // Deduplicate by approximate location
-        const patternKey = `${subtype}_${Math.round(startIndex / 10)}_${Math.round(endIndex / 10)}`;
-        if (seenPatterns.has(patternKey)) continue;
-        seenPatterns.add(patternKey);
 
         const patternHeight = upper.valueAt(startIndex) - lower.valueAt(startIndex);
         if (patternHeight <= 0) continue;
@@ -234,30 +234,35 @@ export function detectTriangle(
           : undefined;
 
         results.push({
-          time: normalized[detectionIndex].time,
-          ...causalPatternTimes(normalized, endIndex + scale, breakout?.index),
-          type: subtype,
-          pattern: {
-            startTime: normalized[startIndex].time,
-            endTime: normalized[endIndex].time,
-            keyPoints: buildTouchKeyPoints(normalized, recentHighs, recentLows),
-            neckline: {
-              startPrice: upper.valueAt(startIndex),
-              endPrice: upper.valueAt(endIndex),
-              slope: upper.slope,
-              currentPrice: upper.valueAt(endIndex),
+          startIndex,
+          endIndex,
+          detectIndex: endIndex + scale,
+          signal: {
+            time: normalized[detectionIndex].time,
+            ...causalPatternTimes(normalized, endIndex + scale, breakout?.index),
+            type: subtype,
+            pattern: {
+              startTime: normalized[startIndex].time,
+              endTime: normalized[endIndex].time,
+              keyPoints: buildTouchKeyPoints(normalized, recentHighs, recentLows),
+              neckline: {
+                startPrice: upper.valueAt(startIndex),
+                endPrice: upper.valueAt(endIndex),
+                slope: upper.slope,
+                currentPrice: upper.valueAt(endIndex),
+              },
+              target: levels?.target,
+              stopLoss: levels?.stopLoss,
+              height: patternHeight,
             },
-            target: levels?.target,
-            stopLoss: levels?.stopLoss,
-            height: patternHeight,
+            confidence,
+            confirmed,
+            breakoutDirection: breakout?.direction,
           },
-          confidence,
-          confirmed,
-          breakoutDirection: breakout?.direction,
         });
       }
     } // end sliding window loop
   }
 
-  return results;
+  return keepFirstOfOverlapping(results);
 }

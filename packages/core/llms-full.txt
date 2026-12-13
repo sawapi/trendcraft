@@ -617,7 +617,7 @@ manager.fill(signal.id);
 manager.cancel(signal.id);
 ```
 
-Batch post-processing: `processSignalsBatch(signals, options?, bars?)` applies the same rules (same `SignalManagerOptions`) to a whole `TradeSignal[]` at once. Pass the candles as `bars` so `cooldown.bars` / `debounce.bars` / `expiry.bars` count candles; without them, only the signal times count as bars.
+Batch post-processing: `processSignalsBatch(signals, options?, bars?)` applies the same rules (same `SignalManagerOptions`) to a whole `TradeSignal[]` at once. Pass the candles as `bars` so `cooldown.bars` / `debounce.bars` count candles (a signal between bars counts at the last bar at or before it; one signal per key per bar); without them, only the signal times count as bars. `expiry` does not change the batch result.
 
 Signal states: `PENDING` → `ACTIVE` → `EXPIRED` / `FILLED` / `CANCELLED`.
 
