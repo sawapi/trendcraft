@@ -19,6 +19,20 @@ function makeCandles(n: number, start = 100): Candle[] {
 }
 
 describe("calcIndicatorHandler", () => {
+  it("gives epoch-millisecond candles given newest first the values of the same candles in order", () => {
+    const base = Date.UTC(2024, 0, 1);
+    const candles = makeCandles(60).map((c, i) => ({ ...c, time: base + i * 86_400_000 }));
+    const asc = calcIndicatorHandler({ kind: "sma", candles, params: { period: 5 }, lastN: 0 });
+    const desc = calcIndicatorHandler({
+      kind: "sma",
+      candles: [...candles].reverse(),
+      params: { period: 5 },
+      lastN: 0,
+    });
+    expect(desc.series).toEqual(asc.series);
+    expect((desc.series.at(-1) as { time: number }).time).toBe(base + 59 * 86_400_000);
+  });
+
   it("computes RSI(14) and slices to last 200 by default", () => {
     const candles = makeCandles(300);
     const result = calcIndicatorHandler({ kind: "rsi", candles, params: { period: 14 } });

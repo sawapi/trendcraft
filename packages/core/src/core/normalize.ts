@@ -75,20 +75,62 @@ type CheckedSpan = {
 const checkedSpans = new WeakMap<readonly NormalizedCandle[], CheckedSpan>();
 
 function rememberChecked(candles: readonly NormalizedCandle[]): void {
-  checkedSpans.set(candles, {
-    length: candles.length,
-    first: candles[0],
-    last: candles[candles.length - 1],
-  });
+  checkedSpans.set(candles, spanOf(candles));
 }
 
-/** How many leading candles are known to be checked already. */
-function checkedPrefixLength(candles: readonly NormalizedCandle[]): number {
-  const span = checkedSpans.get(candles);
+/**
+ * Arrays known to be in time order, recorded the same way as
+ * {@link checkedSpans}. Kept apart from it: {@link assertFiniteCandles} also
+ * runs on arrays nobody has checked for order.
+ */
+const orderedSpans = new WeakMap<readonly NormalizedCandle[], CheckedSpan>();
+
+/**
+ * The sorted copy last made of an array out of time order, so calling
+ * several functions with the same array sorts it once and they share one
+ * copy (an indicator cache keyed by the array keeps working). Valid while
+ * the array still has the span it had then.
+ */
+const sortedCopies = new WeakMap<
+  readonly NormalizedCandle[],
+  { span: CheckedSpan; sorted: NormalizedCandle[] }
+>();
+
+function spanOf(candles: readonly NormalizedCandle[]): CheckedSpan {
+  return { length: candles.length, first: candles[0], last: candles[candles.length - 1] };
+}
+
+/** How many leading candles a span map records as checked. */
+function spanPrefixLength(
+  spans: WeakMap<readonly NormalizedCandle[], CheckedSpan>,
+  candles: readonly NormalizedCandle[],
+): number {
+  const span = spans.get(candles);
   if (span === undefined || candles.length < span.length) return 0;
   if (span.length === 0) return 0;
   if (candles[0] !== span.first || candles[span.length - 1] !== span.last) return 0;
   return span.length;
+}
+
+/** How many leading candles are known to be checked already. */
+function checkedPrefixLength(candles: readonly NormalizedCandle[]): number {
+  return spanPrefixLength(checkedSpans, candles);
+}
+
+/**
+ * Whether the candles are in time order (equal times allowed). Scans only
+ * the bars after the part found in order before.
+ */
+function isInTimeOrder(candles: readonly NormalizedCandle[]): boolean {
+  const from = Math.max(spanPrefixLength(orderedSpans, candles), 1);
+  for (let i = from; i < candles.length; i++) {
+    if (candles[i].time < candles[i - 1].time) {
+      orderedSpans.delete(candles);
+      return false;
+    }
+  }
+  orderedSpans.set(candles, spanOf(candles));
+  return true;
 }
 
 /** The field that makes a candle non-finite, or null if it is finite. */
@@ -159,6 +201,9 @@ export function checkedPrefix(
   if (prefix.length > 0 && checkedPrefixLength(candles) >= prefix.length) {
     rememberChecked(prefix);
   }
+  if (prefix.length > 0 && spanPrefixLength(orderedSpans, candles) >= prefix.length) {
+    orderedSpans.set(prefix, spanOf(prefix));
+  }
   return prefix;
 }
 
@@ -194,19 +239,51 @@ export function normalizeCandles(candles: Candle[]): NormalizedCandle[] {
 }
 
 /**
- * Return candles in normalized form, checking that every value is finite.
+ * Check that every value of already-normalized candles is finite, and return
+ * them in time order: the same array when it is in order, a sorted copy
+ * otherwise (candles that share a time keep their order). For functions that
+ * take `NormalizedCandle[]`: unlike {@link ensureNormalized}, it never
+ * reinterprets the times, so small epoch-millisecond times stay as they are.
+ *
+ * Order is cached like finiteness ({@link assertFiniteCandles}): a candle
+ * moved in place in the middle of an array checked before is not noticed.
+ *
+ * @throws Error if a candle has a non-finite time, price or volume
+ */
+export function ensureInTimeOrder(candles: NormalizedCandle[]): NormalizedCandle[] {
+  assertFiniteCandles(candles);
+  if (isInTimeOrder(candles)) return candles;
+  const cached = sortedCopies.get(candles);
+  if (
+    cached &&
+    cached.span.length === candles.length &&
+    cached.span.first === candles[0] &&
+    cached.span.last === candles[candles.length - 1]
+  ) {
+    return cached.sorted;
+  }
+  const sorted = [...candles].sort((a, b) => a.time - b.time);
+  rememberChecked(sorted);
+  orderedSpans.set(sorted, spanOf(sorted));
+  sortedCopies.set(candles, { span: spanOf(candles), sorted });
+  return sorted;
+}
+
+/**
+ * Return candles in normalized form and in time order, checking that every
+ * value is finite.
  *
  * The entry point every batch function uses: it normalizes when the times
  * are not epoch milliseconds yet, and checks the values either way, since
- * already-normalized input skips {@link normalizeCandles}.
+ * already-normalized input skips {@link normalizeCandles}. Input in epoch
+ * milliseconds that is out of time order is sorted into a copy, as
+ * {@link normalizeCandles} sorts other input; input already in order is
+ * returned as it is. Candles that share a time are kept, in their order.
  *
  * @throws Error if a candle has a non-finite time, price or volume
  */
 export function ensureNormalized(candles: Candle[] | NormalizedCandle[]): NormalizedCandle[] {
-  if (isNormalized(candles)) {
-    assertFiniteCandles(candles);
-    return candles;
-  }
+  if (isNormalized(candles)) return ensureInTimeOrder(candles);
   return normalizeCandles(candles);
 }
 

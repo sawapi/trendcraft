@@ -12,7 +12,7 @@ export type ValidationFinding = {
   /** Severity level */
   severity: ValidationSeverity;
   /** Finding category */
-  category: "gap" | "duplicate" | "ohlc" | "spike" | "volume" | "stale" | "split";
+  category: "gap" | "duplicate" | "order" | "ohlc" | "spike" | "volume" | "stale" | "split";
   /** Human-readable message */
   message: string;
   /** Index in the candle array */
@@ -41,6 +41,12 @@ export type ValidationOptions = {
   gaps?: boolean | GapDetectionOptions;
   /** Enable duplicate detection (default: true) */
   duplicates?: boolean;
+  /**
+   * Report candles out of time order (default: true). Only epoch-millisecond
+   * input keeps its order to be checked: other input is sorted when its
+   * times are parsed.
+   */
+  order?: boolean;
   /** Enable OHLC consistency check (default: true) */
   ohlc?: boolean;
   /** Enable price spike detection (default: true) */

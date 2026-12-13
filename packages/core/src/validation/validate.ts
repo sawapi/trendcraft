@@ -48,9 +48,36 @@ function prepareCandles(candles: Candle[] | NormalizedCandle[]): NormalizedCandl
 }
 
 /**
+ * A finding for each candle earlier than the candle before it. Calculations
+ * sort such input before they use it; the finding says the source is out of
+ * order. Non-finite times are left to the OHLC check.
+ */
+function detectOutOfOrder(candles: NormalizedCandle[]): ValidationFinding[] {
+  const findings: ValidationFinding[] = [];
+  let prev: number | undefined;
+  let prevIndex = -1;
+  for (let i = 0; i < candles.length; i++) {
+    const t = candles[i].time;
+    if (!Number.isFinite(t)) continue;
+    if (prev !== undefined && t < prev) {
+      findings.push({
+        severity: "error",
+        category: "order",
+        message: `Candle at index ${i} is earlier than the one at index ${prevIndex}`,
+        index: i,
+        time: t,
+      });
+    }
+    prev = t;
+    prevIndex = i;
+  }
+  return findings;
+}
+
+/**
  * Validate candle data quality
  *
- * Runs all enabled detection checks (gaps, duplicates, OHLC errors,
+ * Runs all enabled detection checks (duplicates, time order, gaps, OHLC errors,
  * price spikes, volume anomalies, stale data, split hints) and
  * returns a consolidated validation result.
  *
@@ -78,6 +105,11 @@ export function validateCandles(
   // Duplicate detection (default: true)
   if (opts.duplicates !== false) {
     findings.push(...detectDuplicates(normalized));
+  }
+
+  // Time order (default: true)
+  if (opts.order !== false) {
+    findings.push(...detectOutOfOrder(normalized));
   }
 
   // Gap detection (default: true)

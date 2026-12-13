@@ -27,6 +27,7 @@
  */
 
 import { maxDrawdownPercent } from "../backtest/drawdown-tracker";
+import { ensureInTimeOrder } from "../core/normalize";
 import { calculateDailyReturns } from "../optimization/metrics";
 import type { BacktestResult, NormalizedCandle, Series } from "../types";
 import { assertPositive, assertRate } from "../utils/validate-number";
@@ -51,8 +52,9 @@ export type RegimeAttributionOptions = {
   /** Candles the backtest ran on (to reconstruct the daily equity returns). */
   candles: NormalizedCandle[];
   /**
-   * Per-bar regime labels aligned index-for-index with `candles`
-   * (e.g. the output of `hmmRegimes(candles)`).
+   * Per-bar regime labels aligned index-for-index with `candles` in time
+   * order (e.g. the output of `hmmRegimes(candles)`). Labels out of time
+   * order are sorted, like the candles.
    */
   regimes: Series<RegimeLabel>;
   /** Starting capital (default: `result.initialCapital`). */
@@ -153,8 +155,8 @@ export function backtestByRegime(
   options: RegimeAttributionOptions,
 ): RegimeAttributionReport {
   const {
-    candles,
-    regimes,
+    candles: givenCandles,
+    regimes: givenRegimes,
     initialCapital = result.initialCapital,
     riskFree = 0,
     periodsPerYear: periodsPerYearOption,
@@ -163,6 +165,12 @@ export function backtestByRegime(
     assertPositive("backtestByRegime periodsPerYear", periodsPerYearOption);
   }
   assertRate("backtestByRegime riskFree", riskFree);
+  // runBacktest steps through the candles in time order; read the candles and
+  // their regime labels the same way (labels sharing a time keep their order).
+  const candles = ensureInTimeOrder(givenCandles);
+  const regimes = givenRegimes.every((p, i) => i === 0 || p.time >= givenRegimes[i - 1].time)
+    ? givenRegimes
+    : [...givenRegimes].sort((a, b) => a.time - b.time);
 
   if (regimes.length !== candles.length) {
     throw new Error(

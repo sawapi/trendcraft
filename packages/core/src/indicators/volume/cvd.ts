@@ -21,7 +21,7 @@
  */
 
 import { containingCandleIndices } from "../../core/mtf-context";
-import { ensureNormalized } from "../../core/normalize";
+import { ensureNormalized, isNormalized } from "../../core/normalize";
 import { tagSeries, withLabelParams } from "../../core/tag-series";
 import type { Candle, NormalizedCandle, Series } from "../../types";
 import { assertPeriod } from "../../utils/validate-period";
@@ -270,13 +270,16 @@ function barDeltas(
 
   if (lowerTimeframeCandles && lowerTimeframeCandles.length > 0) {
     const intrabars = ensureNormalized(lowerTimeframeCandles);
-    for (let j = 1; j < intrabars.length; j++) {
-      if (intrabars[j].time < intrabars[j - 1].time) {
+    // Epoch-millisecond input is checked as given: ensureNormalized would
+    // sort it, and lower-timeframe candles out of order are refused here.
+    const given = isNormalized(lowerTimeframeCandles) ? lowerTimeframeCandles : intrabars;
+    for (let j = 1; j < given.length; j++) {
+      if (given[j].time < given[j - 1].time) {
         throw new Error(
           `cvd: lowerTimeframeCandles must be in ascending time order (candle ${j} is earlier than candle ${j - 1})`,
         );
       }
-      if (intrabars[j].time === intrabars[j - 1].time) {
+      if (given[j].time === given[j - 1].time) {
         throw new Error(
           `cvd: lowerTimeframeCandles must not repeat a time (candles ${j - 1} and ${j} have the same time)`,
         );
