@@ -41,7 +41,14 @@
 import type { NormalizedCandle } from "../types";
 import { createCandleAggregator } from "./candle-aggregator";
 import { createPipeline } from "./pipeline";
-import type { SessionEvent, SessionOptions, SessionState, Trade, TradingSession } from "./types";
+import type {
+  PipelineResult,
+  SessionEvent,
+  SessionOptions,
+  SessionState,
+  Trade,
+  TradingSession,
+} from "./types";
 
 /**
  * Create a trading session that processes trades through the full pipeline.
@@ -68,6 +75,22 @@ import type { SessionEvent, SessionOptions, SessionState, Trade, TradingSession 
 export function createTradingSession(
   options: SessionOptions,
   fromState?: SessionState,
+): TradingSession {
+  return createSessionWithResults(options, fromState);
+}
+
+/**
+ * {@link createTradingSession}, also handing each completed candle's pipeline
+ * result to `onResult`. Internal: lets a wrapper read the results of the
+ * session's own pipeline instead of evaluating the conditions a second time,
+ * which stateful conditions (crossOver and the like) do not allow.
+ *
+ * @internal
+ */
+export function createSessionWithResults(
+  options: SessionOptions,
+  fromState?: SessionState,
+  onResult?: (result: PipelineResult, candle: NormalizedCandle) => void,
 ): TradingSession {
   const aggregator = createCandleAggregator(
     { intervalMs: options.intervalMs },
@@ -110,6 +133,7 @@ export function createTradingSession(
 
     // Run pipeline
     const result = pipeline.next(candle);
+    onResult?.(result, candle);
 
     // Emit named signals
     for (const name of result.signals) {

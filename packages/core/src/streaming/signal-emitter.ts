@@ -21,8 +21,7 @@
 import { fromPipelineResult } from "../signals/trade-signal/converters";
 import type { NormalizedCandle } from "../types";
 import type { TradeSignal } from "../types/trade-signal";
-import { createPipeline } from "./pipeline";
-import { createTradingSession } from "./session";
+import { createSessionWithResults } from "./session";
 import type { PipelineOptions, SessionEvent, Trade } from "./types";
 
 /**
@@ -78,45 +77,39 @@ export type SignalEmitter = {
 export function createSignalEmitter(options: SignalEmitterOptions): SignalEmitter {
   const { intervalMs, pipeline: pipelineOptions, onSignal, emitPartial = false, warmUp } = options;
 
-  const session = createTradingSession({
-    intervalMs,
-    pipeline: pipelineOptions,
-    emitPartial,
-    warmUp,
-  });
+  // Signals of the candles the session completed in the current call, read
+  // from the session's own pipeline: evaluating the conditions in a second
+  // pipeline would advance their state twice per candle, and a crossOver
+  // seen by the first would never fire in the second.
+  const pending: TradeSignal[] = [];
 
-  // Create a pipeline instance to get PipelineResult for conversion
-  const pipeline = createPipeline(pipelineOptions);
+  const session = createSessionWithResults(
+    { intervalMs, pipeline: pipelineOptions, emitPartial, warmUp },
+    undefined,
+    (result, candle) => {
+      // A copy of the snapshot, which the session's entry and exit events hold too.
+      const signal = fromPipelineResult(
+        { ...result, snapshot: { ...result.snapshot } },
+        candle.time,
+        candle.close,
+      );
+      if (signal) pending.push(signal);
+    },
+  );
 
-  // Warm up pipeline if needed
-  if (warmUp) {
-    for (const candle of warmUp) {
-      pipeline.next(candle);
-    }
-  }
-
-  function processEvents(events: SessionEvent[]): SessionEvent[] {
-    for (const event of events) {
-      if (event.type === "candle") {
-        const result = pipeline.next(event.candle);
-        const signal = fromPipelineResult(result, event.candle.time, event.candle.close);
-        if (signal) {
-          onSignal(signal);
-        }
-      }
-    }
+  function flush(events: SessionEvent[]): SessionEvent[] {
+    const signals = pending.splice(0);
+    for (const signal of signals) onSignal(signal);
     return events;
   }
 
   return {
     onTrade(trade: Trade): SessionEvent[] {
-      const events = session.onTrade(trade);
-      return processEvents(events);
+      return flush(session.onTrade(trade));
     },
 
     close(): SessionEvent[] {
-      const events = session.close();
-      return processEvents(events);
+      return flush(session.close());
     },
   };
 }
