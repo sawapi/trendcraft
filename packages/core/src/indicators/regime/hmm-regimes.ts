@@ -40,7 +40,10 @@ export type HmmRegimeValue = {
   regime: number;
   /** Human-readable label: "trending-up", "ranging", "trending-down" or "state-N" */
   label: string;
-  /** State probabilities at this time step */
+  /**
+   * Forward (filtered) state probabilities at this time step: bars up to this
+   * one, under model parameters fitted on the whole input
+   */
   probabilities: number[];
   /** Log-likelihood of the fitted model */
   logLikelihood: number;
@@ -140,6 +143,13 @@ function toBaumWelchOptions(options?: HmmRegimeOptions): HmmOptions {
  *
  * Fits a Gaussian HMM to candle features (returns, volatility, volume ratio,
  * range, body ratio) and classifies each bar into a regime state.
+ *
+ * The model is fitted on the whole input, and `regime` / `label` come from
+ * Viterbi decoding of the whole input, so the value at a past bar depends on
+ * bars after it. `probabilities` are forward (filtered) probabilities, using
+ * bars up to each bar, but with those same whole-input parameters. Only the
+ * last element uses no later data. To gate trades over history, call this on
+ * the candles up to each decision bar and read the last element.
  *
  * @param candles - Raw or normalized candle data
  * @param options - Detection options

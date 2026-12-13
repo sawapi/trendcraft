@@ -189,6 +189,18 @@ describe("detectCoachingSignals", () => {
     expect(engulfingSignal?.direction).toBe("bullish");
   });
 
+  it("does not report engulfing for a body of the same size", () => {
+    const candles = generateDowntrend(50);
+    const lastIdx = candles.length - 1;
+    // Previous candle: bearish 150 -> 145
+    candles[lastIdx - 1] = makeCandle(lastIdx - 1, 145, { open: 150, high: 152, low: 144 });
+    // Current candle: bullish 145 -> 150, both body ends equal to the previous
+    candles[lastIdx] = makeCandle(lastIdx, 150, { open: 145, high: 151, low: 144 });
+
+    const signals = detectCoachingSignals(candles);
+    expect(signals.find((s) => s.type === "CANDLE_BULLISH_ENGULFING")).toBeUndefined();
+  });
+
   it("does not report a Supertrend flip when the indicator first becomes defined", () => {
     // Supertrend is 0 ("undefined") through its 10-bar ATR warm-up. Bar 10
     // is its first defined direction, not a flip — in an unbroken uptrend

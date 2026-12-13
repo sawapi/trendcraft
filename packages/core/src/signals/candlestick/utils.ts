@@ -92,3 +92,43 @@ export function bodyTop(c: NormalizedCandle): number {
 export function bodyBottom(c: NormalizedCandle): number {
   return Math.min(c.open, c.close);
 }
+
+/**
+ * Whether the current candle's real body engulfs the previous candle's
+ *
+ * The two candles must have opposite colours. One end of the current body may
+ * equal the matching end of the previous body (an open at the previous close,
+ * common on markets that trade around the clock); the other end must lie
+ * strictly outside. Shadows are not considered.
+ *
+ * @returns The direction and whether both ends lie strictly outside (`full`),
+ *   or `null` when there is no engulfing
+ *
+ * @example
+ * ```ts
+ * const prev = { time: 0, open: 100, high: 101, low: 98, close: 99, volume: 1 };
+ * const curr = { time: 1, open: 99, high: 103, low: 98, close: 102, volume: 1 };
+ * engulfing(prev, curr); // { direction: "bullish", full: false }
+ * ```
+ */
+export function engulfing(
+  prev: NormalizedCandle,
+  curr: NormalizedCandle,
+): { direction: "bullish" | "bearish"; full: boolean } | null {
+  let direction: "bullish" | "bearish";
+  if (isBearish(prev) && isBullish(curr)) direction = "bullish";
+  else if (isBullish(prev) && isBearish(curr)) direction = "bearish";
+  else return null;
+
+  const prevTop = bodyTop(prev);
+  const prevBottom = bodyBottom(prev);
+  const currTop = bodyTop(curr);
+  const currBottom = bodyBottom(curr);
+
+  const engulfs =
+    (currTop >= prevTop && currBottom < prevBottom) ||
+    (currTop > prevTop && currBottom <= prevBottom);
+  if (!engulfs) return null;
+
+  return { direction, full: currTop > prevTop && currBottom < prevBottom };
+}

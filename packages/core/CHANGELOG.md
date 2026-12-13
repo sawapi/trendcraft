@@ -2,6 +2,62 @@
 
 ## [Unreleased]
 
+### Fixed — docs: `hmmRegimes()` values at past bars use later bars
+
+The manifest recommended `hmmRegimes()` for strategy gating and described
+`probabilities` as the full posterior. Neither matched the code: the model
+is fitted on the whole input and `regime` / `label` come from Viterbi
+decoding of the whole input, so the value at a past bar depends on the bars
+after it, and `probabilities` are forward (filtered) probabilities under
+those whole-input parameters. On a 600-bar series, the label of 26 of 40
+sampled bars changed between a fit on the candles up to that bar and a fit
+on all 600.
+
+The manifest, JSDoc and API docs now say so, and show how to gate trades
+without look-ahead: refit on the candles up to each decision bar and read
+the last element. The computation is unchanged.
+
+### Changed — an engulfing body may share one end with the previous body
+
+`candlestickPatterns()` reported an engulfing only when both ends of the
+body lay strictly outside the previous body. On markets that trade around
+the clock, each bar opens at the previous close, so the pattern almost never
+appeared: a 5,000-bar random walk built that way gave none, with or without
+`requireTrend`.
+
+One end may now equal the previous body's end, as long as the other lies
+strictly outside. Such a pattern has confidence 70; both ends strictly
+outside keeps 80. The same random walk gives 1,256 engulfings (766 with
+`requireTrend`). `detectCoachingSignals()` now uses the same rule; it
+used to accept a body of exactly the previous size, which no longer counts.
+
+### Fixed — `detectTriangle()`, `detectWedge()` and `detectChannel()` looked only at the end of the data
+
+Each detector fitted trendlines to only the last 10 windows of swing points
+(per window size and swing scale), so patterns earlier in the series were
+never found, and a pattern found on a shorter series disappeared once more
+bars were added. On a 2,000-bar random walk, the first triangle was at bar
+1857 (34 found); conditions built on them, such as `triangleDetected`, could
+fire only near the end of a backtest.
+
+Every window is now examined: on the same data, 113 triangles, 176 wedges
+and 118 channels, the first at bars 163, 97 and 114. Detection on 20,000
+bars takes about 0.1 s per detector.
+
+### Fixed — `processSignalsBatch()` counted signals as bars
+
+`processSignalsBatch()` passed only the bars that had a signal to the
+signal manager, so `cooldown.bars`, `debounce.bars` and `expiry.bars`
+counted signal occurrences, not bars. With signals on bars 0, 20, 40 and
+60, `cooldown: { bars: 3 }` kept only bars 0 and 60, and
+`debounce: { bars: 2 }` activated a signal seen on bars 0 and 50.
+
+It now takes the candles as an optional third argument, `bars`, and steps
+through every one of them, so the result matches calling `onBar()` on every
+bar: all four signals are kept and the debounced one never activates.
+Without `bars` the old timeline (signal times only) is kept; the docs now
+say so. The `ms` settings were not affected.
+
 ### Added — `detectGaps` and `validateCandles` read a trading calendar
 
 `GapDetectionOptions` takes a `calendar`: any object with

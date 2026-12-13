@@ -416,6 +416,9 @@ import { hmmRegimes, fitHmm, regimeTransitionMatrix } from 'trendcraft';
 
 const regimes = hmmRegimes(candles, { numStates: 3, maxIterations: 100 });
 // regimes[]: { time, value: { regime: number, label: 'trending-up' | 'ranging' | 'trending-down' (or 'state-N'), probabilities: number[], logLikelihood } }
+// Look-ahead: fitted and Viterbi-decoded on the whole input, so past values depend on later bars;
+// only the last element is causal. To gate trades over history, refit on candles.slice(0, i + 1)
+// at each decision bar and read the last element.
 
 // Fit the model without decoding (features are extracted from the candles)
 const model = fitHmm(candles, { numStates: 3 });
@@ -551,6 +554,8 @@ PatternType includes: `double_top`, `double_bottom`, `head_shoulders`, `inverse_
 ### `candlestickPatterns(candles, opts?)`
 Candlestick pattern recognition (hammer, engulfing, doji, etc.).
 
+Engulfing: the body covers the previous, opposite-coloured body; one end may equal the previous body's end (confidence 70, e.g. an open at the previous close), both ends strictly outside score 80. `detectCoachingSignals` uses the same rule.
+
 ### Harmonic Patterns
 
 ### `detectHarmonicPatterns(candles, options?)`
@@ -612,7 +617,7 @@ manager.fill(signal.id);
 manager.cancel(signal.id);
 ```
 
-Batch post-processing: `processSignalsBatch(signals, options?)` applies the same rules (same `SignalManagerOptions`) to a whole `TradeSignal[]` at once.
+Batch post-processing: `processSignalsBatch(signals, options?, bars?)` applies the same rules (same `SignalManagerOptions`) to a whole `TradeSignal[]` at once. Pass the candles as `bars` so `cooldown.bars` / `debounce.bars` / `expiry.bars` count candles; without them, only the signal times count as bars.
 
 Signal states: `PENDING` → `ACTIVE` → `EXPIRED` / `FILLED` / `CANCELLED`.
 
