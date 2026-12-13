@@ -98,6 +98,17 @@ export function createLiveCandle(
     ? [...fromState.completedCandles]
     : [];
   const _history: NormalizedCandle[] = options.history ?? [];
+  // Whether the completed candles still start right after the history. Once
+  // maxHistory has dropped the oldest completed candles, history + completed
+  // skips the dropped ones. A state records this; one saved before it did
+  // counts as trimmed when its list is already at maxHistory.
+  let historyJoinsCompleted =
+    fromState?.historyJoinsCompleted ??
+    !(
+      maxHistory != null &&
+      fromState?.completedCandles &&
+      fromState.completedCandles.length >= maxHistory
+    );
   let _formingCandle: NormalizedCandle | null = null;
   let _lastSnapshot: IndicatorSnapshot = {};
   let disposed = false;
@@ -131,6 +142,7 @@ export function createLiveCandle(
     _completedCandles.push(candle);
     if (maxHistory != null && _completedCandles.length > maxHistory) {
       _completedCandles.splice(0, _completedCandles.length - maxHistory);
+      historyJoinsCompleted = false;
     }
   }
 
@@ -150,9 +162,17 @@ export function createLiveCandle(
     }
   }
 
-  /** The candles a new indicator is warmed up with, oldest first. */
+  /**
+   * The candles a new indicator is warmed up with, oldest first: the latest
+   * unbroken run. That is the history followed by the completed candles,
+   * or the completed candles alone once maxHistory has dropped some of them,
+   * since the history and the kept candles no longer meet. Warming up across
+   * that gap would leave out the dropped candles, which a cumulative
+   * indicator (OBV, a long EMA) never recovers from.
+   */
   function warmUpCandles(): NormalizedCandle[] {
-    return [..._history, ..._completedCandles];
+    if (_completedCandles.length === 0) return [..._history];
+    return historyJoinsCompleted ? [..._history, ..._completedCandles] : [..._completedCandles];
   }
 
   /**
@@ -338,6 +358,7 @@ export function createLiveCandle(
           state: entry.instance.getState(),
         })),
         completedCandles: [..._completedCandles],
+        historyJoinsCompleted,
       };
     },
 
