@@ -54,6 +54,7 @@ type MtfTimeframeInstance = {
   resampler: CandleResampler;
   indicators: {
     name: string;
+    create: StreamingMtfTimeframeConfig["indicators"][number]["create"];
     indicator: {
       // biome-ignore lint/suspicious/noExplicitAny: indicator values are heterogeneous
       next(candle: NormalizedCandle): { value: any };
@@ -131,6 +132,7 @@ export function createStreamingMtf(
       ),
       indicators: tf.indicators.map((config) => ({
         name: config.name,
+        create: config.create,
         indicator: config.create(indStateMap.get(config.name)),
       })),
       lastCompletedCandle: null,
@@ -155,26 +157,59 @@ export function createStreamingMtf(
   }
 
   /**
-   * Merge a base-timeframe candle into the resampler's current partial candle
-   * to produce a hypothetical higher-TF candle for peek evaluation.
+   * The values the timeframe's indicators would give if `candle` were fed to
+   * `next()`, without changing any state.
+   *
+   * - A candle in the current period is merged into the partial candle.
+   * - A candle that starts a new period completes the partial candle first,
+   *   as `next()` would: each indicator is restored from a copy of its state
+   *   into a throwaway instance, which takes the completed candle and then
+   *   peeks the new period's candle. A factory that does not restore the
+   *   state it is given cannot be copied this way; its indicator peeks the
+   *   new period's candle without the completed one.
+   * - With no partial candle yet, the candle is the first of its period.
    */
-  function mergeWithCurrentCandle(
-    inst: MtfTimeframeInstance,
-    candle: NormalizedCandle,
-  ): NormalizedCandle {
+  function peekTimeframe(inst: MtfTimeframeInstance, candle: NormalizedCandle): IndicatorSnapshot {
+    const snapshot: IndicatorSnapshot = {};
+    const periodStart = Math.floor(candle.time / inst.intervalMs) * inst.intervalMs;
     const current = inst.resampler.getCurrentCandle();
-    if (!current) {
-      // No partial candle yet — use the input candle as-is
-      return candle;
+
+    if (current && current.time === periodStart) {
+      const merged: NormalizedCandle = {
+        time: current.time,
+        open: current.open,
+        high: Math.max(current.high, candle.high),
+        low: Math.min(current.low, candle.low),
+        close: candle.close,
+        volume: current.volume + candle.volume,
+      };
+      for (const ind of inst.indicators) {
+        snapshot[ind.name] = ind.indicator.peek(merged).value;
+      }
+      return snapshot;
     }
-    return {
-      time: current.time,
-      open: current.open,
-      high: Math.max(current.high, candle.high),
-      low: Math.min(current.low, candle.low),
-      close: candle.close,
-      volume: current.volume + candle.volume,
-    };
+
+    const opening: NormalizedCandle = { ...candle, time: periodStart };
+    for (const ind of inst.indicators) {
+      const scratch = current ? restoredCopy(ind) : null;
+      if (current && scratch) {
+        scratch.next(current);
+        snapshot[ind.name] = scratch.peek(opening).value;
+      } else {
+        snapshot[ind.name] = ind.indicator.peek(opening).value;
+      }
+    }
+    return snapshot;
+  }
+
+  /**
+   * A throwaway instance restored from a copy of the indicator's state, or
+   * null when the factory does not restore it (the copy's state differs).
+   */
+  function restoredCopy(ind: MtfTimeframeInstance["indicators"][number]) {
+    const state = ind.indicator.getState();
+    const scratch = ind.create(structuredClone(state));
+    return JSON.stringify(scratch.getState()) === JSON.stringify(state) ? scratch : null;
   }
 
   function buildMtfSnapshot(method: "next" | "peek", peekCandle?: NormalizedCandle): MtfSnapshot {
@@ -183,11 +218,7 @@ export function createStreamingMtf(
       const tfSnapshot: IndicatorSnapshot = {};
 
       if (method === "peek" && peekCandle) {
-        // Build a hypothetical merged candle for peek evaluation
-        const mergedCandle = mergeWithCurrentCandle(inst, peekCandle);
-        for (const ind of inst.indicators) {
-          tfSnapshot[ind.name] = ind.indicator.peek(mergedCandle).value;
-        }
+        Object.assign(tfSnapshot, peekTimeframe(inst, peekCandle));
       } else {
         // Use the current partial candle or last completed for next snapshot
         const currentCandle = inst.resampler.getCurrentCandle();

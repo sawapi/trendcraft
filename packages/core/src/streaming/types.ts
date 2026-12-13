@@ -381,7 +381,16 @@ export type MtfSnapshot = {
 export type StreamingMtf = {
   /** Process a base-timeframe candle and update all higher-TF indicators */
   next(candle: NormalizedCandle): MtfSnapshot;
-  /** Preview without advancing state */
+  /**
+   * Preview without advancing state: the snapshot `next(candle)` would return.
+   * A candle that starts a new higher-timeframe period completes the period
+   * before it, as in `next()`. To match `next()` there, an indicator's
+   * `create` must restore the state it is given
+   * (`create: (s) => createSma({ period: 20 }, restoreState(s))`); with a
+   * factory that ignores it, the indicator peeks the new period's candle
+   * without the period just completed. That `peek()` calls `create` for a
+   * throwaway copy, so a factory should have no side effects.
+   */
   peek(candle: NormalizedCandle): MtfSnapshot;
   /** Serialize internal state */
   getState(): StreamingMtfState;
