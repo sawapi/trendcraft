@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — size limits for the next release
+
+The budget for 0.9.0: the main entry goes from 48 kB to 50 kB, the React
+and Vue wrappers, which include main, from 40 kB to 42 kB, the headless
+entry from 13 kB to 13.5 kB and the optional features from 6.25 kB to
+6.5 kB. At 0.8.0 main, headless and the features were each within 0.3 kB
+of their limits, and the wrappers grow with main. The other entries keep
+their limits.
+
 ## [0.8.0] - 2026-12-13
 
 This release draws TrendCraft indicators the way they are read: the
