@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Changed — an engulfing body may share one end with the previous body
+
+`candlestickPatterns()` reported an engulfing only when both ends of the
+body lay strictly outside the previous body. On markets that trade around
+the clock, each bar opens at the previous close, so the pattern almost never
+appeared: a 5,000-bar random walk built that way gave none, with or without
+`requireTrend`.
+
+One end may now equal the previous body's end, as long as the other lies
+strictly outside. Such a pattern has confidence 70; both ends strictly
+outside keeps 80. The same random walk gives 1,256 engulfings (766 with
+`requireTrend`). `detectCoachingSignals()` now uses the same rule; it
+used to accept a body of exactly the previous size, which no longer counts.
+
 ### Fixed — `detectTriangle()`, `detectWedge()` and `detectChannel()` looked only at the end of the data
 
 Each detector fitted trendlines to only the last 10 windows of swing points

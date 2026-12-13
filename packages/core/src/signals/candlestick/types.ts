@@ -16,6 +16,9 @@ export type CandlestickPatternName =
   | "bearish_marubozu"
   | "spinning_top"
   // Double candle patterns
+  // Engulfing: the body covers the previous, opposite-coloured body. One end
+  // may equal the previous body's end (confidence 70); both ends strictly
+  // outside scores 80.
   | "bullish_engulfing"
   | "bearish_engulfing"
   | "bullish_harami"

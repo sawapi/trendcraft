@@ -25,6 +25,7 @@ import { sma } from "../indicators/moving-average/sma";
 import { supertrend } from "../indicators/trend/supertrend";
 import { bollingerBands } from "../indicators/volatility/bollinger-bands";
 import type { Candle, NormalizedCandle } from "../types";
+import { engulfing } from "./candlestick/utils";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -477,13 +478,10 @@ function detectCandlestickSignals(candles: NormalizedCandle[], curr: number, pus
     });
   }
 
+  const engulf = engulfing(prevCandle, candle);
+
   // Bullish engulfing
-  if (
-    prevCandle.close < prevCandle.open &&
-    candle.close > candle.open &&
-    candle.open <= prevCandle.close &&
-    candle.close >= prevCandle.open
-  ) {
+  if (engulf?.direction === "bullish") {
     push({
       type: "CANDLE_BULLISH_ENGULFING",
       severity: "medium",
@@ -495,12 +493,7 @@ function detectCandlestickSignals(candles: NormalizedCandle[], curr: number, pus
   }
 
   // Bearish engulfing
-  if (
-    prevCandle.close > prevCandle.open &&
-    candle.close < candle.open &&
-    candle.open >= prevCandle.close &&
-    candle.close <= prevCandle.open
-  ) {
+  if (engulf?.direction === "bearish") {
     push({
       type: "CANDLE_BEARISH_ENGULFING",
       severity: "medium",

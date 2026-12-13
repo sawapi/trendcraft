@@ -63,6 +63,58 @@ describe("double candle patterns", () => {
     expect(pattern?.direction).toBe("bearish");
   });
 
+  describe("engulfing with one body end equal", () => {
+    const find = (candles: NormalizedCandle[], name: string) =>
+      candlestickPatterns(candles)
+        .at(-1)
+        ?.value.patterns.find((p) => p.name === name);
+
+    it("detects a bullish engulfing that opens at the previous close", () => {
+      // Around-the-clock markets open each bar at the previous close
+      const candles = withDowntrend([
+        makeCandle(2000, 100, 101, 98, 99), // bearish
+        makeCandle(2001, 99, 103, 98, 102), // opens at 99, closes above 100
+      ]);
+      const pattern = find(candles, "bullish_engulfing");
+      expect(pattern).toBeDefined();
+      expect(pattern?.confidence).toBe(70);
+    });
+
+    it("detects a bearish engulfing that opens at the previous close", () => {
+      const candles = withUptrend([
+        makeCandle(2000, 99, 102, 98, 101), // bullish
+        makeCandle(2001, 101, 102, 96, 97), // opens at 101, closes below 99
+      ]);
+      const pattern = find(candles, "bearish_engulfing");
+      expect(pattern).toBeDefined();
+      expect(pattern?.confidence).toBe(70);
+    });
+
+    it("detects an engulfing whose close equals the previous open", () => {
+      const candles = withDowntrend([
+        makeCandle(2000, 100, 101, 98, 99), // bearish
+        makeCandle(2001, 98, 101, 97, 100), // opens below 99, closes at 100
+      ]);
+      expect(find(candles, "bullish_engulfing")?.confidence).toBe(70);
+    });
+
+    it("scores both ends strictly outside higher", () => {
+      const candles = withDowntrend([
+        makeCandle(2000, 100, 101, 98, 99),
+        makeCandle(2001, 97, 103, 96, 102),
+      ]);
+      expect(find(candles, "bullish_engulfing")?.confidence).toBe(80);
+    });
+
+    it("does not treat a body of the same size as engulfing", () => {
+      const candles = withDowntrend([
+        makeCandle(2000, 100, 101, 98, 99), // bearish 100 -> 99
+        makeCandle(2001, 99, 101, 98, 100), // bullish 99 -> 100: both ends equal
+      ]);
+      expect(find(candles, "bullish_engulfing")).toBeUndefined();
+    });
+  });
+
   it("should detect bullish harami in downtrend", () => {
     const candles = withDowntrend([
       makeCandle(2000, 105, 106, 95, 96), // large bearish

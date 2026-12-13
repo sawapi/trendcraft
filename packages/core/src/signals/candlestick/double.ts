@@ -12,6 +12,7 @@ import {
   bodyMidpoint,
   bodySize,
   bodyTop,
+  engulfing,
   isBearish,
   isBullish,
   priorTrend,
@@ -58,36 +59,34 @@ export function detectDoublePatterns(
   const currTop = bodyTop(curr);
   const currBottom = bodyBottom(curr);
 
-  // Bullish Engulfing: bearish prev, bullish curr that fully engulfs prev body
+  // Engulfing: the current body covers the previous, opposite-coloured body.
+  // One end may equal the previous body's end; both strictly outside scores higher.
+  const engulf = engulfing(prev, curr);
+
+  // Bullish Engulfing: bearish prev, bullish curr that engulfs prev body
   if (
     allowed("bullish_engulfing") &&
-    isBearish(prev) &&
-    isBullish(curr) &&
-    currTop > prevTop &&
-    currBottom < prevBottom &&
+    engulf?.direction === "bullish" &&
     (!options.requireTrend || trend === -1)
   ) {
     patterns.push({
       name: "bullish_engulfing",
       direction: "bullish",
-      confidence: 80,
+      confidence: engulf.full ? 80 : 70,
       candleCount: 2,
     });
   }
 
-  // Bearish Engulfing: bullish prev, bearish curr that fully engulfs prev body
+  // Bearish Engulfing: bullish prev, bearish curr that engulfs prev body
   if (
     allowed("bearish_engulfing") &&
-    isBullish(prev) &&
-    isBearish(curr) &&
-    currTop > prevTop &&
-    currBottom < prevBottom &&
+    engulf?.direction === "bearish" &&
     (!options.requireTrend || trend === 1)
   ) {
     patterns.push({
       name: "bearish_engulfing",
       direction: "bearish",
-      confidence: 80,
+      confidence: engulf.full ? 80 : 70,
       candleCount: 2,
     });
   }

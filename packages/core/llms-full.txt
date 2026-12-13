@@ -551,6 +551,8 @@ PatternType includes: `double_top`, `double_bottom`, `head_shoulders`, `inverse_
 ### `candlestickPatterns(candles, opts?)`
 Candlestick pattern recognition (hammer, engulfing, doji, etc.).
 
+Engulfing: the body covers the previous, opposite-coloured body; one end may equal the previous body's end (confidence 70, e.g. an open at the previous close), both ends strictly outside score 80. `detectCoachingSignals` uses the same rule.
+
 ### Harmonic Patterns
 
 ### `detectHarmonicPatterns(candles, options?)`
