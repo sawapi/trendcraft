@@ -45,12 +45,17 @@ export function getCachedChannels(
   rule: IntrospectionRule,
 ): Map<string, (number | null)[]> {
   // _channels is cleared to undefined by handle.update() and setData(),
-  // so in-place mutations always trigger recomputation.
-  if (s._channels && s._channelsLen === s.data.length) return s._channels;
+  // so in-place mutations always trigger recomputation. The values ahead
+  // are part of the key: channels built without them must not stand in for
+  // channels with them.
+  if (s._channels && s._channelsLen === s.data.length && s._channelsFuture === s._future) {
+    return s._channels;
+  }
   const channels = defaultRegistry.decomposeAll(s.data, rule);
   if (s._future) appendFuture(channels, s._future, lastValueIndex(s.data) + 1, rule);
   s._channels = channels;
   s._channelsLen = s.data.length;
+  s._channelsFuture = s._future;
   return channels;
 }
 

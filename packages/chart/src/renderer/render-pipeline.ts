@@ -43,6 +43,7 @@ import {
 import { computePaneRange } from "./range-calculator";
 import { renderScrollbar } from "./scrollbar-renderer";
 import { dispatchSeries } from "./series-dispatcher";
+import { futureBarTimes } from "./time-axis-marks";
 
 type DualScale = { left: PriceScale; right: PriceScale };
 
@@ -322,6 +323,10 @@ export function renderFrame(rc: RenderContext): RenderResult {
     }
   }
 
+  // Times of the slots after the last bar that series draw into (the
+  // Ichimoku cloud ahead), so the time axis and grid run under them too.
+  const futureTimes = futureBarTimes(candles, data.futureSlots(), timeScale.timeZone);
+
   // Last-value badges per pane, collected during the pane loop and drawn
   // after renderPriceLine so they layer above the axis but below crosshair.
   const pendingBadges: { badges: ComputedBadge[] }[] = [];
@@ -347,6 +352,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
         timeScale,
         candles,
         paneMaxTicks,
+        futureTimes,
       );
 
       // Reference lines
@@ -629,6 +635,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
     rc.fontSize,
     rc.timeFormatter,
     rc.fontFamily,
+    futureTimes,
   );
 
   // MTF overlays

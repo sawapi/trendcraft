@@ -10,14 +10,15 @@
 import { createLiveCandle, ichimoku, indicatorPresets } from "trendcraft";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { DataLayer } from "../core/data-layer";
-import type { CandleData } from "../core/types";
+import { type CandleData, DARK_THEME } from "../core/types";
 import { createChart } from "../index";
 import { connectIndicators } from "../integration/connect-indicators";
 import { registerTrendCraftPresets } from "../presets";
+import { computeSeriesBadges } from "../renderer/overlay-renderer";
 import { computeSeriesRange } from "../renderer/range-calculator";
 import { getCachedChannels } from "../renderer/series-dispatcher";
 import { renderCloud } from "../series/cloud";
-import { makePriceScale, makeTimeScale, mockCtx } from "./helpers/mock-ctx";
+import { makePane, makePriceScale, makeTimeScale, mockCtx } from "./helpers/mock-ctx";
 
 beforeAll(() => {
   const noop = () => {};
@@ -151,6 +152,29 @@ describe("the series' values ahead", () => {
     expect(channels.get("senkouB")?.[145]).toBe(data.future[25].senkouB);
     // Lines that do not reach ahead stop at the last bar
     expect(channels.get("tenkan")).toHaveLength(120);
+  });
+
+  it("extend the channels also when the series badges decomposed them first", () => {
+    const layer = new DataLayer();
+    layer.setCandles(candles);
+    layer.addSeries(layer.alignToCandles(data), { label: "Ichimoku" }, "cloud", data.future);
+    const s = layer.getAllSeries()[0];
+    const rule = s._rule;
+    if (!rule) throw new Error("no rule");
+    // The badges read the channels before anything else has
+    const badges = computeSeriesBadges(
+      mockCtx(),
+      makePane("main", 400),
+      makePriceScale(400, 50, 200),
+      [s],
+      DARK_THEME,
+      11,
+      String,
+    );
+    expect(badges.length).toBeGreaterThan(0);
+    const channels = getCachedChannels(s, rule);
+    expect(channels.get("senkouA")).toHaveLength(120 + 26);
+    expect(channels.get("senkouA")?.[120]).toBe(data.future[0].senkouA);
   });
 
   it("are counted in the price range of the slots in view", () => {

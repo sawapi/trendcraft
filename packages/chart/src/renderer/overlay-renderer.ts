@@ -15,6 +15,7 @@ import type { CandleData, DataPoint, PaneRect, ThemeColors, TimeframeOverlay } f
 import { isFiniteOHLC } from "../core/validation";
 import type { AxisExcludeRange } from "./axis-renderer";
 import { seriesColor } from "./series-color";
+import { getCachedChannels } from "./series-dispatcher";
 
 /**
  * Render current price line (dashed horizontal line at latest close).
@@ -376,15 +377,12 @@ export function computeSeriesBadges(
     }
 
     // Multi-channel: one badge per channel with a defined latest value.
-    if (!s._channels || s._channelsLen !== s.data.length) {
-      s._channels = defaultRegistry.decomposeAll(s.data, rule);
-      s._channelsLen = s.data.length;
-    }
+    const channels = getCachedChannels(s, rule);
     const { channelColors, color: ownColor } = resolveSeriesColors(s.config, theme);
     // Channels can run past the last bar (Ichimoku's cloud ahead): the
     // badge shows the value at the last bar, as the visible mode does.
     const channelUpTo = searchUpTo ?? s.data.length - 1;
-    for (const [channelName, values] of s._channels) {
+    for (const [channelName, values] of channels) {
       const val = latestInArray(values, channelUpTo);
       if (val === null) continue;
       const color =

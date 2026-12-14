@@ -121,6 +121,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   was drawn bar by bar from the first candle; now none of its points is
   drawn, and the chart warns once per series (`setData: none of the N
   points has the time of a candle`). Give the points the candles' times.
+- **A recomputed indicator keeps its place in the React and Vue wrappers.**
+  Since 0.8.0 the wrappers match `indicators` entries by identity and add
+  new ones at the end. A recomputed entry is a new array, so going from
+  `[sma, rsi, macd]` to `[sma2, rsi, macd]` moved the SMA after MACD, in
+  the series order and in the legend, and recomputing the RSI moved its
+  pane, at its default height, below the MACD pane. A new entry in the
+  place of one that left now takes over that entry's place: its position
+  among the series and in the legend and, when both have a pane of their
+  own, that pane's position and height. Other entries, inserted ones and
+  series added through the chart do not move.
+- **The time axis runs on under the Ichimoku cloud ahead.** The cloud is
+  drawn 26 bars past the last candle, but the time axis and the vertical
+  grid lines stopped at the last candle, so it could not be read when the
+  cloud ends. Those slots now get marks and labels like the bars, from
+  times projected from the candles, stepping in the chart's `timeZone` at
+  the last bar's wall-clock time and read from the typical gap of the last
+  32 bars. Daily bars step to the next weekday with at least half the
+  bars of the most common weekday in the last 250 bars, so a one-off
+  weekend session adds no weekend slots (holidays are not known, so a slot
+  past one reads a day early). Weekly and multi-week bars step whole weeks
+  and land on the weekday most recent bars fall on: weekly bars from
+  `resample(daily, "weekly")` ending Tuesday 2024-09-03, after Labor Day,
+  continue Monday 2024-09-09, 09-16, …; a last bar for a week still in
+  progress keeps its week, and the first slot is the week after it. Bars
+  with a constant 28-day gap are 4-week bars and step 28 days. Monthly and
+  coarser bars step calendar months. Intraday bars step their interval only when the last 7 days or
+  more have no bar missing, which shows a market that never closes. For a
+  stock's daily bars ending on Friday 2024-05-31, the first slot ahead
+  reads "Jun" (Monday June 3). Any other bars, including intraday data of
+  a market that closes or of less than a week, and the two-row axis of
+  `sessionGaps` leave those slots unlabelled.
+- **The cloud ahead no longer depends on which part of a frame reads the
+  series first.** The last-value badges decomposed a series into lines
+  with a cache of their own that left out the values ahead, and the cloud
+  then reused it. Nothing reached that order before, since the price range
+  always read the series first, but the cloud ahead would have vanished
+  from a frame that did. The badges now use the same cache, and the cache
+  is rebuilt when the values ahead change.
+- **The legend is no longer rebuilt on every frame.** The legend built its
+  rows' HTML again on every frame, crosshair moves included, and worked out
+  each multi-line series' line colours for it, with a new Map and Set per
+  series. It is now updated only when the series change (data, visibility,
+  added or removed), the volume pane is shown or hidden, or the theme
+  changes. In a micro-benchmark of a legend with 10 rows (one with three
+  named lines), an update cost about 5 µs and 28 minor garbage collections
+  per 5,000 frames; frames that change nothing now skip it. What is drawn
+  does not change.
 
 ### Changed — size limits for the next release
 

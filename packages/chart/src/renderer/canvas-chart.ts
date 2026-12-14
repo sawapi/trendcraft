@@ -211,6 +211,8 @@ export class CanvasChart implements ChartInstance {
 
   private _rafId: number | null = null;
   private _needsRender = true;
+  /** Data version and volume pane the legend rows were last built for */
+  private _legendKey = -1;
   private _destroyed = false;
   private _batching = false;
   /** endDistanceVirtual captured when a batched update first requests live-follow */
@@ -286,10 +288,12 @@ export class CanvasChart implements ChartInstance {
    * series in response to the legend ✕ — that would orphan host-side state.
    */
   private _wireLegend(legend: LegendOverlay): void {
+    this._legendKey = -1;
     legend.setOnToggle((seriesId, visible) => {
       const series = this._data.getAllSeries().find((s) => s.id === seriesId);
       if (series) {
         series.visible = visible;
+        this._legendKey = -1;
         this._needsRender = true;
         // A hidden cloud keeps no room ahead of the last bar
         this._syncRightOffset();
@@ -1953,7 +1957,13 @@ export class CanvasChart implements ChartInstance {
     const shown =
       this._chartType === "heikinAshi" ? heikinAshiBars(this._data.candles) : this._data.candles;
     this._infoOverlay?.update(result.crosshairIndex, shown, result.paneRects, result.seriesByPane);
-    this._legendOverlay?.update(this._legendSeries());
+    // The legend rows change only with the series (any change to them bumps
+    // the data version) or the volume pane; the theme rebuilds them itself.
+    const legendKey = this._data.version * 2 + (this._layout.hasPane("volume") ? 1 : 0);
+    if (legendKey !== this._legendKey) {
+      this._legendKey = legendKey;
+      this._legendOverlay?.update(this._legendSeries());
+    }
 
     // Debounced aria-live announcement for crosshair data
     this._aria?.updateLive(result.crosshairIndex, shown, this._priceFormatter);

@@ -224,11 +224,35 @@ Add an indicator series. Auto-detects pane, type, and rendering style from `__me
 An `ichimoku()` result carries `future`: the Senkou spans of the 26 bars
 after the last candle (`displacement` bars), which the last candles already
 fix. The cloud series draws them in the empty slots after the last bar,
-placed by bar index (the time axis has no labels there), and keeps room for
-them: the space after the last bar is the larger of `timeScale.rightOffset`
-and their count while the series is on the chart and visible. The price
+one per bar slot, and keeps room for them: the space after the last bar is
+the larger of `timeScale.rightOffset` and their count while the series is
+on the chart and visible. The price
 range includes the part of that cloud in view. The Chikou span stays drawn
 26 bars back, as before.
+
+The time axis and the vertical grid lines run on under the cloud ahead.
+The times of those slots are projected from the candles, stepping in the
+chart's `timeZone` at the last bar's wall-clock time. The bar type is read
+from the typical gap of the last 32 bars, so a holiday week or a weekend
+does not change it:
+
+- Daily bars step to the next weekday with at least half the bars of the
+  most common weekday in the last 250 bars. A stock's slots skip weekends,
+  even after a one-off weekend session. Holidays are not known, so a slot
+  past one reads a day early.
+- Weekly and multi-week bars step whole weeks and land on the weekday most
+  recent bars fall on, so a week dated a day off by a holiday does not move
+  the slots. They step from the bar before the last, so a last bar for a
+  week still in progress takes its own week, and the first slot is the
+  week after it.
+- Bars with a constant 28-day gap are 4-week bars and step 28 days.
+- Monthly and coarser bars step calendar months.
+- Intraday bars step their interval only when the last 7 days or more of
+  data have no bar missing, which shows the market never closes.
+
+Any other bars, intraday data of a market that closes or of less than a
+week, and the two-row intraday axis of `sessionGaps` leave those slots
+unlabelled.
 
 A series array of your own can carry the same: `future`, a list of
 `{ senkouA, senkouB }`, entry `k` for the bar `k + 1` bars after the
@@ -765,7 +789,7 @@ function MyChart({ candles }: { candles: CandleData[] }) {
 
 In both the React and Vue wrappers, setting `signals`, `trades`, `backtest`, `patterns` or `scores` back to `undefined` clears that overlay with its remove method. A prop that was never set does not clear anything, so an overlay added through the chart instance stays.
 
-`indicators` entries are matched by object identity. An entry still in the list keeps its series, with its legend visibility and pane position; pass the same object for an indicator that has not changed (memoised, or built once), or it is removed and re-added and its pane moves to the end. New entries are added after the existing ones, so inserting one mid-list does not reorder panes.
+`indicators` entries are matched by object identity. An entry still in the list keeps its series, with its legend visibility and pane position; pass the same object for an indicator that has not changed (memoised, or built once). A new entry in the place of one that left (a recomputed indicator, `[sma, rsi]` → `[sma2, rsi]`) takes over that entry's place: its position among the series and in the legend and, when both have a pane of their own, that pane's position and height. Any other new entry is added after the existing ones, so inserting one mid-list does not reorder panes.
 
 ### Vue
 
