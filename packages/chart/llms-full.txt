@@ -350,6 +350,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   always read the series first, but the cloud ahead would have vanished
   from a frame that did. The badges now use the same cache, and the cache
   is rebuilt when the values ahead change.
+- **The legend is no longer rebuilt on every frame.** The legend built its
+  rows' HTML again on every frame, crosshair moves included, and worked out
+  each multi-line series' line colours for it, with a new Map and Set per
+  series. It is now updated only when the series change (data, visibility,
+  added or removed), the volume pane is shown or hidden, or the theme
+  changes. In a micro-benchmark of a legend with 10 rows (one with three
+  named lines), an update cost about 5 µs and 28 minor garbage collections
+  per 5,000 frames; frames that change nothing now skip it. What is drawn
+  does not change.
 
 ### Changed — size limits for the next release
 
