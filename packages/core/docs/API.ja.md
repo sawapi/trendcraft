@@ -5293,12 +5293,12 @@ const streamingEntry = entry.toStreamingCondition();
 ```typescript
 import { streaming } from "trendcraft";
 const { createPipeline, rsiBelow, rsiAbove } = streaming;
-import { createRsi, createSma } from "trendcraft/incremental";
+import { createRsi, createSma, restoreState } from "trendcraft/incremental";
 
 const pipeline = createPipeline({
   indicators: [
-    { name: "rsi", create: () => createRsi({ period: 14 }) },
-    { name: "sma20", create: () => createSma({ period: 20 }) },
+    { name: "rsi", create: (s) => createRsi({ period: 14 }, restoreState(s)) },
+    { name: "sma20", create: (s) => createSma({ period: 20 }, restoreState(s)) },
   ],
   entry: rsiBelow(30),
   exit: rsiAbove(70),
@@ -5320,6 +5320,8 @@ for (const candle of stream) {
 | `exit` | `StreamingCondition` | — | エグジット条件 |
 | `signals` | `{ name, condition }[]` | — | 名前付きシグナル検出器 |
 
+各インジケーターの `create` には、`fromState` から再開したときにそのインジケーターの保存済み状態が渡されます（それ以外は `undefined`）。上の例のように `restoreState(s)` で渡してください。`create: () => createSma({ period: 20 })` のように状態を捨てるファクトリでは、復元のたびにインジケーターが最初からやり直しになります。`createStreamingMtf`・`createTradingSession` と、それを基にしたセッションでも同じです。`createStreamingMtf().peek()` も使い捨てのコピーを作るために `create` を呼ぶので、`create` は副作用を持たないようにしてください。
+
 **`PipelineResult` の戻り値:**
 
 | フィールド | 型 | 説明 |
@@ -5338,20 +5340,20 @@ for (const candle of stream) {
 ```typescript
 import { streaming } from "trendcraft";
 const { createStreamingMtf } = streaming;
-import { createSma, createRsi } from "trendcraft/incremental";
+import { createSma, createRsi, restoreState } from "trendcraft/incremental";
 
 const mtf = createStreamingMtf({
   timeframes: [
     {
       intervalMs: 300_000, // 5分足
       indicators: [
-        { name: "sma20", create: () => createSma({ period: 20 }) },
+        { name: "sma20", create: (s) => createSma({ period: 20 }, restoreState(s)) },
       ],
     },
     {
       intervalMs: 900_000, // 15分足
       indicators: [
-        { name: "rsi14", create: () => createRsi({ period: 14 }) },
+        { name: "rsi14", create: (s) => createRsi({ period: 14 }, restoreState(s)) },
       ],
     },
   ],
@@ -5388,13 +5390,13 @@ for (const candle of stream) {
 ```typescript
 import { streaming } from "trendcraft";
 const { createTradingSession, rsiBelow, rsiAbove } = streaming;
-import { createRsi } from "trendcraft/incremental";
+import { createRsi, restoreState } from "trendcraft/incremental";
 
 const session = createTradingSession({
   intervalMs: 60_000,
   pipeline: {
     indicators: [
-      { name: "rsi", create: () => createRsi({ period: 14 }) },
+      { name: "rsi", create: (s) => createRsi({ period: 14 }, restoreState(s)) },
     ],
     entry: rsiBelow(30),
     exit: rsiAbove(70),
@@ -5596,14 +5598,14 @@ guard.addBlackout({
 ```typescript
 import { streaming } from "trendcraft";
 const { createGuardedSession, rsiBelow, rsiAbove } = streaming;
-import { createRsi } from "trendcraft/incremental";
+import { createRsi, restoreState } from "trendcraft/incremental";
 
 const session = createGuardedSession(
   {
     intervalMs: 60_000,
     pipeline: {
       indicators: [
-        { name: "rsi", create: () => createRsi({ period: 14 }) },
+        { name: "rsi", create: (s) => createRsi({ period: 14 }, restoreState(s)) },
       ],
       entry: rsiBelow(30),
       exit: rsiAbove(70),
@@ -5718,15 +5720,15 @@ console.log("P&L:", trade.return);
 ```typescript
 import { streaming } from "trendcraft";
 const { createManagedSession, rsiBelow, rsiAbove } = streaming;
-import { createRsi, createAtr } from "trendcraft/incremental";
+import { createRsi, createAtr, restoreState } from "trendcraft/incremental";
 
 const session = createManagedSession(
   {
     intervalMs: 60_000,
     pipeline: {
       indicators: [
-        { name: "rsi", create: () => createRsi({ period: 14 }) },
-        { name: "atr14", create: () => createAtr({ period: 14 }) },
+        { name: "rsi", create: (s) => createRsi({ period: 14 }, restoreState(s)) },
+        { name: "atr14", create: (s) => createAtr({ period: 14 }, restoreState(s)) },
       ],
       entry: rsiBelow(30),
       exit: rsiAbove(70),
@@ -5938,14 +5940,14 @@ const signal = fromPipelineResult(result, candle.time, candle.close);
 
 ```typescript
 import { streaming } from 'trendcraft';
-import { createRsi } from 'trendcraft/incremental';
+import { createRsi, restoreState } from 'trendcraft/incremental';
 
 const { createSignalEmitter, rsiBelow, rsiAbove } = streaming;
 
 const emitter = createSignalEmitter({
   intervalMs: 60000,
   pipeline: {
-    indicators: [{ name: 'rsi14', create: () => createRsi({ period: 14 }) }],
+    indicators: [{ name: 'rsi14', create: (s) => createRsi({ period: 14 }, restoreState(s)) }],
     entry: rsiBelow(30),
     exit: rsiAbove(70),
   },

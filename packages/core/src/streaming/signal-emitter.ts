@@ -61,7 +61,7 @@ export type SignalEmitter = {
  * const emitter = createSignalEmitter({
  *   intervalMs: 60000,
  *   pipeline: {
- *     indicators: [{ name: 'rsi14', create: () => incremental.createRsi({ period: 14 }) }],
+ *     indicators: [{ name: 'rsi14', create: (s) => incremental.createRsi({ period: 14 }, incremental.restoreState(s)) }],
  *     entry: rsiBelow(30),
  *     exit: rsiAbove(70),
  *   },

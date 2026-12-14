@@ -319,7 +319,7 @@ Real-time trading pipeline with 6 layers:
 
 ```typescript
 import { streaming } from 'trendcraft';
-import { createSma, createRsi } from 'trendcraft/incremental';
+import { createSma, createRsi, restoreState } from 'trendcraft/incremental';
 
 // Layer 1: Candle Aggregation (trade ticks -> OHLCV candles)
 const aggregator = streaming.createCandleAggregator({ intervalMs: 60_000 });
@@ -328,9 +328,9 @@ const completed = aggregator.addTrade({ time: Date.now(), price: 100, volume: 10
 // Layer 4: Pipeline (combines incremental indicators + streaming conditions)
 const pipeline = streaming.createPipeline({
   indicators: [
-    { name: 'sma20', create: () => createSma({ period: 20 }) },
-    { name: 'sma50', create: () => createSma({ period: 50 }) },
-    { name: 'rsi', create: () => createRsi({ period: 14 }) },
+    { name: 'sma20', create: (s) => createSma({ period: 20 }, restoreState(s)) },
+    { name: 'sma50', create: (s) => createSma({ period: 50 }, restoreState(s)) },
+    { name: 'rsi', create: (s) => createRsi({ period: 14 }, restoreState(s)) },
   ],
   entry: streaming.and(streaming.crossOver('sma20', 'sma50'), streaming.rsiBelow(30)),
   exit: streaming.rsiAbove(70),
@@ -346,7 +346,7 @@ const session = streaming.createGuardedSession(
   {
     intervalMs: 60_000,
     pipeline: {
-      indicators: [{ name: 'rsi', create: () => createRsi({ period: 14 }) }],
+      indicators: [{ name: 'rsi', create: (s) => createRsi({ period: 14 }, restoreState(s)) }],
       entry: streaming.rsiBelow(30),
       exit: streaming.rsiAbove(70),
     },
@@ -367,7 +367,7 @@ const managed = streaming.createManagedSession(
   {
     intervalMs: 60_000,
     pipeline: {
-      indicators: [{ name: 'rsi', create: () => createRsi({ period: 14 }) }],
+      indicators: [{ name: 'rsi', create: (s) => createRsi({ period: 14 }, restoreState(s)) }],
       entry: streaming.rsiBelow(30),
       exit: streaming.rsiAbove(70),
     },

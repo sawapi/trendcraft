@@ -31,10 +31,23 @@ function generateCandles(count: number): NormalizedCandle[] {
 // --- Build streaming pipeline ---
 const pipeline = streaming.createPipeline({
   indicators: [
-    { name: "rsi", create: () => incremental.createRsi({ period: 14 }) },
-    { name: "ema9", create: () => incremental.createEma({ period: 9 }) },
-    { name: "ema21", create: () => incremental.createEma({ period: 21 }) },
-    { name: "bb", create: () => incremental.createBollingerBands({ period: 20, stdDev: 2 }) },
+    {
+      name: "rsi",
+      create: (s) => incremental.createRsi({ period: 14 }, incremental.restoreState(s)),
+    },
+    {
+      name: "ema9",
+      create: (s) => incremental.createEma({ period: 9 }, incremental.restoreState(s)),
+    },
+    {
+      name: "ema21",
+      create: (s) => incremental.createEma({ period: 21 }, incremental.restoreState(s)),
+    },
+    {
+      name: "bb",
+      create: (s) =>
+        incremental.createBollingerBands({ period: 20, stdDev: 2 }, incremental.restoreState(s)),
+    },
   ],
   // Simple crossover entry — easy to trigger with 100 candles.
   // For stricter filtering, combine with RSI:

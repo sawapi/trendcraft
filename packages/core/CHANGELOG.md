@@ -62,6 +62,24 @@ on New Year's Eve, and `lossCarryforwardYears` if your tax rules limit the
 carryforward. Code that recomputed tax from `Trade.return` can read
 `Trade.tax` instead; note it can be negative.
 
+### Fixed — docs: streaming examples discarded the state restored from `fromState`
+
+The `createPipeline`, `createStreamingMtf`, `createTradingSession`,
+`createGuardedSession` and `createManagedSession` examples wrote indicator
+factories as `create: () => createSma({ period: 20 })`. On resume from
+`fromState` these factories receive each indicator's saved state, and that
+form drops it: a restored pipeline's SMA(5) read `null` on the next candle
+instead of continuing, and `createStreamingMtf().peek()` at a period change
+left out the period just completed.
+
+The examples in the API docs, cookbook, `llms.txt`, `llms-full.txt`, the
+quick-start example and the JSDoc now use
+`create: (s) => createSma({ period: 20 }, restoreState(s))`, and
+`PipelineIndicatorConfig.create` documents that it receives the saved state
+and must have no side effects. The `createSignalEmitter` example, which has
+no `fromState`, uses the same form for consistency. A test now fails if a
+documented example drops the state again. The code is unchanged.
+
 ### Fixed — docs: `hmmRegimes()` values at past bars use later bars
 
 The manifest recommended `hmmRegimes()` for strategy gating and described

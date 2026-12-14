@@ -5348,12 +5348,12 @@ Combines incremental indicators with streaming conditions into a signal evaluati
 ```typescript
 import { streaming } from "trendcraft";
 const { createPipeline, rsiBelow, rsiAbove } = streaming;
-import { createRsi, createSma } from "trendcraft/incremental";
+import { createRsi, createSma, restoreState } from "trendcraft/incremental";
 
 const pipeline = createPipeline({
   indicators: [
-    { name: "rsi", create: () => createRsi({ period: 14 }) },
-    { name: "sma20", create: () => createSma({ period: 20 }) },
+    { name: "rsi", create: (s) => createRsi({ period: 14 }, restoreState(s)) },
+    { name: "sma20", create: (s) => createSma({ period: 20 }, restoreState(s)) },
   ],
   entry: rsiBelow(30),
   exit: rsiAbove(70),
@@ -5375,6 +5375,8 @@ for (const candle of stream) {
 | `exit` | `StreamingCondition` | — | Exit condition |
 | `signals` | `{ name, condition }[]` | — | Named signal detectors |
 
+Each indicator's `create` receives that indicator's saved state when the pipeline is resumed from `fromState` (`undefined` otherwise), and must pass it on with `restoreState(s)` as above. A factory that ignores it, such as `create: () => createSma({ period: 20 })`, starts the indicator over after every restore. The same applies to `createStreamingMtf`, `createTradingSession` and the sessions built on it. `create` must have no side effects: `createStreamingMtf().peek()` also calls it for a throwaway copy.
+
 **Returns `PipelineResult`:**
 
 | Field | Type | Description |
@@ -5393,20 +5395,20 @@ Multi-timeframe context that resamples a base-timeframe candle stream into multi
 ```typescript
 import { streaming } from "trendcraft";
 const { createStreamingMtf } = streaming;
-import { createSma, createRsi } from "trendcraft/incremental";
+import { createSma, createRsi, restoreState } from "trendcraft/incremental";
 
 const mtf = createStreamingMtf({
   timeframes: [
     {
       intervalMs: 300_000, // 5-min
       indicators: [
-        { name: "sma20", create: () => createSma({ period: 20 }) },
+        { name: "sma20", create: (s) => createSma({ period: 20 }, restoreState(s)) },
       ],
     },
     {
       intervalMs: 900_000, // 15-min
       indicators: [
-        { name: "rsi14", create: () => createRsi({ period: 14 }) },
+        { name: "rsi14", create: (s) => createRsi({ period: 14 }, restoreState(s)) },
       ],
     },
   ],
@@ -5443,13 +5445,13 @@ End-to-end pipeline: tick → candle → indicator → signal → event. Combine
 ```typescript
 import { streaming } from "trendcraft";
 const { createTradingSession, rsiBelow, rsiAbove } = streaming;
-import { createRsi } from "trendcraft/incremental";
+import { createRsi, restoreState } from "trendcraft/incremental";
 
 const session = createTradingSession({
   intervalMs: 60_000,
   pipeline: {
     indicators: [
-      { name: "rsi", create: () => createRsi({ period: 14 }) },
+      { name: "rsi", create: (s) => createRsi({ period: 14 }, restoreState(s)) },
     ],
     entry: rsiBelow(30),
     exit: rsiAbove(70),
@@ -5651,14 +5653,14 @@ A `force-close` event comes with every candle that completes in a force-close zo
 ```typescript
 import { streaming } from "trendcraft";
 const { createGuardedSession, rsiBelow, rsiAbove } = streaming;
-import { createRsi } from "trendcraft/incremental";
+import { createRsi, restoreState } from "trendcraft/incremental";
 
 const session = createGuardedSession(
   {
     intervalMs: 60_000,
     pipeline: {
       indicators: [
-        { name: "rsi", create: () => createRsi({ period: 14 }) },
+        { name: "rsi", create: (s) => createRsi({ period: 14 }, restoreState(s)) },
       ],
       entry: rsiBelow(30),
       exit: rsiAbove(70),
@@ -5773,15 +5775,15 @@ Full end-to-end managed trading session: tick → candle → indicator → signa
 ```typescript
 import { streaming } from "trendcraft";
 const { createManagedSession, rsiBelow, rsiAbove } = streaming;
-import { createRsi, createAtr } from "trendcraft/incremental";
+import { createRsi, createAtr, restoreState } from "trendcraft/incremental";
 
 const session = createManagedSession(
   {
     intervalMs: 60_000,
     pipeline: {
       indicators: [
-        { name: "rsi", create: () => createRsi({ period: 14 }) },
-        { name: "atr14", create: () => createAtr({ period: 14 }) },
+        { name: "rsi", create: (s) => createRsi({ period: 14 }, restoreState(s)) },
+        { name: "atr14", create: (s) => createAtr({ period: 14 }, restoreState(s)) },
       ],
       entry: rsiBelow(30),
       exit: rsiAbove(70),
@@ -5998,14 +6000,14 @@ Wraps a streaming pipeline to automatically emit `TradeSignal` events.
 
 ```typescript
 import { streaming } from 'trendcraft';
-import { createRsi } from 'trendcraft/incremental';
+import { createRsi, restoreState } from 'trendcraft/incremental';
 
 const { createSignalEmitter, rsiBelow, rsiAbove } = streaming;
 
 const emitter = createSignalEmitter({
   intervalMs: 60000,
   pipeline: {
-    indicators: [{ name: 'rsi14', create: () => createRsi({ period: 14 }) }],
+    indicators: [{ name: 'rsi14', create: (s) => createRsi({ period: 14 }, restoreState(s)) }],
     entry: rsiBelow(30),
     exit: rsiAbove(70),
   },

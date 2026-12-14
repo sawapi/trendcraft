@@ -13,7 +13,7 @@
  *     intervalMs: 60_000,
  *     pipeline: {
  *       indicators: [
- *         { name: 'rsi', create: () => createRsi({ period: 14 }) },
+ *         { name: 'rsi', create: (s) => createRsi({ period: 14 }, restoreState(s)) },
  *       ],
  *       entry: rsiBelow(30),
  *       exit: rsiAbove(70),
@@ -68,7 +68,7 @@ import type {
  *     intervalMs: 60_000,
  *     pipeline: {
  *       indicators: [
- *         { name: 'rsi', create: () => createRsi({ period: 14 }) },
+ *         { name: 'rsi', create: (s) => createRsi({ period: 14 }, restoreState(s)) },
  *       ],
  *       entry: rsiBelow(30),
  *       exit: rsiAbove(70),
