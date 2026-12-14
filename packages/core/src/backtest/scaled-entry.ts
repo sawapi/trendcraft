@@ -33,6 +33,7 @@ import {
   adversePrice,
   assertBacktestKeywords,
   assertValidPartialExits,
+  atrKnownForTriggers,
   checkProfitTriggerDirectional,
   checkStopTriggerDirectional,
   favorableOffset,
@@ -589,13 +590,14 @@ export function runBacktestScaled(
       let exitPrice = candle.close;
       let exitReason: ExitReason = "signal";
 
-      // Get current ATR value for ATR-based risk management
+      // Get current ATR value for ATR-based risk management. In `intraday`
+      // mode this is the previous bar's ATR (see atrKnownForTriggers).
       let currentAtr: number | null = null;
       if (atrRisk && atrSeries) {
         if (atrRisk.useEntryAtr && position.entryAtr !== null) {
           currentAtr = position.entryAtr;
         } else {
-          currentAtr = atrSeries[i].value;
+          currentAtr = atrKnownForTriggers(atrSeries, i, slTpMode);
         }
       }
 

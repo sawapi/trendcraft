@@ -38,6 +38,7 @@ import {
   assertBacktestKeywords,
   assertValidPartialExits,
   assertValidVolumeConstraint,
+  atrKnownForTriggers,
   calculateStats,
   calculateTradeClose,
   checkProfitTriggerDirectional,
@@ -888,13 +889,21 @@ export function runBacktest(
         }
       }
 
+      // ATR for this bar's trigger levels. In `intraday` mode the levels are
+      // tested against this bar's high and low, and this bar's ATR already
+      // contains that range, so the ATR known before the bar opens (the
+      // previous bar's) is used. With none yet, the ATR levels are skipped,
+      // as for any bar without an ATR. `close-only` tests after the close,
+      // when this bar's ATR is known.
+      const barAtr = atrSeries ? atrKnownForTriggers(atrSeries, i, slTpMode) : null;
+
       // Get current ATR value for ATR-based risk management
       let currentAtr: number | null = null;
       if (atrRisk && atrSeries) {
         if (atrRisk.useEntryAtr && position.entryAtr !== null) {
           currentAtr = position.entryAtr;
         } else {
-          currentAtr = atrSeries[i].value;
+          currentAtr = barAtr;
         }
       }
 
@@ -1140,16 +1149,13 @@ export function runBacktest(
       }
 
       // Simple ATR trailing stop (via atrTrailingStop option)
-      if (!shouldExit && atrTrailingStop && atrSeries) {
-        const atrValue = atrSeries[i]?.value;
-        if (atrValue !== null && atrValue !== undefined) {
-          const atrTrailPrice = calcAtrTrailPrice(position, atrValue, atrTrailingStop.multiplier);
-          const triggered = checkStopTriggerDirectional(mgmtCandle, atrTrailPrice, slTpMode, dir);
-          if (triggered) {
-            shouldExit = true;
-            exitPrice = triggered.price;
-            exitReason = "trailing";
-          }
+      if (!shouldExit && atrTrailingStop && barAtr !== null) {
+        const atrTrailPrice = calcAtrTrailPrice(position, barAtr, atrTrailingStop.multiplier);
+        const triggered = checkStopTriggerDirectional(mgmtCandle, atrTrailPrice, slTpMode, dir);
+        if (triggered) {
+          shouldExit = true;
+          exitPrice = triggered.price;
+          exitReason = "trailing";
         }
       }
 

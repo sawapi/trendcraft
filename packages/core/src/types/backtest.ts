@@ -287,7 +287,9 @@ export type TimeExitConfig = {
  * ATR-based trailing stop configuration
  *
  * Tracks the highest price since entry and exits when price drops
- * by (ATR × multiplier) from that high.
+ * by (ATR × multiplier) from that high. With `slTpMode: "intraday"` the
+ * ATR is the previous bar's, since the current bar's includes the range
+ * being tested.
  */
 export type AtrTrailingStopConfig = {
   /** ATR multiplier (e.g., 2.0 = exit when price drops 2×ATR from high) */

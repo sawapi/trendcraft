@@ -343,6 +343,28 @@ Migration: nothing to change in code. Backtests with `slTpMode:
 "intraday"` and stops give different exits; re-run them if you compare
 against stored results.
 
+### Breaking — `slTpMode: "intraday"` set ATR stops with the tested bar's own ATR
+
+In `slTpMode: "intraday"`, `runBacktest()` and `runBacktestScaled()` placed
+the `atrRisk` stop, take-profit and trailing stop, and the `atrTrailingStop`,
+with the ATR of the bar whose high and low they were tested against. That
+ATR includes the bar's own range, which is not known while the bar trades.
+With a 2-bar ATR of 2, a long from 100 with a 2× ATR stop and a next bar of
+100 / 101 / 90 / 95: the bar's own ATR of 6.5 moved the stop to 87 and the
+position held; the stop is now 96 and the position exits there.
+
+These levels now use the ATR of the bar before the one tested. On a bar
+with no ATR before it (the first bar after the ATR warm-up), the ATR
+levels are skipped, as on any bar without an ATR. `useEntryAtr` still
+uses the signal bar's ATR, except when the signal bar had no ATR yet: its
+fallback, the per-bar ATR, is now the previous bar's in `"intraday"` mode.
+`"close-only"` mode is unchanged: it tests after the close, when the bar's
+ATR is known.
+
+Migration: nothing to change in code. Backtests with `slTpMode:
+"intraday"` and ATR stops give different exits; re-run them if you compare
+against stored results.
+
 ### Breaking — the pairs Hurst exponent reads below 0.5 for a mean-reverting spread
 
 `analyzeMeanReversion()` (and `analyzePair().meanReversion`) ran

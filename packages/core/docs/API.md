@@ -3270,8 +3270,11 @@ still fills at its target price, not at the better open: this asymmetry is
 deliberate, so a gap never improves a result. The order of the high and the low within a
 bar is unknown, so trailing stops are checked against the peak (trough for a
 short) of the bars before the current one, and a breakeven stop armed by a
-bar's high is checked from the next bar on. In `'close-only'` mode the close
-comes after the bar's high and low, so the current bar counts.
+bar's high is checked from the next bar on. ATR stops, targets and trailing
+stops (`atrRisk`, `atrTrailingStop`) use the ATR of the bar before, since the
+current bar's ATR includes the range being tested; on a bar with no ATR before
+it they are skipped. In `'close-only'` mode the close comes after the bar's
+high and low, so the current bar counts, for the peak and the ATR alike.
 
 **Example with bias prevention settings:**
 

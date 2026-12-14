@@ -80,6 +80,10 @@ export type VolumeTrendValue = {
 
 /**
  * ATR-based risk management options for backtesting
+ *
+ * With `slTpMode: "intraday"` the levels use the previous bar's ATR (the
+ * current bar's ATR includes the high and low being tested); with
+ * `"close-only"` they use the current bar's.
  */
 export type AtrRiskOptions = {
   /** ATR period for calculations (default: 14) */
