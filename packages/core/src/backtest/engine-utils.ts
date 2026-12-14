@@ -398,6 +398,26 @@ export function adversePrice(price: number, percent: number, direction: Position
   return direction === "short" ? price * (1 + percent / 100) : price * (1 - percent / 100);
 }
 
+/**
+ * The ATR a bar's stop and take-profit levels may use.
+ *
+ * In `intraday` mode the levels are tested against bar `i`'s high and low.
+ * Bar `i`'s own ATR is built from that range, so it is not known when the
+ * levels must already be in place; the previous bar's ATR is used instead.
+ * `close-only` tests after the bar has closed, when its ATR is known.
+ *
+ * @returns The ATR, or `null` when there is none yet (the caller then skips
+ *   its ATR levels, as for any bar without an ATR).
+ */
+export function atrKnownForTriggers(
+  atrSeries: readonly { value: number | null }[],
+  i: number,
+  slTpMode: SlTpMode,
+): number | null {
+  const index = slTpMode === "intraday" ? i - 1 : i;
+  return index >= 0 ? (atrSeries[index]?.value ?? null) : null;
+}
+
 /** `price` moved by an absolute `distance` in the position's favor (ATR take profit). */
 export function favorableOffset(
   price: number,

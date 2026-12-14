@@ -45,10 +45,24 @@ Invalid tax options now throw (a negative or non-finite `taxRate`, a
 `taxYearStart` day that does not exist, a negative or fractional
 `lossCarryforwardYears`).
 
-Netting stops at each backtest: `batchBacktest()` and `portfolioBacktest()`
-net each symbol on its own, so a gain on one symbol is not offset by a loss
-on another in the same year, and the walk-forward analyses net each
-train/test window on its own, so carried losses do not cross windows.
+`batchBacktest()` and `portfolioBacktest()` run each symbol as a separate
+backtest and net each symbol on its own, so a gain on one symbol is not
+offset by a loss on another in the same year. The test windows of
+`walkForwardAnalysis()` and `anchoredWalkForwardAnalysis()` settle tax
+through one ledger in time order, as consecutive periods of one strategy:
+with 20% and test windows closing +10,000 and then −10,000 in the same
+year, the second window refunds the 2,000 the first paid, and a net loss in
+one year is carried into later windows. Overlapping test windows
+(`stepSize` or `expansionStep` below `testSize`) trade the same bars twice
+and net each window on its own, as training windows do. The tax options
+(`taxRate`, `taxYearStart`, `taxTimezoneOffsetMs`, `lossCarryforwardYears`)
+are expected to be the same in every window; in `walkForwardAnalysis()` they
+come from `createStrategy(bestParams).options`, so if they vary with the
+parameters, each window's values apply to that window's closes, and a window
+with `taxRate` 0 settles nothing and passes the ledger on unchanged. Because
+`calculateRobustnessScore()` scores walk-forward through
+`walkForwardAnalysis()`, its walk-forward dimension also changes when a
+`taxRate` is set.
 
 Not modelled: different rates by holding period, offsetting trading losses
 against other income, annual tax-free allowances, wash-sale rules, and tax
@@ -341,6 +355,28 @@ low, so the current bar's peak still counts there.
 
 Migration: nothing to change in code. Backtests with `slTpMode:
 "intraday"` and stops give different exits; re-run them if you compare
+against stored results.
+
+### Breaking — `slTpMode: "intraday"` set ATR stops with the tested bar's own ATR
+
+In `slTpMode: "intraday"`, `runBacktest()` and `runBacktestScaled()` placed
+the `atrRisk` stop, take-profit and trailing stop, and the `atrTrailingStop`,
+with the ATR of the bar whose high and low they were tested against. That
+ATR includes the bar's own range, which is not known while the bar trades.
+With a 2-bar ATR of 2, a long from 100 with a 2× ATR stop and a next bar of
+100 / 101 / 90 / 95: the bar's own ATR of 6.5 moved the stop to 87 and the
+position held; the stop is now 96 and the position exits there.
+
+These levels now use the ATR of the bar before the one tested. On a bar
+with no ATR before it (the first bar after the ATR warm-up), the ATR
+levels are skipped, as on any bar without an ATR. `useEntryAtr` still
+uses the signal bar's ATR, except when the signal bar had no ATR yet: its
+fallback, the per-bar ATR, is now the previous bar's in `"intraday"` mode.
+`"close-only"` mode is unchanged: it tests after the close, when the bar's
+ATR is known.
+
+Migration: nothing to change in code. Backtests with `slTpMode:
+"intraday"` and ATR stops give different exits; re-run them if you compare
 against stored results.
 
 ### Breaking — the pairs Hurst exponent reads below 0.5 for a mean-reverting spread

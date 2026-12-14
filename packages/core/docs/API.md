@@ -3241,10 +3241,19 @@ Worked example, `taxRate: 20`, calendar years (P&L after costs, before tax):
 
 Not modelled: different rates by holding period, offsetting trading losses
 against other income, annual tax-free allowances, wash-sale rules, and tax on
-open positions. Netting also stops at each backtest: `batchBacktest` and
-`portfolioBacktest` net each symbol on its own (a gain on one symbol is not
-offset by a loss on another), and walk-forward analyses net each train/test
-window on its own, so carried losses do not cross windows. A `taxRate` of 0
+open positions. `batchBacktest` and `portfolioBacktest` run each symbol as a
+separate backtest, so each symbol nets on its own (a gain on one symbol is not
+offset by a loss on another). The test windows of `walkForwardAnalysis` and
+`anchoredWalkForwardAnalysis` are consecutive periods of one strategy, so they
+settle tax through one ledger in time order: a loss in one test window
+refunds tax paid in an earlier one the same year, and a year's net loss is
+carried into later windows. Test windows that overlap (`stepSize` or
+`expansionStep` below `testSize`) trade the same bars twice, so each then nets
+on its own, as every training window does. The tax options are expected to be
+the same in every window. In `walkForwardAnalysis` they come from each
+window's `createStrategy(bestParams).options`; if they vary with the
+parameters, each window's values apply to that window's closes, and a window
+with `taxRate` 0 passes the ledger on unchanged. A `taxRate` of 0
 (the default) charges no tax and leaves `Trade.tax` unset.
 `BacktestSettings` records `lossCarryforwardYears` only when it is finite.
 
@@ -3270,8 +3279,11 @@ still fills at its target price, not at the better open: this asymmetry is
 deliberate, so a gap never improves a result. The order of the high and the low within a
 bar is unknown, so trailing stops are checked against the peak (trough for a
 short) of the bars before the current one, and a breakeven stop armed by a
-bar's high is checked from the next bar on. In `'close-only'` mode the close
-comes after the bar's high and low, so the current bar counts.
+bar's high is checked from the next bar on. ATR stops, targets and trailing
+stops (`atrRisk`, `atrTrailingStop`) use the ATR of the bar before, since the
+current bar's ATR includes the range being tested; on a bar with no ATR before
+it they are skipped. In `'close-only'` mode the close comes after the bar's
+high and low, so the current bar counts, for the peak and the ATR alike.
 
 **Example with bias prevention settings:**
 

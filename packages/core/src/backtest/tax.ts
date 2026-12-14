@@ -1,9 +1,10 @@
 /**
  * Tax on realized P&L, netted within a tax year.
  *
- * One ledger per run (or per streaming position tracker) settles the tax of
- * every close, so `runBacktest`, `runBacktestScaled` and the streaming
- * position tracker compute identical numbers for the same trades.
+ * One ledger per run (or per streaming position tracker; the test windows of
+ * a walk-forward analysis share one) settles the tax of every close, so
+ * `runBacktest`, `runBacktestScaled` and the streaming position tracker
+ * compute identical numbers for the same trades.
  */
 
 import type { TaxOptions, TaxState, TaxYearStart } from "../types";
