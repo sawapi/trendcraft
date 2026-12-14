@@ -6769,18 +6769,20 @@ console.log(decay.rollingHitRate);         // Rolling hit rate series
 console.log(decay.breaks);                 // CUSUM structural break points
 ```
 
+**CUSUM:** runs on the IC of non-overlapping blocks of `window` observations, ending at the latest observation (a partial block at the start is left out; blocks without an IC are skipped). The reference is the mean IC of the first two blocks, each block adds (IC − reference) / SE with SE = 1/√(window − 1), and the allowance is k = 0.5. The lower sum raises a degradation break below `−cusumThreshold`, the upper sum an improvement break above it, and each sum restarts at 0 after its break. A degradation break in either of the last two blocks makes the status `degraded` (after a break the sum restarts, so a lasting drop breaks again only every block or two); `assessment.breaks` holds those, while `breaks` lists every break in both directions. `cusumSeries` has one point per block (the lower sum, timed at the block's last observation) and `breaks[].index` indexes into it. With fewer than three blocks that have an IC (so always with less than `3 × window` observations) there is no CUSUM: `cusumSeries` and `breaks` are empty.
+
 **Options:**
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `window` | `number` | `60` | Rolling window size |
-| `cusumThreshold` | `number` | `4.0` | CUSUM detection threshold |
+| `cusumThreshold` | `number` | `4.0` | CUSUM detection threshold, in standard errors of a block's IC |
 | `minObservations` | `number` | `30` | Minimum observations required |
 
 ### `createObservationsFromTrades(trades)`
 
 Convert backtest trades into decay observations. Give each trade a `signal` (the strength of its entry signal, such as the score) to measure the Information Coefficient. Take the score of the bar the entry was decided on: under the default `fillMode: "next-bar-open"` that is the bar before `entryTime`, since the fill bar's own score uses a later close. Without signals every trade gets signal 1. Either every trade has a signal or none has: a mix (such as a score lookup that missed) throws.
 
-When every signal in a window is equal (or every return is), the IC is undefined: that window's `ic` and `pValue` are `null`, and with no IC in the latest window `assessment.currentIC` is `null` and the status rests on the hit rate (here the win rate): `critical` below 45%, `degraded` below 50% or after two CUSUM degradation breaks, otherwise `healthy`.
+When every signal in a window is equal (or every return is), the IC is undefined: that window's `ic` and `pValue` are `null`, and with no IC in the latest window `assessment.currentIC` is `null` and the status rests on the hit rate (here the win rate): `critical` below 45%, `degraded` below 50% or after a CUSUM degradation break in the block before, otherwise `healthy`.
 
 ```typescript
 // Win rate only

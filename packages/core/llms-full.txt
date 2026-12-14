@@ -1714,7 +1714,11 @@ const decay = analyzeAlphaDecay(observations, { window: 60, cusumThreshold: 4.0 
 // Pass one to measure the IC: createObservationsFromTrades(trades.map(t => ({ ...t, signal: score })))
 // Use the score of the bar the entry was decided on (next-bar-open: the bar before entryTime).
 // Every trade has a signal or none does; a mix throws.
-// decay.rollingIC, decay.rollingHitRate, decay.breaks (CUSUM structural breaks)
+// decay.rollingIC, decay.rollingHitRate, decay.breaks (CUSUM structural breaks, both directions)
+// CUSUM runs on non-overlapping blocks of `window` observations (reference: first 2 blocks,
+// k = 0.5, SE = 1/sqrt(window - 1)); cusumSeries has one point per block, breaks[].index is the block.
+// A degradation break in either of the last 2 blocks -> "degraded"; assessment.breaks holds only those.
+// Fewer than 3 blocks with an IC (always so below 3 * window observations): no CUSUM, cusumSeries and breaks are empty.
 
 // From signal scores
 const obs = createObservationsFromScores(scoreSeries, candles, 5);
