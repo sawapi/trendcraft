@@ -75,6 +75,7 @@ import {
   eventProp,
   wantsEvent,
 } from "../src/integration/chart-event-props";
+import { applyIndicatorList } from "../src/integration/indicator-list";
 
 export type IndicatorInput<T = unknown> = {
   data: DataPoint<T>[];
@@ -130,6 +131,7 @@ export function useTrendChart(opts: UseTrendChartOptions): UseTrendChartResult {
   // Track indicator handles across re-applies so we can release them
   // Indicators matched by identity across updates (see applyIndicators)
   const indicatorHandles = new Map<DataPoint<unknown>[] | IndicatorInput, SeriesHandle>();
+  let appliedIndicators: readonly (DataPoint<unknown>[] | IndicatorInput)[] = [];
   // Track drawings/timeframes applied per watch so cleanup removes the right ones
   let appliedDrawingIds: string[] = [];
   let appliedTimeframeIds: string[] = [];
@@ -188,6 +190,7 @@ export function useTrendChart(opts: UseTrendChartOptions): UseTrendChartResult {
     chart.value?.destroy();
     chart.value = null;
     indicatorHandles.clear();
+    appliedIndicators = [];
     appliedDrawingIds = [];
     appliedTimeframeIds = [];
     appliedPrimitiveNames = [];
@@ -318,25 +321,17 @@ export function useTrendChart(opts: UseTrendChartOptions): UseTrendChartResult {
 
   // An entry still in the list keeps its series (and so its legend
   // visibility and pane position); only the entries that left are removed
-  // and the new ones added.
+  // and the new ones added. A new entry in the place of one that left (a
+  // recomputed indicator) takes over its place.
   function applyIndicators(
     c: ChartInstance,
     list: (DataPoint<unknown>[] | IndicatorInput)[] | undefined,
   ) {
-    const next = new Set(list ?? []);
-    for (const [ind, h] of indicatorHandles) {
-      if (!next.has(ind)) {
-        h.remove();
-        indicatorHandles.delete(ind);
-      }
-    }
-    for (const ind of next) {
-      if (indicatorHandles.has(ind)) continue;
-      indicatorHandles.set(
-        ind,
-        Array.isArray(ind) ? c.addIndicator(ind) : c.addIndicator(ind.data, ind.config),
-      );
-    }
+    const next = list ?? [];
+    applyIndicatorList(c, appliedIndicators, next, indicatorHandles, (ind) =>
+      Array.isArray(ind) ? c.addIndicator(ind) : c.addIndicator(ind.data, ind.config),
+    );
+    appliedIndicators = [...next];
   }
 
   function applyDrawings(c: ChartInstance, list: Drawing[] | undefined) {

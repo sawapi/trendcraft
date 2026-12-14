@@ -121,6 +121,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   was drawn bar by bar from the first candle; now none of its points is
   drawn, and the chart warns once per series (`setData: none of the N
   points has the time of a candle`). Give the points the candles' times.
+- **A recomputed indicator keeps its place in the React and Vue wrappers.**
+  Since 0.8.0 the wrappers match `indicators` entries by identity and add
+  new ones at the end. A recomputed entry is a new array, so going from
+  `[sma, rsi, macd]` to `[sma2, rsi, macd]` moved the SMA after MACD, in
+  the series order and in the legend, and recomputing the RSI moved its
+  pane, at its default height, below the MACD pane. A new entry in the
+  place of one that left now takes over that entry's place: its position
+  among the series and in the legend and, when both have a pane of their
+  own, that pane's position and height. Other entries, inserted ones and
+  series added through the chart do not move.
 
 ### Changed — size limits for the next release
 

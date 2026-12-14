@@ -60,6 +60,7 @@ import {
   eventProp,
   wantsEvent,
 } from "../src/integration/chart-event-props";
+import { applyIndicatorList } from "../src/integration/indicator-list";
 
 /**
  * `useLayoutEffect` is a no-op on the server and React 18 warns about it
@@ -220,31 +221,25 @@ export function useTrendChart(opts: UseTrendChartOptions): UseTrendChartResult {
 
   // Indicators. Entries are matched by identity: one still in the list keeps
   // its series (and so its legend visibility and pane position); only the
-  // entries that left are removed and the new ones added.
+  // entries that left are removed and the new ones added. A new entry in the
+  // place of one that left (a recomputed indicator) takes over its place.
   const indicatorHandles = useRef(new Map<IndicatorEntry, SeriesHandle>());
+  const indicatorList = useRef<readonly IndicatorEntry[]>([]);
   const indicatorChart = useRef<ChartInstance | null>(null);
   useEffect(() => {
     const handles = indicatorHandles.current;
     if (indicatorChart.current !== chart) {
       // A new chart instance holds none of the old series
       handles.clear();
+      indicatorList.current = [];
       indicatorChart.current = chart;
     }
     if (!chart) return;
-    const next = new Set(indicators ?? []);
-    for (const [ind, h] of handles) {
-      if (!next.has(ind)) {
-        h.remove();
-        handles.delete(ind);
-      }
-    }
-    for (const ind of next) {
-      if (handles.has(ind)) continue;
-      handles.set(
-        ind,
-        Array.isArray(ind) ? chart.addIndicator(ind) : chart.addIndicator(ind.data, ind.config),
-      );
-    }
+    const list = indicators ?? [];
+    applyIndicatorList(chart, indicatorList.current, list, handles, (ind) =>
+      Array.isArray(ind) ? chart.addIndicator(ind) : chart.addIndicator(ind.data, ind.config),
+    );
+    indicatorList.current = [...list];
   }, [chart, indicators]);
 
   // Signals
