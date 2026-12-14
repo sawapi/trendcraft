@@ -177,6 +177,7 @@ export type {
   LiquiditySweepOptions,
   LiquiditySweepState,
   LiquiditySweepValue as IncrementalLiquiditySweepValue,
+  SwingLevel,
 } from "./smc/liquidity-sweep";
 // SMC
 export { createLiquiditySweep } from "./smc/liquidity-sweep";

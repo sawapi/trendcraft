@@ -62,6 +62,20 @@ on New Year's Eve, and `lossCarryforwardYears` if your tax rules limit the
 carryforward. Code that recomputed tax from `Trade.return` can read
 `Trade.tax` instead; note it can be negative.
 
+### Fixed — published files referred to missing source maps; `SwingLevel` is exported
+
+The published JavaScript and declaration files ended in
+`//# sourceMappingURL=*.map` comments (1,116 of the 1,145 files in the
+packed package), but no `.map` file is published, so tools that follow
+them found nothing. The build no longer emits source maps or declaration maps, so the
+comments are gone; the published file list is unchanged.
+
+`LiquiditySweepState` referred to a `SwingLevel` type that was not
+exported, so the type of the state's `recentSwingHigh` / `recentSwingLow`
+could not be imported by name; it was reachable only indirectly, as
+`LiquiditySweepState["recentSwingHigh"]`. `SwingLevel` is now exported from `trendcraft/incremental` (and
+`incremental.SwingLevel`).
+
 ### Fixed — docs: streaming examples discarded the state restored from `fromState`
 
 The `createPipeline`, `createStreamingMtf`, `createTradingSession`,

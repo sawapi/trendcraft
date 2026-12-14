@@ -89,8 +89,11 @@ export type LiquiditySweepOptions = {
   minSweepDepth?: number;
 };
 
-/** A tracked swing level. `time` is absent in snapshots taken before it was kept. */
-type SwingLevel = { level: number; index: number; time?: number };
+/**
+ * A swing level tracked in {@link LiquiditySweepState} (`recentSwingHigh`,
+ * `recentSwingLow`). `time` is absent in snapshots taken before it was kept.
+ */
+export type SwingLevel = { level: number; index: number; time?: number };
 
 type BufferedCandle = {
   time: number;

@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Published files no longer refer to missing source maps.** The
+  JavaScript and declaration files ended in `//# sourceMappingURL=*.map`
+  comments (302 of the 330 files in the package), but no `.map` file is
+  published. The build no longer emits source maps or declaration maps. It
+  also no longer writes declarations for the test files into `dist`; they
+  were already left out of the package.
 - **Downsampled lines no longer bridge gaps.** When a line series had more
   points than the pane is wide, `lttb` dropped the null values before
   downsampling, so the drawn line joined the last point before a gap to the

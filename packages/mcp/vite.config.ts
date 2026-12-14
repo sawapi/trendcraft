@@ -18,7 +18,9 @@ export default defineConfig({
         return `${entryName}.${ext}`;
       },
     },
-    sourcemap: true,
+    // No source maps: they are not published, and a sourceMappingURL comment
+    // pointing at a missing .map makes some tools warn.
+    sourcemap: false,
     minify: false,
     rollupOptions: {
       external: [

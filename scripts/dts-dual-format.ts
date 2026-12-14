@@ -18,6 +18,9 @@ const EXT_SPECIFIER = /(\bimport\(|\bfrom )(['"])(\.[^'"]*?)\.(?:mjs|cjs)\2/g;
 // Typed here rather than with vite-plugin-dts's PluginOptions: this file sits
 // outside the packages, where that dependency does not resolve.
 export const dualFormatDts = {
+  // Declaration maps are not published, so emitting them only leaves
+  // sourceMappingURL comments that point at missing .map files.
+  compilerOptions: { declarationMap: false },
   outDirs: [
     { dir: "dist", moduleFormat: "esm" as const },
     { dir: "dist", moduleFormat: "cjs" as const },

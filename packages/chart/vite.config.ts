@@ -30,7 +30,9 @@ export default defineConfig({
         return `${entryName}.${ext}`;
       },
     },
-    sourcemap: true,
+    // No source maps: they are not published, and a sourceMappingURL comment
+    // pointing at a missing .map makes some tools warn.
+    sourcemap: false,
     minify: "esbuild",
     rollupOptions: {
       external: ["trendcraft", "react", "react/jsx-runtime", "vue"],
@@ -40,6 +42,7 @@ export default defineConfig({
     dts({
       ...dualFormatDts,
       insertTypesEntry: true,
+      exclude: ["**/__tests__/**", "**/*.test.*"],
     }),
   ],
   test: {
