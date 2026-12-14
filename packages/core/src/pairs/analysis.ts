@@ -78,14 +78,17 @@ function generatePairsSignals(
  * Full pairs trading analysis between two instruments
  *
  * Performs Engle-Granger cointegration test, calculates the spread and z-scores,
- * analyzes mean reversion properties (half-life, Hurst exponent), and generates
- * trading signals based on z-score thresholds.
+ * analyzes mean reversion properties (half-life, Hurst exponent), and, when
+ * `hedgeRatioWindow` is set, generates trading signals based on z-score
+ * thresholds.
  *
  * By default the spread and z-scores come from one fit over the whole sample,
- * so each signal also depends on bars after it: use them to describe the
- * sample, not as a backtest. Set `hedgeRatioWindow` (and optionally
+ * so each value also depends on bars after it: they describe the sample, and
+ * `signals` is empty, because a signal from that fit would not have been
+ * available on its bar. Set `hedgeRatioWindow` (and optionally
  * `rollingWindow`) for a spread series and signals that use only the data up
- * to each bar; values are `null` until their windows are full.
+ * to each bar; values are `null` (and no signal is given) until their windows
+ * are full.
  *
  * The residual ADF statistic is judged against the two-variable Engle-Granger
  * critical values for the sample size, and `cointegration.pValue` comes from
@@ -99,15 +102,17 @@ function generatePairsSignals(
  *
  * @example
  * ```ts
- * const result = analyzePair(
- *   candlesGOOG.map(c => ({ time: c.time, value: c.close })),
- *   candlesMSFT.map(c => ({ time: c.time, value: c.close })),
- * );
+ * const goog = candlesGOOG.map(c => ({ time: c.time, value: c.close }));
+ * const msft = candlesMSFT.map(c => ({ time: c.time, value: c.close }));
+ * const result = analyzePair(goog, msft);
  *
  * if (result.cointegration.isCointegrated) {
  *   console.log(`Hedge ratio: ${result.cointegration.hedgeRatio}`);
  *   console.log(`Half-life: ${result.meanReversion.halfLife} bars`);
  * }
+ *
+ * // Signals need a rolling hedge ratio; without it `signals` is empty
+ * const { signals } = analyzePair(goog, msft, { hedgeRatioWindow: 60, rollingWindow: 20 });
  * ```
  */
 export function analyzePair(
@@ -146,7 +151,7 @@ export function analyzePair(
         : adf.criticalValues["10%"];
   const isCointegrated = adf.adfStatistic < critValue;
 
-  // 3. Spread series (and the signals below). With hedgeRatioWindow each
+  // 3. Spread series. With hedgeRatioWindow each
   // bar's spread uses only that bar and the ones before it.
   const spreadSeries =
     hedgeRatioWindow > 0
@@ -162,8 +167,10 @@ export function analyzePair(
   // 4. Mean reversion analysis of the full-sample spread (the OLS residuals)
   const meanReversion = analyzeMeanReversion(residuals, maxHalfLife);
 
-  // 5. Generate signals
-  const signals = generatePairsSignals(spreadSeries, entryThreshold, exitThreshold);
+  // 5. Generate signals, only from the rolling spread: a full-sample spread
+  // uses later bars, so signals from it could not have been acted on.
+  const signals =
+    hedgeRatioWindow > 0 ? generatePairsSignals(spreadSeries, entryThreshold, exitThreshold) : [];
 
   // 6. Assessment
   const isViable = isCointegrated && meanReversion.isMeanReverting;

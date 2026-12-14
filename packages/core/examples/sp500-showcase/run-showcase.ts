@@ -399,7 +399,18 @@ function generateReport(
     const spySeries = spyCandles.map((c) => ({ time: c.time, value: c.close }));
     const qqqSeries = qqqCandles.map((c) => ({ time: c.time, value: c.close }));
 
-    const pairs = analyzePair(spySeries, qqqSeries);
+    // Cointegration and half-life use the full sample. Signals need a rolling
+    // hedge ratio so that each one uses only the data up to its bar; without
+    // hedgeRatioWindow there are none. rollingWindow 0 makes the z-score use
+    // the same window, about a year of daily bars, longer than the half-life.
+    // The window must fit in the joined series, else analyzePair throws.
+    const qqqTimes = new Set(qqqSeries.map((p) => p.time));
+    const joinedBars = spySeries.filter((p) => qqqTimes.has(p.time)).length;
+    const pairWindow = Math.min(250, joinedBars);
+    const pairs = analyzePair(spySeries, qqqSeries, {
+      hedgeRatioWindow: pairWindow,
+      rollingWindow: 0,
+    });
 
     lines.push(
       `- **Cointegrated**: ${pairs.cointegration.isCointegrated ? "Yes" : "No"} (p-value: ${pairs.cointegration.pValue.toFixed(4)})`,
@@ -407,9 +418,19 @@ function generateReport(
     lines.push(`- **Hedge Ratio**: ${pairs.cointegration.hedgeRatio.toFixed(4)}`);
     lines.push(`- **Half-life**: ${pairs.meanReversion.halfLife.toFixed(1)} days`);
     lines.push(`- **Mean Reversion Speed (λ)**: ${pairs.meanReversion.lambda.toFixed(4)}`);
-    lines.push(`- **Current Z-Score**: ${pairs.spreadSeries.at(-1)?.zScore?.toFixed(2) ?? "N/A"}`);
+    lines.push(
+      `- **Current Z-Score (rolling)**: ${pairs.spreadSeries.at(-1)?.zScore?.toFixed(2) ?? "N/A"}`,
+    );
     lines.push(`- **Signals Generated**: ${pairs.signals.length}`);
     lines.push("");
+    lines.push(`Signals: rolling hedge ratio and z-score over ${pairWindow} bars.`);
+    lines.push("");
+    if (!pairs.cointegration.isCointegrated) {
+      lines.push(
+        "> The pair is not cointegrated at this significance level, so the spread may not revert and these signals are illustrative only.",
+      );
+      lines.push("");
+    }
 
     if (pairs.signals.length > 0) {
       lines.push("Recent signals:");

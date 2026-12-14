@@ -70,16 +70,20 @@ export type PairsAnalysisOptions = {
   /** Significance level for cointegration test (default: 0.05) */
   significanceLevel?: number;
   /**
-   * Rolling window for z-score calculation (default: 0, meaning full sample).
-   * The full-sample z-score uses later bars' mean and standard deviation, so
-   * signals from it are in-sample. A rolling z-score is `null` until the
-   * window is full. Must be a non-negative integer, else a `RangeError`.
+   * Rolling window for z-score calculation (default: 0). 0 means the full
+   * sample without `hedgeRatioWindow`, and the hedge window with it. The
+   * full-sample z-score uses later bars' mean and standard deviation. A
+   * rolling z-score is `null` until the window is full. On its own it does
+   * not produce signals; that needs `hedgeRatioWindow`. Must be a
+   * non-negative integer, else a `RangeError`.
    */
   rollingWindow?: number;
   /**
    * Bars used to re-estimate the hedge ratio and intercept on every bar for
    * the spread series and signals (rolling OLS on that bar and the ones before
-   * it). Default: 0, one fit over the full sample, which uses later bars.
+   * it). Default: 0, one fit over the full sample, which uses later bars, and
+   * then `signals` is empty: signals are produced only with this window.
+   * There is no default window; choose one for your data.
    * When set, the z-score window is `rollingWindow`, or this window if
    * `rollingWindow` is 0. `cointegration` and `meanReversion` always use the
    * full-sample fit. When set, it must be an integer from 3 up to the number
@@ -100,9 +104,13 @@ export type PairsAnalysisResult = {
   cointegration: CointegrationResult;
   /** Mean reversion analysis */
   meanReversion: MeanReversionResult;
-  /** Spread series with z-scores */
+  /** Spread series with z-scores (full-sample fit unless `hedgeRatioWindow` is set) */
   spreadSeries: SpreadPoint[];
-  /** Generated trading signals */
+  /**
+   * Trading signals from the rolling spread's z-score. Empty unless
+   * `hedgeRatioWindow` is set: the default full-sample spread uses later
+   * bars, so signals from it could not have been acted on.
+   */
   signals: PairsSignal[];
   /** Overall assessment */
   assessment: {
