@@ -6,6 +6,7 @@
  */
 
 import { runBacktest } from "../backtest";
+import { runBacktestCarryingTax } from "../backtest/engine";
 import { ensureInTimeOrder } from "../core/normalize";
 import type { BacktestOptions, NormalizedCandle } from "../types";
 import type {
@@ -24,6 +25,7 @@ import { assertOptimizerKeywords, calculateAllMetrics, isMinimizingMetric } from
 import {
   aggregateInOutMetrics,
   assertNoOwnWarmup,
+  testWindowTaxCarry,
   validateWarmupBars,
   warmWindow,
 } from "./walkforward-shared";
@@ -139,8 +141,15 @@ function withWarmup(createStrategy: StrategyFactory, warmupBars: number): Strate
  * Run walk-forward analysis
  *
  * Each train and test window is a separate backtest. With a `taxRate` in the
- * strategy options, tax is netted within each window only: losses are not
- * carried from one window to the next.
+ * strategy options, the test windows settle tax through one ledger in time
+ * order, as consecutive periods of one account: a loss in one test window
+ * offsets gains in the next within the same tax year, and a year's net loss
+ * is carried into later windows. When test windows overlap
+ * (`stepSize < testSize`) each one nets on its own. Training windows always
+ * net on their own. The tax options are expected to be the same for every
+ * parameter set: each test window settles with its own
+ * `createStrategy(bestParams).options`, and a window with `taxRate` 0
+ * passes the ledger on unchanged.
  *
  * @param candles Candle data
  * @param createStrategy Strategy factory function
@@ -250,6 +259,8 @@ export function walkForwardAnalysis(
   };
 
   const periods: WalkForwardPeriod[] = [];
+  // One tax ledger across the test windows, in order (see testWindowTaxCarry).
+  const testTaxCarry = testWindowTaxCarry(boundaries);
   const allInSampleMetrics: Record<OptimizationMetric, number>[] = [];
   const allOutOfSampleMetrics: Record<OptimizationMetric, number>[] = [];
 
@@ -301,11 +312,18 @@ export function walkForwardAnalysis(
 
     // Run backtest on test data with same params
     const testStrategy = createStrategy(bestParams);
-    const testBacktest = runBacktest(test.candles, testStrategy.entry, testStrategy.exit, {
-      capital: DEFAULT_BACKTEST_CAPITAL,
-      ...testStrategy.options,
-      warmupBars: test.warmupBars,
-    });
+    const testBacktest = runBacktestCarryingTax(
+      test.candles,
+      testStrategy.entry,
+      testStrategy.exit,
+      {
+        capital: DEFAULT_BACKTEST_CAPITAL,
+        ...testStrategy.options,
+        warmupBars: test.warmupBars,
+      },
+      undefined,
+      testTaxCarry,
+    );
     const outOfSampleMetrics = calculateAllMetrics(testBacktest, test.window);
 
     // Record period result

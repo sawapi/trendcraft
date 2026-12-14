@@ -3213,9 +3213,17 @@ runBacktest(candles, entry, exit, {
 
 扱わないもの: 保有期間による税率の違い、売買の損失と他の所得との通算、
 年間の非課税枠、ウォッシュセールの規則、保有中のポジションへの課税。
-通算はバックテストごとです。`batchBacktest` と `portfolioBacktest` は銘柄ごとに
-通算し（ある銘柄の利益を別の銘柄の損失で相殺しません）、ウォークフォワード分析は
-学習・検証の区間ごとに通算するため、繰越損失は区間をまたぎません。
+`batchBacktest` と `portfolioBacktest` は銘柄ごとに別のバックテストを実行するため、
+銘柄ごとに通算します（ある銘柄の利益を別の銘柄の損失で相殺しません）。
+`walkForwardAnalysis` と `anchoredWalkForwardAnalysis` の検証区間は 1 つの戦略の
+連続した期間なので、1 つの台帳で時刻順に税を精算します。ある検証区間の損失は、
+同じ年に前の区間で払った税を戻し、年の純損失は後の区間に繰り越します。
+検証区間が重なる場合（`stepSize` や `expansionStep` が `testSize` より小さい）は
+同じ足を二度売買するため、学習区間と同じく区間ごとに通算します。
+税のオプションはすべての区間で同じであることを前提とします。`walkForwardAnalysis`
+では各区間の `createStrategy(bestParams).options` から取るため、パラメータによって
+変わる場合は、その区間の決済にその区間の値を使い、`taxRate` が 0 の区間は台帳を
+そのまま次の区間に渡します。
 `taxRate` が 0（デフォルト）なら税はかからず、`Trade.tax` も設定されません。
 `BacktestSettings` には、`lossCarryforwardYears` が有限のときだけ記録します。
 

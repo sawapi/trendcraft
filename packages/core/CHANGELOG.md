@@ -45,10 +45,24 @@ Invalid tax options now throw (a negative or non-finite `taxRate`, a
 `taxYearStart` day that does not exist, a negative or fractional
 `lossCarryforwardYears`).
 
-Netting stops at each backtest: `batchBacktest()` and `portfolioBacktest()`
-net each symbol on its own, so a gain on one symbol is not offset by a loss
-on another in the same year, and the walk-forward analyses net each
-train/test window on its own, so carried losses do not cross windows.
+`batchBacktest()` and `portfolioBacktest()` run each symbol as a separate
+backtest and net each symbol on its own, so a gain on one symbol is not
+offset by a loss on another in the same year. The test windows of
+`walkForwardAnalysis()` and `anchoredWalkForwardAnalysis()` settle tax
+through one ledger in time order, as consecutive periods of one strategy:
+with 20% and test windows closing +10,000 and then −10,000 in the same
+year, the second window refunds the 2,000 the first paid, and a net loss in
+one year is carried into later windows. Overlapping test windows
+(`stepSize` or `expansionStep` below `testSize`) trade the same bars twice
+and net each window on its own, as training windows do. The tax options
+(`taxRate`, `taxYearStart`, `taxTimezoneOffsetMs`, `lossCarryforwardYears`)
+are expected to be the same in every window; in `walkForwardAnalysis()` they
+come from `createStrategy(bestParams).options`, so if they vary with the
+parameters, each window's values apply to that window's closes, and a window
+with `taxRate` 0 settles nothing and passes the ledger on unchanged. Because
+`calculateRobustnessScore()` scores walk-forward through
+`walkForwardAnalysis()`, its walk-forward dimension also changes when a
+`taxRate` is set.
 
 Not modelled: different rates by holding period, offsetting trading losses
 against other income, annual tax-free allowances, wash-sale rules, and tax

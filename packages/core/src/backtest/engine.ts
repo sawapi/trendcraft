@@ -21,6 +21,7 @@ import type {
   NormalizedCandle,
   PositionDirection,
   SlTpMode,
+  TaxState,
   TimeframeShorthand,
   Trade,
 } from "../types";
@@ -120,6 +121,31 @@ export function runBacktest(
   options: BacktestOptions | MtfBacktestOptions,
   cache?: IndicatorCache,
 ): BacktestResult {
+  return runBacktestCarryingTax(candles, entryCondition, exitCondition, options, cache);
+}
+
+/**
+ * Tax state handed from one run to the next. Not part of the public API.
+ * `state` is read when the run starts (absent: a fresh ledger) and, when the
+ * run settles tax, replaced with the ledger's state at its end.
+ */
+export type TaxCarry = { state?: TaxState };
+
+/**
+ * {@link runBacktest}, continuing the tax ledger of an earlier run. Used where
+ * several runs are consecutive periods of one account (the test windows of a
+ * walk-forward analysis), so a loss in one period offsets gains in the next
+ * within the same tax year, and a carried loss reaches later years.
+ * Not part of the public API.
+ */
+export function runBacktestCarryingTax(
+  candles: NormalizedCandle[],
+  entryCondition: Condition | ExtendedCondition,
+  exitCondition: Condition | ExtendedCondition,
+  options: BacktestOptions | MtfBacktestOptions,
+  cache?: IndicatorCache,
+  taxCarry?: TaxCarry,
+): BacktestResult {
   candles = ensureInTimeOrder(candles);
   const {
     capital,
@@ -185,12 +211,15 @@ export function runBacktest(
   };
 
   assertValidPartialExits(options);
-  const taxLedger = createTaxLedger({
-    taxRate,
-    taxYearStart,
-    taxTimezoneOffsetMs,
-    lossCarryforwardYears,
-  });
+  const taxLedger = createTaxLedger(
+    {
+      taxRate,
+      taxYearStart,
+      taxTimezoneOffsetMs,
+      lossCarryforwardYears,
+    },
+    taxCarry?.state,
+  );
 
   // Validate input data if requested
   const validateDataOpt = (options as MtfBacktestOptions).validateData;
@@ -1291,5 +1320,6 @@ export function runBacktest(
     evalEquity,
   );
   result.equityCurve = evalEquity;
+  if (taxCarry && taxLedger) taxCarry.state = taxLedger.getState();
   return result;
 }

@@ -8,7 +8,7 @@
  * AWF keeps the start point fixed and progressively expands the training period.
  */
 
-import { runBacktest } from "../backtest";
+import { runBacktestCarryingTax } from "../backtest/engine";
 import { ensureInTimeOrder } from "../core/normalize";
 import type { BacktestOptions, Condition, NormalizedCandle } from "../types";
 import type {
@@ -34,7 +34,12 @@ import {
 import { DEFAULT_BACKTEST_CAPITAL } from "./constants";
 import { assertOptimizerKeywords, calculateAllMetrics } from "./metrics";
 import { validatePurgeBars } from "./walkforward";
-import { assertNoOwnWarmup, validateWarmupBars, warmWindow } from "./walkforward-shared";
+import {
+  assertNoOwnWarmup,
+  testWindowTaxCarry,
+  validateWarmupBars,
+  warmWindow,
+} from "./walkforward-shared";
 
 // Re-export public utility functions
 export {
@@ -155,8 +160,12 @@ function rebuildCombination(
  * strategy as the optimizer's out-of-sample performance.
  *
  * Each window is a separate backtest. With a `taxRate` in
- * `combinationOptions.backtestOptions`, tax is netted within each window
- * only: losses are not carried from one window to the next.
+ * `combinationOptions.backtestOptions`, the test windows settle tax through
+ * one ledger in time order, as consecutive periods of one account: a loss in
+ * one test window offsets gains in the next within the same tax year, and a
+ * year's net loss is carried into later windows (a skipped period adds
+ * nothing). When test windows overlap (`expansionStep < testSize`) each one
+ * nets on its own. Training runs always net on their own.
  *
  * @throws If no period selects a combination, or if there is not enough data
  *   for a single period.
@@ -188,6 +197,8 @@ export function anchoredWalkForwardAnalysis(
   }
 
   const periods: AWFPeriod[] = [];
+  // One tax ledger across the test windows, in order (see testWindowTaxCarry).
+  const testTaxCarry = testWindowTaxCarry(boundaries);
   const skippedPeriods: AWFSkippedPeriod[] = [];
   const conditionOccurrences: Record<string, number> = {};
 
@@ -280,10 +291,14 @@ export function anchoredWalkForwardAnalysis(
     const inSampleMetrics = best.metrics;
 
     // Run out-of-sample test
-    const testBacktest = runBacktest(test.candles, entryCondition, exitCondition, {
-      ...backtestOpts,
-      warmupBars: test.warmupBars,
-    });
+    const testBacktest = runBacktestCarryingTax(
+      test.candles,
+      entryCondition,
+      exitCondition,
+      { ...backtestOpts, warmupBars: test.warmupBars },
+      undefined,
+      testTaxCarry,
+    );
     const outOfSampleMetrics = calculateAllMetrics(testBacktest, test.window, {
       initialCapital: backtestOpts.capital ?? DEFAULT_BACKTEST_CAPITAL,
     });

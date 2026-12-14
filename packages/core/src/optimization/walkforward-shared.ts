@@ -4,6 +4,7 @@
  * aggregated.
  */
 
+import type { TaxCarry } from "../backtest/engine";
 import type { NormalizedCandle } from "../types";
 import type { OptimizationMetric } from "../types/optimization";
 import { isMinimizingMetric } from "./metrics";
@@ -73,6 +74,26 @@ export function warmWindow(
     warmupBars: start - from,
     window: candles.slice(start, end + 1),
   };
+}
+
+/**
+ * The tax ledger the test windows share, or `undefined` when each window
+ * nets on its own.
+ *
+ * Test windows that do not overlap are consecutive periods of one strategy,
+ * so their closes settle in time order through one ledger: a loss in one
+ * window offsets gains in the next in the same tax year, and a year's net
+ * loss is carried into later windows. Overlapping test windows trade the
+ * same bars more than once and are not one account's history, so each one
+ * then nets on its own.
+ */
+export function testWindowTaxCarry(
+  boundaries: readonly { testStart: number; testEnd: number }[],
+): TaxCarry | undefined {
+  for (let k = 1; k < boundaries.length; k++) {
+    if (boundaries[k].testStart <= boundaries[k - 1].testEnd) return undefined;
+  }
+  return {};
 }
 
 // A Record keyed by the union makes the compiler reject a missing metric: a
