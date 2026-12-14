@@ -69,8 +69,9 @@ describe("maxCandles", () => {
     const data: DataPoint<number>[] = [{ time: 1, value: 50 }];
     const handle = dl.addSeries(data, { label: "test" }, "line");
 
-    // Append beyond limit
+    // Append beyond limit, a bar and its value at a time
     for (let i = 2; i <= 10; i++) {
+      dl.updateCandle(makeCandle(i, 100 + i));
       handle.update({ time: i, value: 50 + i });
     }
 
@@ -110,7 +111,7 @@ describe("maxCandles", () => {
   it("trims initial series data on addSeries when maxCandles is set", () => {
     const dl = new DataLayer();
     dl.setMaxCandles(5);
-    dl.setCandles([makeCandle(1, 100)]);
+    dl.setCandles(Array.from({ length: 10 }, (_, i) => makeCandle(i + 1, 100 + i)));
 
     // Add series with 10 points of backfill
     const data: DataPoint<number>[] = Array.from({ length: 10 }, (_, i) => ({
@@ -126,10 +127,10 @@ describe("maxCandles", () => {
   it("trims series data on setData when maxCandles is set", () => {
     const dl = new DataLayer();
     dl.setMaxCandles(5);
-    dl.setCandles([makeCandle(1, 100)]);
+    dl.setCandles(Array.from({ length: 10 }, (_, i) => makeCandle(i + 1, 100 + i)));
 
     const handle = dl.addSeries(
-      [{ time: 1, value: 50 }] as DataPoint<number>[],
+      [{ time: 6, value: 50 }] as DataPoint<number>[],
       { label: "test" },
       "line",
     );
@@ -143,5 +144,37 @@ describe("maxCandles", () => {
     const series = dl.getVisibleSeries().find((s) => s.id === handle.id)!;
     expect(series.data.length).toBe(5);
     expect(series.data[0].time).toBe(6);
+  });
+
+  it("keeps update()'s points within bounds when their times are in another unit", () => {
+    const dl = new DataLayer();
+    dl.setMaxCandles(100);
+    const handle = dl.addSeries([], { label: "test" }, "line");
+    // Candles in seconds, the series' times in milliseconds.
+    for (let i = 1; i <= 2000; i++) {
+      dl.updateCandle(makeCandle(i, 100));
+      handle.update({ time: i * 1000, value: 1 });
+    }
+    const series = dl.getVisibleSeries().find((s) => s.id === handle.id)!;
+    expect(series.data.length).toBeLessThanOrEqual(101);
+  });
+
+  it("keeps update()'s points within bounds and on their bars with updates inside the bar", () => {
+    const dl = new DataLayer();
+    dl.setMaxCandles(100);
+    dl.setCandles(Array.from({ length: 100 }, (_, i) => makeCandle(i * 60, 100)));
+    const handle = dl.addSeries(
+      dl.candles.map((c) => ({ time: c.time, value: 1 })),
+      { label: "test" },
+      "line",
+    );
+    // 60 updates a bar, one a second, the first at the bar's own time.
+    for (let k = 100; k < 200; k++) {
+      dl.updateCandle(makeCandle(k * 60, 100));
+      for (let j = 0; j < 60; j++) handle.update({ time: k * 60 + j, value: j });
+    }
+    const series = dl.getVisibleSeries().find((s) => s.id === handle.id)!;
+    expect(series.data.length).toBeLessThanOrEqual(101);
+    expect(series.data.slice(0, 100).map((p) => p.time)).toEqual(dl.candles.map((c) => c.time));
   });
 });

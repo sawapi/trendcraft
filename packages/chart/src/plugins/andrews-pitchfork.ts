@@ -6,8 +6,10 @@
  * anchors directly and extends forward indefinitely, so a dedicated primitive
  * plugin is the natural fit rather than a static drawing.
  *
- * Anchors use candle **indices** (matching the chart's index-based x-axis),
- * so the caller maps `time → index` via the candles array on their side.
+ * Each anchor sits at the chart's candle with its `time` when it has one,
+ * so swings found on other candles than the chart's (a longer history)
+ * still line up; the pitchfork is not drawn when an anchor's time matches
+ * no candle. Without a time, `index` is the candle index on the chart.
  *
  * @example
  * ```typescript
@@ -17,18 +19,16 @@
  * const chart = createChart(el);
  * chart.setCandles(candles);
  *
- * // getAlternatingSwingPoints already carries `index` for every swing.
+ * // Each swing carries its `index`, `time` and `price`.
  * const last3 = getAlternatingSwingPoints(candles, 3, { leftBars: 10, rightBars: 10 });
  * if (last3.length === 3) {
- *   connectAndrewsPitchfork(chart, {
- *     p0: { index: last3[0].index, price: last3[0].price },
- *     p1: { index: last3[1].index, price: last3[1].price },
- *     p2: { index: last3[2].index, price: last3[2].price },
- *   });
+ *   const [p0, p1, p2] = last3;
+ *   connectAndrewsPitchfork(chart, { p0, p1, p2 });
  * }
  * ```
  */
 
+import { indexedOnChart } from "../core/align-to-candles";
 import { withPaneClip } from "../core/draw-helper";
 import { canvasFont } from "../core/font";
 import type { PrimitivePlugin, PrimitiveRenderContext } from "../core/plugin-types";
@@ -38,8 +38,10 @@ import type { ChartInstance } from "../core/types";
 // ---- Public types ----
 
 export type PitchforkAnchor = {
-  /** Candle index (0-based) along the chart's x-axis. */
+  /** Candle index (0-based) along the chart's x-axis, used when `time` is not set. */
   index: number;
+  /** Time of the anchor's bar; places it at the chart's candle with this time. */
+  time?: number;
   /** Price value along the y-axis. */
   price: number;
 };
@@ -79,10 +81,12 @@ export type AndrewsPitchforkState = {
 // ---- Render ----
 
 function renderAndrewsPitchfork(
-  { ctx, pane, timeScale, priceScale, fontFamily }: PrimitiveRenderContext,
+  { ctx, pane, timeScale, priceScale, dataLayer, fontFamily }: PrimitiveRenderContext,
   state: AndrewsPitchforkState,
 ): void {
-  const { p0, p1, p2 } = state.anchors;
+  const anchors = indexedOnChart([state.anchors.p0, state.anchors.p1, state.anchors.p2], dataLayer);
+  if (!anchors) return;
+  const [p0, p1, p2] = anchors;
 
   const x0 = timeScale.indexToX(p0.index);
   const x1 = timeScale.indexToX(p1.index);

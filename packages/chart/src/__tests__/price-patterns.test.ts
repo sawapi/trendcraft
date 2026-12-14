@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { DataLayer } from "../core/data-layer";
 import type { PrimitiveRenderContext } from "../core/plugin-types";
 import type { PriceScale, TimeScale } from "../core/scale";
 import type { PaneRect, ThemeColors } from "../core/types";
@@ -52,6 +53,7 @@ function makeCtx(ctx: CanvasRenderingContext2D): PrimitiveRenderContext {
     pane: mockPane,
     timeScale: mockTimeScale,
     priceScale: mockPriceScale,
+    dataLayer: new DataLayer(),
     theme: mockTheme,
   } as PrimitiveRenderContext;
 }
@@ -338,7 +340,7 @@ function renderHs(signal: PricePatternSignal, timeScale: TimeScale = mockTimeSca
       ...makeCtx(ctx),
       timeScale,
       // Bar i has time i * 100.
-      dataLayer: { indexAtTime: (t: number) => Math.round(t / 100) },
+      dataLayer: { candles: [], indexAtTime: (t: number) => Math.round(t / 100) },
     } as unknown as PrimitiveRenderContext,
     plugin.defaultState,
   );

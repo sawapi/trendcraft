@@ -133,6 +133,7 @@ export class DataLayer {
       this._candles[len - 1] = candle;
     } else {
       // Append new candle
+      const prev = this._candles[len - 1]?.time;
       this._candles.push(candle);
       this._timeToIndex.set(candle.time, this._candles.length - 1);
       // Trim oldest candles if exceeding maxCandles
@@ -140,6 +141,17 @@ export class DataLayer {
         const excess = this._candles.length - this._maxCandles;
         this._candles.splice(0, excess);
         this._rebuildTimeIndex();
+      }
+      // A point that waited after the last candle for a bar that turned out
+      // to have another time now sits between two candles: it goes. The
+      // series lose the bars the candles lost, so they stay on them.
+      const after = prev ?? 1 / 0;
+      for (const s of this._series.values()) {
+        const kept = s.data.filter((p) => p.time <= after || p.time >= candle.time);
+        const drop = this._excessPoints(kept);
+        if (kept.length === s.data.length && drop === 0) continue;
+        s.data = kept.slice(drop);
+        changed(s);
       }
     }
     this.markDirty();
@@ -179,9 +191,8 @@ export class DataLayer {
   ): SeriesHandle {
     const id = `s${this._nextSeriesId++}`;
     let seriesData = data as DataPoint<unknown>[];
-    if (this._maxCandles && seriesData.length > this._maxCandles) {
-      seriesData = seriesData.slice(-this._maxCandles);
-    }
+    const drop = this._excessPoints(seriesData);
+    if (drop > 0) seriesData = seriesData.slice(drop);
     const rule = defaultRegistry.detect(seriesData);
     const internal: InternalSeries = {
       id,
@@ -212,18 +223,43 @@ export class DataLayer {
         const s = this._series.get(id);
         if (!s) return;
         const arr = s.data;
-        if (arr.length > 0 && arr[arr.length - 1].time === point.time) {
+        const last = arr[arr.length - 1];
+        const idx = this._timeToIndex.get(point.time);
+        const lastCandle = this._candles[this._candles.length - 1]?.time;
+        if (last && point.time <= last.time) {
+          // A point at a time the series has replaces it; one at an earlier
+          // time the series has no point for is ignored.
+          let i = arr.length - 1;
+          while (i > 0 && arr[i].time > point.time) i--;
+          if (arr[i].time !== point.time) return;
+          arr[i] = point;
+        } else if (
+          idx === undefined &&
+          lastCandle !== undefined &&
+          (point.time < lastCandle || (last && last.time > lastCandle))
+        ) {
+          // A time between two candles has no bar to go to. A point after
+          // the last candle waits for its bar; a newer one takes its place,
+          // so points for bars yet to come stay one.
+          if (point.time < lastCandle) return;
           arr[arr.length - 1] = point;
         } else {
+          const before = arr.length;
+          // A bar the series skipped stays empty, so the point lands on the
+          // candle with its time (when the series sits on the candles).
+          if (idx !== undefined && (!last || this._candles[before - 1]?.time === last.time)) {
+            for (let k = before; k < idx; k++)
+              arr.push({ time: this._candles[k].time, value: null });
+          }
           arr.push(point);
-          // Without new values ahead, the first one was this bar's, which the
-          // series now holds itself; the rest stay where they were in time.
+          // Without new values ahead, the first ones were these bars', which
+          // the series now holds itself; the rest stay where they were in time.
           if (s._future && !options?.future) {
-            s._future = s._future.length > 1 ? s._future.slice(1) : undefined;
+            const added = arr.length - before;
+            s._future = s._future.length > added ? s._future.slice(added) : undefined;
           }
-          if (this._maxCandles && arr.length > this._maxCandles) {
-            arr.splice(0, arr.length - this._maxCandles);
-          }
+          const drop = this._excessPoints(arr);
+          if (drop > 0) arr.splice(0, drop);
         }
         // Re-detect rule if initially null (e.g. series created with [])
         if (s._rule === null && point.value != null) {
@@ -232,8 +268,7 @@ export class DataLayer {
         if (options?.future) {
           s._future = cloudFuture(s._rule, options.future.length > 0 ? options.future : undefined);
         }
-        s._channels = undefined;
-        s._dataVersion = (s._dataVersion ?? 0) + 1;
+        changed(s);
         this.markDirty();
       },
       setData: <U>(newData: DataPoint<U>[]) => {
@@ -254,14 +289,12 @@ export class DataLayer {
             `setData: none of the ${newData.length} points has the time of a candle, so none is drawn. Use the candles' times (in the same unit) for the points.`,
           );
         }
-        if (this._maxCandles && trimmed.length > this._maxCandles) {
-          trimmed = trimmed.slice(-this._maxCandles);
-        }
+        const drop = this._excessPoints(trimmed);
+        if (drop > 0) trimmed = trimmed.slice(drop);
         s.data = trimmed;
         s._rule = defaultRegistry.detect(trimmed);
         s._future = cloudFuture(s._rule, futureOf(newData));
-        s._channels = undefined;
-        s._dataVersion = (s._dataVersion ?? 0) + 1;
+        changed(s);
         this.markDirty();
       },
       setVisible: (v: boolean) => {
@@ -471,6 +504,22 @@ export class DataLayer {
     return aligned;
   }
 
+  /**
+   * How many points to drop from the front of `series` under `maxCandles`:
+   * those before the first candle, so the series keeps its place on the
+   * candles even with points after the last one, waiting for their bars.
+   * Without candles to go by, the points beyond the newest `maxCandles`.
+   */
+  private _excessPoints(series: readonly DataPoint<unknown>[]): number {
+    const max = this._maxCandles;
+    if (!max) return 0;
+    const first = this._candles[0]?.time;
+    if (first === undefined) return Math.max(0, series.length - max);
+    let drop = 0;
+    while (drop < series.length && series[drop].time < first) drop++;
+    return drop;
+  }
+
   /** Whether any point of `series` has the time of a candle (false when empty). */
   private _anyAtCandle(series: readonly DataPoint<unknown>[]): boolean {
     for (const point of series) {
@@ -516,6 +565,12 @@ function cloudFuture(
   future: readonly unknown[] | undefined,
 ): readonly unknown[] | undefined {
   return rule?.seriesType === "cloud" ? future : undefined;
+}
+
+/** Mark a series' data as changed, for the caches that read it. */
+function changed(s: InternalSeries): void {
+  s._channels = undefined;
+  s._dataVersion = (s._dataVersion ?? 0) + 1;
 }
 
 /** Index of the last point with a value, or -1 */

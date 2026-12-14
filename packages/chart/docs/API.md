@@ -86,7 +86,7 @@ All fields optional.
 | `formatInfoOverlay` | `(data: InfoOverlayData) => string \| null` | — | Custom main-pane info text (one-time). The string is shown as plain text: markup is displayed literally, not interpreted. Return `null` to use default. `data.candle` is the bar as drawn: the Heikin-Ashi bar with `chartType: 'heikinAshi'`. |
 | `animationDuration` | `number` | `300` | Range transition duration (ms). `0` disables |
 | `locale` | `Partial<ChartLocale>` | — | i18n string overrides (one-time) |
-| `maxCandles` | `number` | — | Cap on retained candles in live mode |
+| `maxCandles` | `number` | — | Cap on retained candles in live mode. The series lose their points from before the first candle kept; points after the last candle stay for the bars still to come |
 | `crosshair` | `CrosshairOptions` | `{ mode: 'normal' }` | Crosshair snap behavior — see [Crosshair](#crosshair) |
 | `hotkeys` | `HotkeyMap \| false` | built-in defaults | Keyboard shortcut bindings — see [Hotkeys](#hotkeys). Pass `false` to disable **all** keyboard handling (including viewport nav keys). Runtime-updatable via `applyOptions` |
 | `interaction` | `{ wheelInertia?: boolean }` | `{ wheelInertia: true }` | Trackpad/wheel inertia for pan + zoom. Disable to stop the synthetic deceleration tail (macOS OS-level momentum is independent and always processed). Runtime-updatable via `applyOptions`; applies from the next gesture (a tail already running is not interrupted) |
@@ -466,7 +466,7 @@ Returned by `addIndicator`. Keep the reference if you need to manipulate the ser
 type SeriesHandle = {
   readonly id: string;
   readonly config: Readonly<SeriesConfig>;        // resolved config (read back auto-assigned color etc.)
-  update(point: DataPoint<unknown>, options?: SeriesUpdateOptions): void; // streaming update — append or patch last point
+  update(point: DataPoint<unknown>, options?: SeriesUpdateOptions): void; // streaming update — goes to the bar with its time
   setData<T>(data: DataPoint<T>[]): void;         // replace all data; points go to the candle with their time
   setVisible(visible: boolean): void;
   remove(): void;                                  // idempotent
@@ -476,6 +476,8 @@ type SeriesUpdateOptions = {
   future?: readonly unknown[];  // values for the bar slots after this point (the Ichimoku cloud ahead)
 };
 ```
+
+`update(point)` places the point by its `time`: it replaces the point the series has at that time, or follows the last point when newer. A candle the series skipped is left empty, so the point lands on the candle with its time. A point after the last candle waits for its bar, and a newer one after the last candle takes its place, so a series holds at most one such point; when the next candle arrives with another time, the waiting point is dropped. A point at an earlier time the series has no point for, or at a time between two candles, is ignored.
 
 ## `Drawing` types
 
@@ -713,7 +715,7 @@ Tree-shakeable visualization primitives bundled with the library:
 
 Each `create*` returns a `PrimitivePlugin`; each `connect*` registers it and returns an update handle.
 
-The per-bar primitives (regime heatmap, session zones, Wyckoff phase, squeeze dots) draw each entry at the chart candle with its `time`, so data computed on part of the candles, such as a live history with `maxHistory`, lines up with its own bars.
+The per-bar primitives (regime heatmap, session zones, Wyckoff phase, squeeze dots) draw each entry at the chart candle with its `time`, so data computed on part of the candles, such as a live history with `maxHistory`, lines up with its own bars. Market Profile draws each session over the chart candles with its bars' times. Trade analysis places each trade at the chart candles whose periods hold its entry and exit times (the candle at or before the time; after the last candle, only within one bar's spacing). The SMC layer, Andrew's Pitchfork and price patterns place a bar given by index at the candle with its time when it has one (`startTime` / `endTime` / `time` / `levelTime` on the SMC items, `time` on a pitchfork anchor or a pattern key point; TrendCraft's results carry them), so they line up even when computed on a longer history than the chart's. Entries whose time matches no candle on the chart are not drawn.
 
 ## Framework wrappers
 
