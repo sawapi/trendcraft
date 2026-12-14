@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Indicators added while streaming continue the drawn line.**
+  `connectIndicators` drew an added indicator's history from its own
+  untrimmed history, but the live values came from an instance the live
+  source warmed up on the bars it still held. With `maxHistory`, those can
+  be far fewer, so the two did not meet: with 120 bars of history and
+  `maxHistory: 40`, OBV was 3846 on the last history bar and 2220 on the
+  first live bar, where the full history gives 4886. An indicator whose
+  lookback is longer than `maxHistory` (SMA 60 there) drew `null` on the
+  live bars until the instance had seen 60 bars. `conn.add()` now warms up the instance on the connection's
+  history and passes its state to `live.addIndicator(name, factory, state)`,
+  so the live values continue from the same bars (every streaming preset
+  in `trendcraft`'s `indicatorPresets` restores from its state). A custom
+  `createFactory` that ignores the state gets an instance warmed up on the
+  same bars instead. When the live source has no bar yet, it warms the
+  instance up itself as before, so a source that lags behind the chart's
+  candles (`initHistory: false`) does not take in bars it has not reached.
 - **Published files no longer refer to missing source maps.** The
   JavaScript and declaration files ended in `//# sourceMappingURL=*.map`
   comments (302 of the 330 files in the package), but no `.map` file is

@@ -348,7 +348,8 @@ describe("connectIndicators", () => {
         h?: readonly CandleData[],
       ) => unknown;
       factory(undefined, history);
-      expect(received).toEqual([history]);
+      // First the warm-up on the connection's own history, then the source's call.
+      expect(received).toEqual([[candle(1, 100)], history]);
     });
 
     it("should handle compute-only preset in live mode (static fallback)", () => {

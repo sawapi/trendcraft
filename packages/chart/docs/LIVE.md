@@ -288,6 +288,8 @@ handle.setVisible(false);
 handle.setVisible(true);
 ```
 
+An indicator added while streaming continues the line its backfill draws. `conn.add()` warms up a streaming instance on the connection's own history (the bars the backfill is computed from) and passes its state to `live.addIndicator(name, factory, state)`. A `live` created with `maxHistory` may hold fewer bars than that history; the indicator still starts from the full history, so a cumulative indicator such as OBV does not jump at the first live bar, and a lookback longer than `maxHistory` has a value. A custom preset's `createFactory` should restore an instance from the state its `getState()` returns; one that ignores the state (its instance's `count` differs from the warmed one's) gets an instance warmed up on the same bars instead. When the live source has no completed or forming bar yet, the source warms the instance up itself.
+
 For presets where snapshot names depend on params (e.g. `sma` → `sma_close_20`), the chart keys state by snapshot name. This means you can mount multiple instances of the same preset without collision:
 
 ```typescript
