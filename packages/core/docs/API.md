@@ -3121,7 +3121,9 @@ const result = runBacktest(
     stopLoss: 5,          // 5% stop loss
     takeProfit: 10,       // 10% take profit
     trailingStop: 3,      // 3% trailing stop
-    taxRate: 20.315,      // Japan tax rate
+    taxRate: 20.315,      // Japan tax rate, netted per tax year (see Tax below)
+    taxTimezoneOffsetMs: 9 * 3600_000, // tax year read in JST
+    lossCarryforwardYears: 3,          // Japan carries losses 3 years
   }
 );
 ```
@@ -3136,7 +3138,10 @@ const result = runBacktest(
 | `stopLoss` | `number` | - | Stop loss percentage |
 | `takeProfit` | `number` | - | Take profit percentage |
 | `trailingStop` | `number` | - | Trailing stop percentage |
-| `taxRate` | `number` | `0` | Tax rate on profits (%) |
+| `taxRate` | `number` | `0` | Tax rate (%) on the tax year's net realized gain. See [Tax](#tax) |
+| `taxYearStart` | `{ month, day }` | `{ month: 1, day: 1 }` | First day of the tax year |
+| `taxTimezoneOffsetMs` | `number` | `0` | UTC offset (ms) of the clock that decides a close's tax year |
+| `lossCarryforwardYears` | `number` | `Infinity` | Later tax years a net loss can offset (`0`: none) |
 | `fillMode` | `FillMode` | `'next-bar-open'` | Order fill timing (see below) |
 | `slTpMode` | `SlTpMode` | `'close-only'` | Stop loss/take profit evaluation mode (see below) |
 | `direction` | `PositionDirection` | `'long'` | Position direction (`'long'` or `'short'`). See [Short Selling](#short-selling) |
@@ -3181,6 +3186,67 @@ Sizing reads the bar the entry was decided on. With `fillMode: 'next-bar-open'`
 or an `orderType`, the order fills on a later bar whose high, low and close are
 not known when it is placed, so `atr-based` and `custom` use the signal bar's
 ATR and candle; only the fill price comes from the fill bar.
+
+#### Tax
+
+With a `taxRate`, tax is charged on realized P&L after commissions, slippage
+and margin interest, netted within a tax year. At every close (partial exits
+and scale-outs included):
+
+1. the close's P&L is added to the tax year's net P&L so far;
+2. losses carried from earlier years offset that net, oldest first and only as
+   much as needed;
+3. the tax due is `taxRate` × what remains (0 if it is not positive);
+4. the difference from the tax already paid this year is paid, or refunded
+   when negative, right away, and recorded on the trade as `Trade.tax`.
+
+So a loss after a gain in the same year refunds tax, and over a year the tax
+paid is `taxRate` × the year's net gain, without a lump at year end. A year
+that ends with a net loss carries it to later years, for
+`lossCarryforwardYears` years. A close belongs to the tax year of its exit
+time, read in the clock of `taxTimezoneOffsetMs`; a close dated before the
+current tax year (out-of-order input) is settled in the current year. A
+February 29 `taxYearStart` begins on March 1 in a non-leap year. The same rules apply in
+`runBacktestScaled` and in the streaming position tracker and
+`createManagedSession`, whose saved state carries the tax year.
+
+```typescript
+// Japan: 20.315%, calendar year in JST, losses carried forward 3 years
+const result = runBacktest(candles, entry, exit, {
+  capital: 1_000_000,
+  taxRate: 20.315,
+  taxTimezoneOffsetMs: 9 * 3_600_000,
+  lossCarryforwardYears: 3,
+});
+const taxPaid = result.trades.reduce((sum, t) => sum + (t.tax ?? 0), 0);
+
+// UK: tax year from 6 April
+runBacktest(candles, entry, exit, {
+  capital: 1_000_000,
+  taxRate: 20,
+  taxYearStart: { month: 4, day: 6 },
+});
+```
+
+Worked example, `taxRate: 20`, calendar years (P&L after costs, before tax):
+
+| Close | P&L | Year net | Carried loss used | Tax due | `Trade.tax` |
+|-------|----:|---------:|------------------:|--------:|------------:|
+| 2024-03 | +10,000 | 10,000 | — | 2,000 | +2,000 |
+| 2024-06 | −4,000 | 6,000 | — | 1,200 | −800 |
+| 2024-11 | −8,000 | −2,000 | — | 0 | −1,200 |
+| 2025-02 | +5,000 | 5,000 | 2,000 | 600 | +600 |
+
+2024 nets −2,000, so it pays no tax and carries 2,000 into 2025.
+
+Not modelled: different rates by holding period, offsetting trading losses
+against other income, annual tax-free allowances, wash-sale rules, and tax on
+open positions. Netting also stops at each backtest: `batchBacktest` and
+`portfolioBacktest` net each symbol on its own (a gain on one symbol is not
+offset by a loss on another), and walk-forward analyses net each train/test
+window on its own, so carried losses do not cross windows. A `taxRate` of 0
+(the default) charges no tax and leaves `Trade.tax` unset.
+`BacktestSettings` records `lossCarryforwardYears` only when it is finite.
 
 #### Look-Ahead Bias Prevention
 
@@ -3281,7 +3347,10 @@ interface BacktestSettings {
   slippage: number;            // Slippage percentage
   commission: number;          // Fixed commission per trade
   commissionRate: number;      // Commission rate (%)
-  taxRate: number;             // Tax rate on profits (%)
+  taxRate: number;             // Tax rate on the tax year's net gain (%)
+  taxYearStart?: TaxYearStart; // First day of the tax year, when set
+  taxTimezoneOffsetMs?: number; // UTC offset of the tax-year clock (ms), when set
+  lossCarryforwardYears?: number; // Loss carryforward in years, when set
   sizing?: BacktestSizingConfigJSON | { method: "custom" }; // Sizing config used
 }
 
@@ -3300,6 +3369,7 @@ interface Trade {
   mfe?: number;                  // Maximum favorable excursion (%)
   mae?: number;                  // Maximum adverse excursion (%)
   mfeUtilization?: number;       // Actual return / MFE
+  tax?: number;                  // Tax settled by this close (negative: refund); set with a taxRate
 }
 ```
 
@@ -5673,7 +5743,10 @@ console.log("P&L:", trade.return);
 | `trailingStop` | `number` | `0` | Trailing stop in percent (e.g., `3` = exit if price drops 3% from peak) |
 | `commission` | `number` | `0` | Fixed commission per trade in currency |
 | `commissionRate` | `number` | `0` | Commission rate in percent (e.g., `0.1` = 0.1%) |
-| `taxRate` | `number` | `0` | Tax rate on profits in percent |
+| `taxRate` | `number` | `0` | Tax rate in percent on the tax year's net realized gain; see [Tax](#tax) |
+| `taxYearStart` | `{ month, day }` | `{ month: 1, day: 1 }` | First day of the tax year |
+| `taxTimezoneOffsetMs` | `number` | `0` | UTC offset (ms) of the clock that decides the tax year |
+| `lossCarryforwardYears` | `number` | `Infinity` | Later tax years a net loss can offset |
 | `slippage` | `number` | `0` | Slippage in percent |
 | `maxTradeHistory` | `number` | `1000` | Maximum number of closed trades to keep in memory |
 
@@ -5689,7 +5762,7 @@ console.log("P&L:", trade.return);
 | `getTrades()` | `Trade[]` | Get all closed trade records |
 | `updateStopLoss(price)` | `void` | Update stop loss price for current position |
 | `updateTakeProfit(price)` | `void` | Update take profit price for current position |
-| `getState()` | `PositionTrackerState` | Serialize internal state |
+| `getState()` | `PositionTrackerState` | Serialize internal state. With a `taxRate` it includes `taxState`, the current tax year and carried losses; a state without it loads and starts a fresh tax year |
 
 ---
 
@@ -5764,7 +5837,10 @@ ws.on("trade", (data) => {
 | `trailingStop` | `number` | `0` | Trailing stop in percent |
 | `commission` | `number` | `0` | Fixed commission per trade |
 | `commissionRate` | `number` | `0` | Commission rate in percent |
-| `taxRate` | `number` | `0` | Tax rate on profits in percent |
+| `taxRate` | `number` | `0` | Tax rate in percent on the tax year's net realized gain; see [Tax](#tax) |
+| `taxYearStart` | `{ month, day }` | `{ month: 1, day: 1 }` | First day of the tax year |
+| `taxTimezoneOffsetMs` | `number` | `0` | UTC offset (ms) of the clock that decides the tax year |
+| `lossCarryforwardYears` | `number` | `Infinity` | Later tax years a net loss can offset |
 | `slippage` | `number` | `0` | Slippage in percent |
 | `maxTradeHistory` | `number` | `1000` | Maximum trade history to keep |
 

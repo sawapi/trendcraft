@@ -10,6 +10,9 @@ import type {
   NormalizedCandle,
   PartialTakeProfitConfig,
   PositionDirection,
+  TaxOptions,
+  TaxState,
+  TaxYearStart,
   Trade,
 } from "../../types";
 import type { SessionEvent } from "../types";
@@ -203,8 +206,17 @@ export type PositionManagerOptions = {
   commission?: number;
   /** Commission rate in percent (default: 0, e.g., 0.1 = 0.1%) */
   commissionRate?: number;
-  /** Tax rate on profits in percent (default: 0) */
+  /**
+   * Tax rate in percent on the tax year's net realized gain (default: 0).
+   * See {@link TaxOptions} for how it is netted.
+   */
   taxRate?: number;
+  /** First day of the tax year (default: January 1). See {@link TaxOptions}. */
+  taxYearStart?: TaxYearStart;
+  /** UTC offset in ms of the clock that decides the tax year (default: 0). See {@link TaxOptions}. */
+  taxTimezoneOffsetMs?: number;
+  /** Later tax years a net loss can offset (default: Infinity). See {@link TaxOptions}. */
+  lossCarryforwardYears?: number;
   /** Slippage in percent (default: 0) */
   slippage?: number;
   /** Maximum number of closed trades to keep in memory (default: 1000) */
@@ -264,6 +276,12 @@ export type PositionTrackerState = {
   account: AccountState;
   trades: Trade[];
   positionCounter: number;
+  /**
+   * Tax ledger of the current tax year and the losses carried forward;
+   * present when a `taxRate` is set. A state without it (saved by an older
+   * version) loads, and starts a fresh tax year at the next close.
+   */
+  taxState?: TaxState;
 };
 
 /**
@@ -313,8 +331,17 @@ export type PositionTrackerOptions = {
   commission?: number;
   /** Commission rate in percent */
   commissionRate?: number;
-  /** Tax rate on profits in percent */
+  /**
+   * Tax rate in percent on the tax year's net realized gain (default: 0).
+   * See {@link TaxOptions} for how it is netted.
+   */
   taxRate?: number;
+  /** First day of the tax year (default: January 1). See {@link TaxOptions}. */
+  taxYearStart?: TaxYearStart;
+  /** UTC offset in ms of the clock that decides the tax year (default: 0). See {@link TaxOptions}. */
+  taxTimezoneOffsetMs?: number;
+  /** Later tax years a net loss can offset (default: Infinity). See {@link TaxOptions}. */
+  lossCarryforwardYears?: number;
   /** Slippage in percent */
   slippage?: number;
   /** Maximum trade history to keep */

@@ -1559,7 +1559,9 @@ const result = runBacktest(candles, entry, exit, {
   stopLoss: 5,            // Stop loss 5%
   takeProfit: 15,         // Take profit 15%
   trailingStop: 3,        // Trailing stop 3%
-  taxRate: 20.315,        // Japan tax rate
+  taxRate: 20.315,        // Japan tax rate, netted per tax year
+  taxTimezoneOffsetMs: 9 * 3600_000, // tax year read in JST
+  lossCarryforwardYears: 3,          // losses carried 3 years
 });
 ```
 

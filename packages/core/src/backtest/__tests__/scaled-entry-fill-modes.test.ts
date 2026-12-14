@@ -41,12 +41,20 @@ const periodicExit: PresetCondition = {
 
 /** Trade fields that must match between the two engines (shares/notional differ) */
 function comparable(t: Trade) {
+  // Tax is netted over the tax year, so a trade's tax depends on the size of
+  // the year's other trades. A multi-tranche run that keeps capital reserved
+  // sizes later trades differently from runBacktest, so compare the return
+  // before tax. Case (a) below, a single trade, also compares the tax.
+  const pretaxPercent =
+    t.tax !== undefined && t.return !== 0
+      ? (t.returnPercent * (t.return + t.tax)) / t.return
+      : t.returnPercent;
   return {
     entryTime: t.entryTime,
     entryPrice: t.entryPrice,
     exitTime: t.exitTime,
     exitPrice: t.exitPrice,
-    returnPercent: Number(t.returnPercent.toFixed(8)),
+    returnPercent: Number(pretaxPercent.toFixed(8)),
     exitReason: t.exitReason,
     direction: t.direction,
     isPartial: t.isPartial,
@@ -330,6 +338,10 @@ describe("runBacktestScaled matches runBacktest when only one tranche fills", ()
             scaledEntry: SCALED_TWO_TRANCHES,
           });
           expect(scaled.trades.map(comparable)).toEqual(ref.trades.map(comparable));
+          // The scaled run holds one tranche, so compare tax per unit of pre-tax return.
+          const taxShare = (t: Trade) =>
+            t.tax === undefined ? undefined : Number((t.tax / (t.return + t.tax)).toFixed(8));
+          expect(scaled.trades.map(taxShare)).toEqual(ref.trades.map(taxShare));
           comparisons++;
         }
         // (b) repeated entries; the price-based second tranche never triggers

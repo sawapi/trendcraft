@@ -96,6 +96,101 @@ export type Trade = {
   mae?: number;
   /** MFE Utilization - actual return / MFE (how much of max profit was captured) */
   mfeUtilization?: number;
+  /**
+   * Tax settled with this close, in currency, when a `taxRate` is set (absent
+   * otherwise). It is the change in the tax due on the tax year's net
+   * realized P&L that this close caused, so it is negative when the close
+   * lowers that net gain: a refund of tax paid earlier in the same year. It
+   * is already included in `return`. See {@link TaxOptions}.
+   */
+  tax?: number;
+};
+
+/**
+ * First day of the tax year, in the local time given by
+ * `taxTimezoneOffsetMs`. `{ month: 1, day: 1 }` is the calendar year;
+ * `{ month: 4, day: 6 }` is the UK tax year.
+ */
+export type TaxYearStart = {
+  /** Month, 1–12 */
+  month: number;
+  /**
+   * Day of the month, 1–31 (must exist in that month; February allows 29).
+   * A February 29 start begins on March 1 in a non-leap year.
+   */
+  day: number;
+};
+
+/**
+ * Options for the tax model, shared by `runBacktest`, `runBacktestScaled`
+ * and the streaming position tracker / `createManagedSession`.
+ *
+ * Tax is charged on realized P&L after commissions, slippage and margin
+ * interest, netted within a tax year. At every close (partial exits and
+ * scale-outs included) the year-to-date net P&L is taxed at `taxRate`, less
+ * any loss carried forward from earlier years, and the difference from the
+ * tax already paid this year is paid (or refunded, when negative) right
+ * away. Over a year, the tax paid equals `taxRate` × the year's net gain.
+ * A year that ends with a net loss carries it forward to later years.
+ *
+ * A close dated before the current tax year (out-of-order input) is settled
+ * in the current year; a closed year is never reopened.
+ *
+ * Netting stops at the run: `batchBacktest` and `portfolioBacktest` net each
+ * symbol separately, and walk-forward analyses net each train/test window
+ * separately, so carried losses do not cross windows.
+ *
+ * Not modelled: different rates by holding period, offsetting losses against
+ * other income, annual tax-free allowances, wash-sale rules, and tax on
+ * unrealized gains of open positions.
+ *
+ * @example
+ * ```ts
+ * // Japan: 20.315%, calendar year in JST, losses carried forward 3 years
+ * const jp = {
+ *   taxRate: 20.315,
+ *   taxTimezoneOffsetMs: 9 * 3_600_000,
+ *   lossCarryforwardYears: 3,
+ * };
+ * // UK: tax year from 6 April
+ * const uk = { taxRate: 20, taxYearStart: { month: 4, day: 6 } };
+ * ```
+ */
+export type TaxOptions = {
+  /**
+   * Tax rate in percent on the tax year's net realized gain (default: 0, no
+   * tax; e.g. 20.315 for Japan).
+   */
+  taxRate?: number;
+  /** First day of the tax year (default: `{ month: 1, day: 1 }`) */
+  taxYearStart?: TaxYearStart;
+  /**
+   * Offset from UTC, in milliseconds, of the clock that decides the tax year
+   * of a close (default: 0, UTC). A close belongs to the tax year of its exit
+   * time. E.g. `9 * 3_600_000` for JST.
+   */
+  taxTimezoneOffsetMs?: number;
+  /**
+   * Number of later tax years a net loss can offset (default: `Infinity`,
+   * never expires; `3` for Japan, `0` for no carryforward). Older losses are
+   * used first, and only as much as needed.
+   */
+  lossCarryforwardYears?: number;
+};
+
+/**
+ * Serializable tax state of a run, kept by the streaming position tracker
+ * so a restored session continues the same tax year.
+ */
+export type TaxState = {
+  /** Current tax year (the calendar year it starts in), or null before the first close */
+  year: number | null;
+  /** Net realized P&L of the current tax year so far, before tax */
+  yearNet: number;
+  /** Tax paid in the current tax year so far, net of refunds */
+  yearTaxPaid: number;
+  /** Unused losses of earlier tax years, oldest first */
+  carryforward: { year: number; amount: number }[];
 };
 
 /**
@@ -329,8 +424,17 @@ export type BacktestOptions = {
   atrTrailingStop?: AtrTrailingStopConfig;
   /** Partial take profit config (sell portion of position at threshold) */
   partialTakeProfit?: PartialTakeProfitConfig;
-  /** Tax rate on profits in percent (default: 0, e.g., 20.315 for Japan) */
+  /**
+   * Tax rate in percent on the tax year's net realized gain (default: 0, e.g.,
+   * 20.315 for Japan). See {@link TaxOptions} for how it is netted.
+   */
   taxRate?: number;
+  /** First day of the tax year (default: January 1). See {@link TaxOptions}. */
+  taxYearStart?: TaxYearStart;
+  /** UTC offset in ms of the clock that decides the tax year (default: 0). See {@link TaxOptions}. */
+  taxTimezoneOffsetMs?: number;
+  /** Later tax years a net loss can offset (default: Infinity). See {@link TaxOptions}. */
+  lossCarryforwardYears?: number;
   /**
    * Order fill timing mode (default: "next-bar-open")
    * - "same-bar-close": Fill at signal bar's close (legacy, has look-ahead bias)
@@ -434,8 +538,14 @@ export type BacktestSettings = {
   commission: number;
   /** Commission rate in percent */
   commissionRate: number;
-  /** Tax rate on profits in percent */
+  /** Tax rate on the tax year's net realized gain, in percent */
   taxRate: number;
+  /** First day of the tax year, when set */
+  taxYearStart?: TaxYearStart;
+  /** UTC offset of the tax-year clock in ms, when set */
+  taxTimezoneOffsetMs?: number;
+  /** Loss carryforward in years, when set to a finite value (Infinity, the default, is omitted) */
+  lossCarryforwardYears?: number;
   /**
    * Sizing config used, when a `sizing` option was provided. Recorded in
    * full so the run is reproducible from the settings snapshot; the custom

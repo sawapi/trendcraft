@@ -154,6 +154,10 @@ function rebuildCombination(
  * AND is vacuously true, so testing it would report an always-in-the-market
  * strategy as the optimizer's out-of-sample performance.
  *
+ * Each window is a separate backtest. With a `taxRate` in
+ * `combinationOptions.backtestOptions`, tax is netted within each window
+ * only: losses are not carried from one window to the next.
+ *
  * @throws If no period selects a combination, or if there is not enough data
  *   for a single period.
  */

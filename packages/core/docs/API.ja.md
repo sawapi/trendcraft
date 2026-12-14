@@ -3092,7 +3092,9 @@ const result = runBacktest(
     stopLoss: 5,          // 5% ストップロス
     takeProfit: 10,       // 10% 利確
     trailingStop: 3,      // 3% トレーリングストップ
-    taxRate: 20.315,      // 日本の税率
+    taxRate: 20.315,      // 日本の税率。課税年度ごとに通算（下の「税」参照）
+    taxTimezoneOffsetMs: 9 * 3600_000, // 課税年度を日本時間で判定
+    lossCarryforwardYears: 3,          // 日本の損失繰越は 3 年
   }
 );
 ```
@@ -3107,7 +3109,10 @@ const result = runBacktest(
 | `stopLoss` | `number` | - | ストップロス (%) |
 | `takeProfit` | `number` | - | 利確 (%) |
 | `trailingStop` | `number` | - | トレーリングストップ (%) |
-| `taxRate` | `number` | `0` | 利益に対する税率 (%) |
+| `taxRate` | `number` | `0` | 課税年度の実現損益を通算した利益に対する税率 (%)。[税](#税)参照 |
+| `taxYearStart` | `{ month, day }` | `{ month: 1, day: 1 }` | 課税年度の初日 |
+| `taxTimezoneOffsetMs` | `number` | `0` | 決済の課税年度を決める時計の UTC オフセット (ms) |
+| `lossCarryforwardYears` | `number` | `Infinity` | 純損失を繰り越せる年数（`0`: 繰り越さない） |
 | `fillMode` | `FillMode` | `'next-bar-open'` | 約定タイミング（下記参照） |
 | `slTpMode` | `SlTpMode` | `'close-only'` | SL/TP判定方法（下記参照） |
 | `direction` | `PositionDirection` | `'long'` | ポジション方向（`'long'` or `'short'`）。[ショートセリング](#ショートセリング)参照 |
@@ -3152,6 +3157,67 @@ Strategy JSON では `backtest.sizing` に `custom` 以外のメソッドを指�
 や `orderType` では後の足で約定し、その足の高値・安値・終値は注文の時点では
 わからないため、`atr-based` と `custom` はシグナルの足の ATR とローソク足を
 使います。約定の足から使うのは約定価格だけです。
+
+#### 税
+
+`taxRate` を指定すると、手数料・スリッページ・信用取引の金利を引いた後の
+実現損益に、課税年度ごとに通算して課税します。決済のたびに（部分利確と
+段階的な利確も含みます）:
+
+1. その決済の損益を、課税年度のそれまでの損益の合計に加えます。
+2. 前の年度から繰り越した損失で、その合計を差し引きます。古い損失から、
+   必要な分だけ使います。
+3. 残りに `taxRate` を掛けた額が、その時点で納める税額です（残りが正で
+   なければ 0）。
+4. その年度にすでに納めた税額との差額を、その場で納めます（負なら還付）。
+   差額はトレードの `Trade.tax` に記録します。
+
+このため、同じ年度の利益のあとの損失では税が還付され、1 年間に納める税は
+`taxRate` × その年度の純利益になります。年末にまとめて課税することは
+ありません。純損失で終わった年度の損失は、`lossCarryforwardYears` 年の間
+繰り越します。決済が属する課税年度は、決済時刻を `taxTimezoneOffsetMs` の
+時計で読んで決めます。現在の課税年度より前の時刻の決済（時刻が戻った入力）は、
+現在の年度で精算します。`taxYearStart` が 2 月 29 日なら、うるう年でない年は
+3 月 1 日から始まります。`runBacktestScaled`、ストリーミングのポジション
+トラッカーと `createManagedSession` も同じ規則で計算し、保存した状態に
+課税年度の状態を含めます。
+
+```typescript
+// 日本: 20.315%、日本時間の暦年、損失の繰越は 3 年
+const result = runBacktest(candles, entry, exit, {
+  capital: 1_000_000,
+  taxRate: 20.315,
+  taxTimezoneOffsetMs: 9 * 3_600_000,
+  lossCarryforwardYears: 3,
+});
+const taxPaid = result.trades.reduce((sum, t) => sum + (t.tax ?? 0), 0);
+
+// 英国: 課税年度は 4 月 6 日から
+runBacktest(candles, entry, exit, {
+  capital: 1_000_000,
+  taxRate: 20,
+  taxYearStart: { month: 4, day: 6 },
+});
+```
+
+計算例（`taxRate: 20`、暦年。損益はコスト控除後・税引前）:
+
+| 決済 | 損益 | 年度の合計 | 使った繰越損失 | 税額 | `Trade.tax` |
+|------|----:|---------:|------------------:|--------:|------------:|
+| 2024-03 | +10,000 | 10,000 | — | 2,000 | +2,000 |
+| 2024-06 | −4,000 | 6,000 | — | 1,200 | −800 |
+| 2024-11 | −8,000 | −2,000 | — | 0 | −1,200 |
+| 2025-02 | +5,000 | 5,000 | 2,000 | 600 | +600 |
+
+2024 年は −2,000 で終わるので税はなく、2,000 を 2025 年に繰り越します。
+
+扱わないもの: 保有期間による税率の違い、売買の損失と他の所得との通算、
+年間の非課税枠、ウォッシュセールの規則、保有中のポジションへの課税。
+通算はバックテストごとです。`batchBacktest` と `portfolioBacktest` は銘柄ごとに
+通算し（ある銘柄の利益を別の銘柄の損失で相殺しません）、ウォークフォワード分析は
+学習・検証の区間ごとに通算するため、繰越損失は区間をまたぎません。
+`taxRate` が 0（デフォルト）なら税はかからず、`Trade.tax` も設定されません。
+`BacktestSettings` には、`lossCarryforwardYears` が有限のときだけ記録します。
 
 #### 先読みバイアス対策
 
@@ -3251,7 +3317,10 @@ interface BacktestSettings {
   slippage: number;            // スリッページ (%)
   commission: number;          // 固定手数料/取引
   commissionRate: number;      // 手数料率 (%)
-  taxRate: number;             // 利益への税率 (%)
+  taxRate: number;             // 課税年度の純利益に対する税率 (%)
+  taxYearStart?: TaxYearStart; // 課税年度の初日（指定時）
+  taxTimezoneOffsetMs?: number; // 課税年度の時計の UTC オフセット (ms)（指定時）
+  lossCarryforwardYears?: number; // 損失の繰越年数（指定時）
   sizing?: BacktestSizingConfigJSON | { method: "custom" }; // 使用したサイジング設定
 }
 
@@ -3270,6 +3339,7 @@ interface Trade {
   mfe?: number;                  // 最大含み益 (%)
   mae?: number;                  // 最大含み損 (%)
   mfeUtilization?: number;       // 実現リターン ÷ MFE
+  tax?: number;                  // この決済で精算した税（負なら還付）。taxRate 指定時のみ
 }
 ```
 
@@ -5618,7 +5688,10 @@ console.log("P&L:", trade.return);
 | `trailingStop` | `number` | `0` | トレーリングストップ（%、例: `3` = ピークから3%下落で決済） |
 | `commission` | `number` | `0` | 1取引あたりの固定手数料 |
 | `commissionRate` | `number` | `0` | 手数料率（%、例: `0.1` = 0.1%） |
-| `taxRate` | `number` | `0` | 利益に対する税率（%） |
+| `taxRate` | `number` | `0` | 課税年度の実現損益を通算した利益に対する税率（%）。[税](#税)参照 |
+| `taxYearStart` | `{ month, day }` | `{ month: 1, day: 1 }` | 課税年度の初日 |
+| `taxTimezoneOffsetMs` | `number` | `0` | 課税年度を決める時計の UTC オフセット (ms) |
+| `lossCarryforwardYears` | `number` | `Infinity` | 純損失を繰り越せる年数 |
 | `slippage` | `number` | `0` | スリッページ（%） |
 | `maxTradeHistory` | `number` | `1000` | メモリに保持する最大取引履歴数 |
 
@@ -5634,7 +5707,7 @@ console.log("P&L:", trade.return);
 | `getTrades()` | `Trade[]` | すべての決済済み取引レコードを取得 |
 | `updateStopLoss(price)` | `void` | 現在のポジションのストップロス価格を更新 |
 | `updateTakeProfit(price)` | `void` | 現在のポジションのテイクプロフィット価格を更新 |
-| `getState()` | `PositionTrackerState` | 内部状態をシリアライズ |
+| `getState()` | `PositionTrackerState` | 内部状態をシリアライズ。`taxRate` 指定時は課税年度と繰越損失の状態 `taxState` を含む。これを含まない状態も読み込め、その場合は新しい課税年度から始める |
 
 ---
 
@@ -5709,7 +5782,10 @@ ws.on("trade", (data) => {
 | `trailingStop` | `number` | `0` | トレーリングストップ（%） |
 | `commission` | `number` | `0` | 1取引あたりの固定手数料 |
 | `commissionRate` | `number` | `0` | 手数料率（%） |
-| `taxRate` | `number` | `0` | 利益に対する税率（%） |
+| `taxRate` | `number` | `0` | 課税年度の実現損益を通算した利益に対する税率（%）。[税](#税)参照 |
+| `taxYearStart` | `{ month, day }` | `{ month: 1, day: 1 }` | 課税年度の初日 |
+| `taxTimezoneOffsetMs` | `number` | `0` | 課税年度を決める時計の UTC オフセット (ms) |
+| `lossCarryforwardYears` | `number` | `Infinity` | 純損失を繰り越せる年数 |
 | `slippage` | `number` | `0` | スリッページ（%） |
 | `maxTradeHistory` | `number` | `1000` | 保持する最大取引履歴数 |
 

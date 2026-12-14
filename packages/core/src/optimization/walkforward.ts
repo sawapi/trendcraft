@@ -137,6 +137,11 @@ function withWarmup(createStrategy: StrategyFactory, warmupBars: number): Strate
 
 /**
  * Run walk-forward analysis
+ *
+ * Each train and test window is a separate backtest. With a `taxRate` in the
+ * strategy options, tax is netted within each window only: losses are not
+ * carried from one window to the next.
+ *
  * @param candles Candle data
  * @param createStrategy Strategy factory function
  * @param parameterRanges Parameter ranges to optimize

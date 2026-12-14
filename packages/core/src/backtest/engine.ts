@@ -66,6 +66,7 @@ import { freezeOrderPrices, resolveTimeInForce, tryFillOrder } from "./order-typ
 import { calculateSizedShares } from "./sizing";
 import type { SlippageModel } from "./slippage-model";
 import { calculateDynamicSlippage, resolveSlippageModel } from "./slippage-model";
+import { createTaxLedger, taxSettings } from "./tax";
 
 /**
  * Run-local indicator keys for engine runs: the RS benchmark plus the
@@ -134,6 +135,9 @@ export function runBacktest(
     scaleOut,
     timeExit,
     taxRate = 0,
+    taxYearStart,
+    taxTimezoneOffsetMs,
+    lossCarryforwardYears,
     fillMode = "next-bar-open" as FillMode,
     slTpMode = "close-only" as SlTpMode,
     slippageModel: slippageModelOpt,
@@ -173,12 +177,19 @@ export function runBacktest(
     commission,
     commissionRate,
     taxRate,
+    ...taxSettings(options),
     ...(sizing
       ? { sizing: sizing.method === "custom" ? { method: "custom" as const } : sizing }
       : {}),
   };
 
   assertValidPartialExits(options);
+  const taxLedger = createTaxLedger({
+    taxRate,
+    taxYearStart,
+    taxTimezoneOffsetMs,
+    lossCarryforwardYears,
+  });
 
   // Validate input data if requested
   const validateDataOpt = (options as MtfBacktestOptions).validateData;
@@ -713,7 +724,7 @@ export function runBacktest(
         sharesToClose: position.shares,
         commission,
         commissionRate,
-        taxRate,
+        tax: taxLedger,
         slippage: currentSlip,
         interest,
       });
@@ -863,7 +874,7 @@ export function runBacktest(
               exitPercent: reduceFraction * 100,
               commission,
               commissionRate,
-              taxRate,
+              tax: taxLedger,
               slippage: reduceSlip,
               interest,
             });
@@ -969,7 +980,7 @@ export function runBacktest(
             exitPercent: partialTakeProfit.sellPercent,
             commission,
             commissionRate,
-            taxRate,
+            tax: taxLedger,
             slippage: partialSlip,
             interest,
           });
@@ -1033,7 +1044,7 @@ export function runBacktest(
               exitPercent: level.sellPercent,
               commission,
               commissionRate,
-              taxRate,
+              tax: taxLedger,
               slippage: scaleOutSlip,
               interest,
             });
@@ -1193,7 +1204,7 @@ export function runBacktest(
             sharesToClose: position.shares,
             commission,
             commissionRate,
-            taxRate,
+            tax: taxLedger,
             slippage: currentSlip,
             interest,
           });
@@ -1237,7 +1248,7 @@ export function runBacktest(
       sharesToClose: position.shares,
       commission,
       commissionRate,
-      taxRate,
+      tax: taxLedger,
       slippage: 0, // No slippage for end-of-data close
       interest,
     });

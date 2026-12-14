@@ -2,6 +2,66 @@
 
 ## [Unreleased]
 
+### Breaking — `taxRate` nets gains and losses within a tax year
+
+`taxRate` charged tax on each winning trade's profit before commissions and
+never set losses against it. A trade from 100 to 110 followed by one from
+110 back to 100, which leaves an untaxed full-capital run at 100,000, ended at 98,153 with
+`taxRate: 20.315`: 1,847 of tax on a year that made nothing. A trade that
+rose 1% but lost money after a 0.6% commission each way was taxed as well.
+
+Tax is now charged on realized P&L after commissions, slippage and margin
+interest, netted within a tax year. At every close, partial exits and
+scale-outs included, the year's net P&L so far, less losses carried from
+earlier years, is taxed at `taxRate`, and the difference from the tax
+already paid that year is paid, or refunded when negative, at that close.
+Over a year the tax paid is `taxRate` × the year's net gain. A year that
+ends with a net loss carries it forward; older losses are used first, and
+only as much as needed. In the example above, the first trade pays 2,031.50
+and the second refunds all but 37.52: the tax withheld on the first trade
+made the second position smaller, so the year nets +184.70. With two
+equal-size trades the year nets 0 and no tax remains.
+
+New options, in `runBacktest()`, `runBacktestScaled()`,
+`createPositionTracker()` and `createManagedSession()`:
+
+- `taxYearStart` (default `{ month: 1, day: 1 }`): first day of the tax
+  year, e.g. `{ month: 4, day: 6 }` for the UK.
+- `taxTimezoneOffsetMs` (default `0`): the UTC offset of the clock that
+  decides a close's tax year, which is the year of its exit time.
+- `lossCarryforwardYears` (default `Infinity`): how many later years a net
+  loss can offset; `3` for Japan, `0` for none.
+
+Each close records the tax it settled as `Trade.tax`, negative for a
+refund. Backtests and the streaming tracker settle tax with the same code
+and give the same numbers for the same trades. The tracker's state (and so
+a `ManagedSession`'s) keeps the tax year in `taxState`; a state saved by an
+earlier version still loads and starts a fresh tax year at its next close.
+A close dated before the current tax year (out-of-order input) is settled
+in the current year, and a February 29 `taxYearStart` begins on March 1 in
+a non-leap year. `BacktestSettings` records `lossCarryforwardYears` only
+when it is finite (JSON would write `Infinity` as null).
+Invalid tax options now throw (a negative or non-finite `taxRate`, a
+`taxYearStart` day that does not exist, a negative or fractional
+`lossCarryforwardYears`).
+
+Netting stops at each backtest: `batchBacktest()` and `portfolioBacktest()`
+net each symbol on its own, so a gain on one symbol is not offset by a loss
+on another in the same year, and the walk-forward analyses net each
+train/test window on its own, so carried losses do not cross windows.
+
+Not modelled: different rates by holding period, offsetting trading losses
+against other income, annual tax-free allowances, wash-sale rules, and tax
+on open positions. With `taxRate` 0 or unset, results are unchanged and
+`Trade.tax` is not set.
+
+Migration: no code change is needed, but every run with a `taxRate` now
+reports different results: re-run any you stored. Set `taxTimezoneOffsetMs`
+(for example `9 * 3_600_000` for Japan) if trades close near midnight UTC
+on New Year's Eve, and `lossCarryforwardYears` if your tax rules limit the
+carryforward. Code that recomputed tax from `Trade.return` can read
+`Trade.tax` instead; note it can be negative.
+
 ### Fixed — docs: `hmmRegimes()` values at past bars use later bars
 
 The manifest recommended `hmmRegimes()` for strategy gating and described

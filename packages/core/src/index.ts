@@ -1040,6 +1040,9 @@ export type {
   SmaOptions,
   SymbolBacktestResult,
   SymbolData,
+  TaxOptions,
+  TaxState,
+  TaxYearStart,
   // Timeframe types
   Timeframe,
   TimeframeShorthand,

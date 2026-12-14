@@ -1554,7 +1554,9 @@ const result = runBacktest(candles, entry, exit, {
   stopLoss: 5,            // ストップロス 5%
   takeProfit: 15,         // 利確 15%
   trailingStop: 3,        // トレーリングストップ 3%
-  taxRate: 20.315,        // 日本の税率
+  taxRate: 20.315,        // 日本の税率。課税年度ごとに通算
+  taxTimezoneOffsetMs: 9 * 3600_000, // 課税年度を日本時間で判定
+  lossCarryforwardYears: 3,          // 損失は 3 年繰り越す
 });
 ```
 

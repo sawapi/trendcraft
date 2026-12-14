@@ -26,6 +26,7 @@ import type {
 } from "../types";
 import { assertOneOf, assertPositionDirection, keywords } from "../utils/validate-keyword";
 import type { OrderType, TimeInForce } from "./order-types";
+import type { TaxLedger } from "./tax";
 
 export const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -154,7 +155,8 @@ export type TradeCloseContext = {
   exitPercent?: number;
   commission: number;
   commissionRate: number;
-  taxRate: number;
+  /** The run's tax ledger; undefined when no tax applies */
+  tax?: TaxLedger;
   slippage: number;
   /**
    * Margin interest settled with this close. Like the entry commission it
@@ -183,15 +185,15 @@ export function calculateTradeClose(ctx: TradeCloseContext): TradeCloseResult {
     ctx.slippage,
     orderSides(direction).exit,
   );
-  const { grossReturn, exitCommission, tax, netProceeds } = settleClose({
+  const settled = settleClose({
     direction,
     entryPrice: ctx.position.entryPrice,
     exitPrice: exitPriceWithSlippage,
     shares: ctx.sharesToClose,
     commission: ctx.commission,
     commissionRate: ctx.commissionRate,
-    taxRate: ctx.taxRate,
   });
+  const { grossReturn, exitCommission } = settled;
 
   // The trade's return carries every cost of the round trip: its pro-rata
   // share of the entry commission and any margin interest, besides the exit
@@ -202,7 +204,12 @@ export function calculateTradeClose(ctx: TradeCloseContext): TradeCloseResult {
     ctx.position.originalShares > 0
       ? ctx.position.entryCommission * (ctx.sharesToClose / ctx.position.originalShares)
       : 0;
-  const netReturn = grossReturn - entryCommission - (ctx.interest ?? 0) - exitCommission - tax;
+  const preTaxReturn = grossReturn - entryCommission - (ctx.interest ?? 0) - exitCommission;
+  // Tax is settled on the realized P&L after every other cost, netted within
+  // the tax year; it can be a refund (negative).
+  const tax = ctx.tax ? ctx.tax.settle(ctx.exitTime, preTaxReturn) : 0;
+  const netReturn = preTaxReturn - tax;
+  const netProceeds = settled.netProceeds - tax;
   // Percent of the closed shares' entry notional (not of notional plus fees).
   const returnPercent = (netReturn / (ctx.position.entryPrice * ctx.sharesToClose)) * 100;
   const holdingDays = Math.round((ctx.exitTime - ctx.position.entryTime) / MS_PER_DAY);
@@ -222,6 +229,7 @@ export function calculateTradeClose(ctx: TradeCloseContext): TradeCloseResult {
     mae: Math.round(ctx.position.maxLossPercent * 100) / 100,
     mfeUtilization: mfeUtilization !== null ? Math.round(mfeUtilization * 100) / 100 : undefined,
   };
+  if (ctx.tax) trade.tax = tax;
 
   if (ctx.isPartial !== undefined) {
     trade.isPartial = ctx.isPartial;
@@ -427,7 +435,9 @@ export function trailingAnchor(
  * Net proceeds are what returns to cash. A long sells its shares, so it gets
  * the exit value. A short gets back the entry value it set aside plus its
  * profit: `entryValue + (entryPrice - exitPrice) * shares`. Entry costs are
- * not deducted here; they left cash when the position opened.
+ * not deducted here; they left cash when the position opened. Nor is tax:
+ * it depends on the tax year's other closes, so the caller settles it with
+ * the run's `TaxLedger` and deducts it from the proceeds.
  */
 export function settleClose(args: {
   direction: PositionDirection;
@@ -436,12 +446,10 @@ export function settleClose(args: {
   shares: number;
   commission: number;
   commissionRate: number;
-  taxRate: number;
 }): {
   grossReturn: number;
   exitValue: number;
   exitCommission: number;
-  tax: number;
   netProceeds: number;
 } {
   const priceDiff =
@@ -452,17 +460,12 @@ export function settleClose(args: {
   const exitValue = args.exitPrice * args.shares;
   const exitCommission = args.commission + exitValue * (args.commissionRate / 100);
 
-  let tax = 0;
-  if (grossReturn > 0 && args.taxRate > 0) {
-    tax = grossReturn * (args.taxRate / 100);
-  }
-
   const netProceeds =
     args.direction === "short"
-      ? args.entryPrice * args.shares + grossReturn - exitCommission - tax
-      : exitValue - exitCommission - tax;
+      ? args.entryPrice * args.shares + grossReturn - exitCommission
+      : exitValue - exitCommission;
 
-  return { grossReturn, exitValue, exitCommission, tax, netProceeds };
+  return { grossReturn, exitValue, exitCommission, netProceeds };
 }
 
 /**
