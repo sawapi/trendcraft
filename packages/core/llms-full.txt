@@ -636,7 +636,9 @@ const result = runBacktest(candles, goldenCrossCondition(5, 25), deadCrossCondit
   stopLoss: 5,               // 5%
   takeProfit: 10,            // 10%
   trailingStop: 3,           // 3%
-  taxRate: 20.315,
+  taxRate: 20.315,           // % of the tax year's net realized gain
+  taxTimezoneOffsetMs: 9 * 3_600_000, // tax year read in JST (default 0, UTC)
+  lossCarryforwardYears: 3,  // default Infinity; taxYearStart defaults to { month: 1, day: 1 }
   fillMode: 'next-bar-open', // default, prevents look-ahead bias
   slTpMode: 'close-only',   // default, prevents look-ahead bias
   direction: 'long',         // or 'short'
@@ -673,6 +675,8 @@ interface BacktestResult {
   equityCurve?: number[];
 }
 ```
+
+**Tax:** with `taxRate`, each close is taxed on realized P&L after commissions, slippage and margin interest, netted within the tax year: the year-to-date net (less losses carried from earlier years, oldest first) is taxed at `taxRate`, and the change from the tax already paid this year is paid, or refunded when negative, at that close and recorded as `Trade.tax`. A year ending in a net loss carries it forward for `lossCarryforwardYears` (default `Infinity`). The tax year starts on `taxYearStart` (default `{ month: 1, day: 1 }`) in the clock of `taxTimezoneOffsetMs` (default 0) and a close belongs to the year of its exit time. Example at 20%: +10,000 pays 2,000; a later −4,000 the same year refunds 800; a year ending at −2,000 carries 2,000 into the next. The same options apply to `runBacktestScaled`, `createPositionTracker` and `createManagedSession` (its state keeps `taxState`). A close dated before the current tax year is settled in the current year; a Feb 29 start begins on Mar 1 in a non-leap year. Netting is per backtest: per symbol in `batchBacktest` / `portfolioBacktest`, per train/test window in walk-forward (carried losses do not cross windows). Not modelled: holding-period rates, offsets against other income, annual allowances, wash sales, tax on open positions.
 
 ### Fluent API Backtesting
 ```typescript

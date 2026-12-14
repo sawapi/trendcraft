@@ -22,6 +22,7 @@ import {
   assertValidPartialExits,
   calculateTradeClose,
 } from "../../backtest/engine-utils";
+import { createTaxLedger } from "../../backtest/tax";
 import type {
   BreakevenStopConfig,
   ExitReason,
@@ -109,7 +110,6 @@ export function createPositionTracker(
   const trailingStopPercent = options.trailingStop ?? 0;
   const commission = options.commission ?? 0;
   const commissionRate = options.commissionRate ?? 0;
-  const taxRate = options.taxRate ?? 0;
   const slippage = options.slippage ?? 0;
   const maxTradeHistory = options.maxTradeHistory ?? 1000;
   const partialTakeProfit: PartialTakeProfitConfig | undefined = options.partialTakeProfit;
@@ -130,6 +130,18 @@ export function createPositionTracker(
   };
   let trades: Trade[] = fromState?.trades ? [...fromState.trades] : [];
   let positionCounter = fromState?.positionCounter ?? 0;
+  // The same ledger the backtest engine uses, so streaming and backtest
+  // settle identical tax. A state saved before it existed starts a fresh
+  // tax year at the next close.
+  const taxLedger = createTaxLedger(
+    {
+      taxRate: options.taxRate,
+      taxYearStart: options.taxYearStart,
+      taxTimezoneOffsetMs: options.taxTimezoneOffsetMs,
+      lossCarryforwardYears: options.lossCarryforwardYears,
+    },
+    fromState?.taxState,
+  );
 
   /**
    * Compute a price level offset from a base price by a percentage.
@@ -258,7 +270,7 @@ export function createPositionTracker(
       sharesToClose: position.shares,
       commission,
       commissionRate,
-      taxRate,
+      tax: taxLedger,
       slippage,
     });
 
@@ -302,7 +314,7 @@ export function createPositionTracker(
       exitPercent: sellPercent,
       commission,
       commissionRate,
-      taxRate,
+      tax: taxLedger,
       slippage,
     });
 
@@ -512,6 +524,7 @@ export function createPositionTracker(
         account: { ...account },
         trades: [...trades],
         positionCounter,
+        ...(taxLedger ? { taxState: taxLedger.getState() } : {}),
       };
     },
   };

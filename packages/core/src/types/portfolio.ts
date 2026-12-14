@@ -45,7 +45,9 @@ export type EquityPoint = {
 };
 
 /**
- * Options for batch backtest
+ * Options for batch backtest. Tax options (`taxRate` and the rest of
+ * `TaxOptions`) apply per symbol: each symbol's gains and losses are
+ * netted only against its own.
  */
 export type BatchBacktestOptions = Omit<BacktestOptions, "capital" | "warmupBars"> & {
   /** Total capital to distribute equally across symbols (default: equal split) */
@@ -155,7 +157,11 @@ export type PortfolioBacktestOptions = {
    * `PortfolioGuardOptions` is enforced — this one is the backtest's.)
    */
   maxPortfolioDrawdown?: number;
-  /** Per-trade backtest options (SL, TP, trailing, commissions, sizing, etc.) */
+  /**
+   * Per-trade backtest options (SL, TP, trailing, commissions, sizing, etc.).
+   * Tax options apply per symbol: each symbol's gains and losses are netted
+   * only against its own.
+   */
   tradeOptions?: Omit<BacktestOptions, "capital" | "warmupBars">;
   /**
    * @deprecated Was never wired into the engine. Use `tradeOptions.sizing`

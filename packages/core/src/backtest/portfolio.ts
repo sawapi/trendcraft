@@ -45,6 +45,9 @@ const ALLOCATIONS = keywords<NonNullable<BatchBacktestOptions["allocation"]>>()(
  * Each symbol runs its own backtest with its allocated capital.
  * Results are aggregated with a merged equity curve and portfolio-level statistics.
  *
+ * With a `taxRate`, tax is netted per symbol, not across the portfolio: a
+ * gain on one symbol is not offset by a loss on another in the same year.
+ *
  * @param datasets - Array of symbol data (symbol + candles)
  * @param entryCondition - Entry condition (shared across all symbols)
  * @param exitCondition - Exit condition (shared across all symbols)
@@ -189,6 +192,10 @@ function assertSupportedPortfolioOptions(options: PortfolioBacktestOptions): voi
  * (read `peakConcurrentPositions` for the number actually held) and
  * `maxPortfolioDrawdown` (the run always goes to completion). The allocation
  * is fixed for the whole run; nothing rebalances.
+ *
+ * With `tradeOptions.taxRate`, tax is netted per symbol, not across the
+ * portfolio: a gain on one symbol is not offset by a loss on another in the
+ * same year.
  *
  * @throws If `maxPositions` or `maxPortfolioDrawdown` is set, or the removed
  *   `rebalance`

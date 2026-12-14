@@ -49,6 +49,7 @@ import {
   MS_PER_DAY,
   runStandardBacktest,
 } from "./scaled-entry-utils";
+import { createTaxLedger, taxSettings } from "./tax";
 
 const TRANCHE_STRATEGIES = keywords<ScaledEntryStrategy>()(["equal", "pyramid", "reverse-pyramid"]);
 const INTERVAL_TYPES = keywords<ScaledEntryIntervalType>()(["signal", "price"]);
@@ -246,6 +247,9 @@ export function runBacktestScaled(
     trailingStop,
     partialTakeProfit,
     taxRate = 0,
+    taxYearStart,
+    taxTimezoneOffsetMs,
+    lossCarryforwardYears,
     scaledEntry,
     fillMode = "next-bar-open" as FillMode,
     slTpMode = "close-only" as SlTpMode,
@@ -276,6 +280,7 @@ export function runBacktestScaled(
     commission,
     commissionRate,
     taxRate,
+    ...taxSettings(options),
   };
 
   // If no scaled entry config, fall back to single entry behavior
@@ -288,6 +293,12 @@ export function runBacktestScaled(
   // only part of BacktestOptions.
   assertMultiTrancheOptionsSupported(options);
   assertValidPartialExits(options);
+  const taxLedger = createTaxLedger({
+    taxRate,
+    taxYearStart,
+    taxTimezoneOffsetMs,
+    lossCarryforwardYears,
+  });
 
   const { tranches, strategy, intervalType, priceInterval = -2 } = scaledEntry;
 
@@ -443,15 +454,15 @@ export function runBacktestScaled(
       ? applySlippage(rawExitPrice, slippage, sides.exit)
       : rawExitPrice;
 
-    const { grossReturn, exitCommission, tax, netProceeds } = settleClose({
+    const settled = settleClose({
       direction: dir,
       entryPrice: pos.avgEntryPrice,
       exitPrice,
       shares: sharesToClose,
       commission,
       commissionRate,
-      taxRate,
     });
+    const { grossReturn, exitCommission } = settled;
 
     // The trade's return carries its share of the entry commissions too.
     // They left `currentCapital` when the tranches were bought, so they are
@@ -460,7 +471,11 @@ export function runBacktestScaled(
       pos.totalShares > 0 ? pos.unchargedEntryCommission * (sharesToClose / pos.totalShares) : 0;
     pos.unchargedEntryCommission -= entryCommission;
 
-    const netReturn = grossReturn - entryCommission - exitCommission - tax;
+    const preTaxReturn = grossReturn - entryCommission - exitCommission;
+    // Netted within the tax year by the same ledger as runBacktest; can be a refund.
+    const tax = taxLedger ? taxLedger.settle(time, preTaxReturn) : 0;
+    const netReturn = preTaxReturn - tax;
+    const netProceeds = settled.netProceeds - tax;
     const returnPercent = (netReturn / (pos.avgEntryPrice * sharesToClose)) * 100;
     const holdingDays = Math.round((time - pos.tranches[0].time) / MS_PER_DAY);
 
@@ -475,6 +490,7 @@ export function runBacktestScaled(
       ...(dir === "short" ? { direction: "short" as const } : {}),
       ...(opts.partial ? { isPartial: true, exitPercent: opts.partial.exitPercent } : {}),
       exitReason,
+      ...(taxLedger ? { tax } : {}),
     });
 
     // Add back any reserved capital that wasn't used (full closes only)
