@@ -21,7 +21,15 @@ import { linearRegression, spearmanCorrelation } from "./statistics";
  * Analyze alpha decay from a sequence of signal/return observations
  *
  * Computes rolling IC (Spearman rank correlation), rolling hit rate,
- * and runs CUSUM structural break detection on the IC series.
+ * and runs CUSUM structural break detection on the IC of non-overlapping
+ * blocks of `window` observations (blocks end at the latest observation).
+ * The reference is the mean IC of the first two blocks, the scale the
+ * standard error of a rank correlation, 1/sqrt(window - 1), and the
+ * allowance k = 0.5. A degradation break in either of the last two blocks
+ * makes the status `degraded`; older breaks and improvement breaks are
+ * reported in `breaks` but do not affect the status. With fewer than three
+ * blocks that have an IC (always so below `3 * window` observations) there
+ * is no CUSUM.
  *
  * @param observations - Signal predictions and actual forward returns
  * @param options - Analysis options
@@ -57,14 +65,14 @@ export function analyzeAlphaDecay(
   // Calculate rolling hit rate
   const rollingHitRate = calculateRollingHitRate(observations, window);
 
-  // Run CUSUM on the IC series (windows where the IC is defined)
-  const { cusumSeries, breaks } = detectCusumBreaks(
-    rollingIC.flatMap((p) => (p.ic === null ? [] : [{ time: p.time, value: p.ic }])),
-    cusumThreshold,
+  // Run CUSUM on non-overlapping blocks of `window` observations (one IC each)
+  const { cusumSeries, breaks, recentStart } = detectCusumBreaks(rollingIC, window, cusumThreshold);
+  const recentBreaks = breaks.filter(
+    (b) => b.direction === "degradation" && b.index >= recentStart,
   );
 
   // Assess overall decay
-  const assessment = assessDecay(rollingIC, rollingHitRate, breaks);
+  const assessment = assessDecay(rollingIC, rollingHitRate, recentBreaks);
 
   return { rollingIC, rollingHitRate, cusumSeries, breaks, assessment };
 }
@@ -213,53 +221,97 @@ function calculateRollingHitRate(obs: DecayObservation[], window: number): HitRa
   return results;
 }
 
+/** Reference allowance of the CUSUM, in standard errors (half of a 1σ shift) */
+const CUSUM_K = 0.5;
+/** Blocks whose mean IC is the CUSUM reference */
+const CUSUM_REFERENCE_BLOCKS = 2;
+/**
+ * Latest blocks whose degradation breaks count as recent. After a break the
+ * sum restarts at 0, so a lasting drop breaks again only every block or two:
+ * one block would miss it about half the time.
+ */
+const CUSUM_RECENT_BLOCKS = 2;
+
+/**
+ * CUSUM on the IC of non-overlapping blocks of `window` observations.
+ *
+ * Neighbouring rolling ICs share all but one observation, so a CUSUM over
+ * them sums the same noise many times and raises alarms on a stable signal.
+ * Each block here contributes one independent IC instead: the rolling IC at
+ * the block's last observation. Blocks are aligned to end at the latest
+ * observation (a partial block at the start is left out) and blocks without
+ * an IC are skipped.
+ *
+ * The reference is the mean IC of the first two blocks; the standard error is
+ * the sampling standard deviation of a rank correlation, 1/sqrt(window - 1).
+ * Each block adds z = (IC - reference) / SE. The lower sum
+ * min(0, S + z + k) raises a degradation break below -threshold, the upper
+ * sum max(0, S + z - k) an improvement break above threshold, with k = 0.5,
+ * and a sum restarts at 0 after its break. With fewer than three blocks
+ * that have an IC there is nothing to monitor after the reference: no series and no breaks.
+ *
+ * `cusumSeries` holds the lower sum per block (0 for the reference blocks),
+ * and `breaks[].index` indexes into it. `recentStart` is the first index of
+ * a block among the last two block positions (blocks without an IC count as
+ * positions), or `cusumSeries.length` when neither has an IC.
+ */
 function detectCusumBreaks(
-  series: Array<{ time: number; value: number }>,
+  rollingIC: RollingICPoint[],
+  window: number,
   threshold: number,
 ): {
   cusumSeries: Array<{ time: number; value: number }>;
   breaks: CusumBreak[];
+  recentStart: number;
 } {
-  if (series.length === 0) return { cusumSeries: [], breaks: [] };
+  const none = { cusumSeries: [], breaks: [], recentStart: 0 };
+  if (window < 2 || rollingIC.length === 0) return none;
 
-  // Calculate mean and std of the series
-  const values = series.map((s) => s.value);
-  const mean = values.reduce((a, b) => a + b, 0) / values.length;
-  const variance = values.reduce((a, v) => a + (v - mean) ** 2, 0) / values.length;
-  const std = Math.sqrt(variance);
+  // Block ICs, oldest first: the rolling IC at each block's last observation
+  const blocks: Array<{ time: number; value: number }> = [];
+  const recentFrom = rollingIC.length - 1 - (CUSUM_RECENT_BLOCKS - 1) * window;
+  let recentStart = -1;
+  for (let i = (rollingIC.length - 1) % window; i < rollingIC.length; i += window) {
+    const ic = rollingIC[i].ic;
+    if (ic === null) continue;
+    if (i >= recentFrom && recentStart < 0) recentStart = blocks.length;
+    blocks.push({ time: rollingIC[i].time, value: ic });
+  }
+  if (blocks.length <= CUSUM_REFERENCE_BLOCKS) return none;
 
-  if (std === 0)
-    return {
-      cusumSeries: series.map((s) => ({ time: s.time, value: 0 })),
-      breaks: [],
-    };
+  let reference = 0;
+  for (let i = 0; i < CUSUM_REFERENCE_BLOCKS; i++) reference += blocks[i].value;
+  reference /= CUSUM_REFERENCE_BLOCKS;
+  const standardError = 1 / Math.sqrt(window - 1);
 
-  // Page's CUSUM — track both positive and negative shifts
   const cusumSeries: Array<{ time: number; value: number }> = [];
   const breaks: CusumBreak[] = [];
   let cusumPos = 0;
   let cusumNeg = 0;
 
-  for (let i = 0; i < series.length; i++) {
-    const z = (series[i].value - mean) / std;
-    cusumPos = Math.max(0, cusumPos + z);
-    cusumNeg = Math.min(0, cusumNeg + z);
+  for (let i = 0; i < blocks.length; i++) {
+    if (i < CUSUM_REFERENCE_BLOCKS) {
+      cusumSeries.push({ time: blocks[i].time, value: 0 });
+      continue;
+    }
+    const z = (blocks[i].value - reference) / standardError;
+    cusumNeg = Math.min(0, cusumNeg + z + CUSUM_K);
+    cusumPos = Math.max(0, cusumPos + z - CUSUM_K);
 
-    // Track negative CUSUM (degradation direction)
-    cusumSeries.push({ time: series[i].time, value: cusumNeg });
+    cusumSeries.push({ time: blocks[i].time, value: cusumNeg });
 
     if (cusumNeg < -threshold) {
       breaks.push({
-        time: series[i].time,
+        time: blocks[i].time,
         index: i,
         cusumValue: cusumNeg,
         direction: "degradation",
       });
-      cusumNeg = 0; // Reset after break detection
+      cusumNeg = 0;
     }
     if (cusumPos > threshold) {
       breaks.push({
-        time: series[i].time,
+        time: blocks[i].time,
         index: i,
         cusumValue: cusumPos,
         direction: "improvement",
@@ -268,13 +320,13 @@ function detectCusumBreaks(
     }
   }
 
-  return { cusumSeries, breaks };
+  return { cusumSeries, breaks, recentStart: recentStart < 0 ? blocks.length : recentStart };
 }
 
 function assessDecay(
   rollingIC: RollingICPoint[],
   rollingHitRate: HitRatePoint[],
-  breaks: CusumBreak[],
+  recentBreaks: CusumBreak[],
 ): DecayAssessment {
   if (rollingIC.length === 0) {
     return {
@@ -292,9 +344,6 @@ function assessDecay(
   const currentHitRate =
     rollingHitRate.length > 0 ? rollingHitRate[rollingHitRate.length - 1].hitRate : 0.5;
 
-  // Recent degradation breaks
-  const recentBreaks = breaks.filter((b) => b.direction === "degradation");
-
   // Calculate IC trend (slope of linear regression over the windows where it is defined)
   const x: number[] = [];
   const y: number[] = [];
@@ -308,6 +357,7 @@ function assessDecay(
 
   if (currentIC === null) {
     // Constant signals (or returns) in the latest window: no IC, so judge on the hit rate
+    // and on a CUSUM break in the block before it.
     const hitRateText = `hit rate=${(currentHitRate * 100).toFixed(1)}%`;
     const basis = "IC not available: the signal (or the return) is constant in the latest window";
     let status: DecayAssessment["status"];
@@ -315,9 +365,9 @@ function assessDecay(
     if (currentHitRate < 0.45) {
       status = "critical";
       reason = `Strategy is losing (${hitRateText}; ${basis}). Consider retiring or re-optimizing.`;
-    } else if (currentHitRate < 0.5 || recentBreaks.length >= 2) {
+    } else if (currentHitRate < 0.5 || recentBreaks.length > 0) {
       status = "degraded";
-      reason = `Hit rate has degraded (${hitRateText}; ${basis}).`;
+      reason = `${currentHitRate < 0.5 ? "Hit rate has degraded" : "IC dropped (CUSUM break in a recent block)"} (${hitRateText}; ${basis}).`;
     } else {
       status = "healthy";
       reason = `Hit rate is stable (${hitRateText}; ${basis}).`;
@@ -347,9 +397,9 @@ function assessDecay(
   if (currentIC < 0 || currentHitRate < 0.45) {
     status = "critical";
     reason = `Strategy has negative alpha (IC=${currentIC.toFixed(3)}, hit rate=${(currentHitRate * 100).toFixed(1)}%). Consider retiring or re-optimizing.`;
-  } else if (currentIC < 0.05 || currentHitRate < 0.5 || recentBreaks.length >= 2) {
+  } else if (currentIC < 0.05 || currentHitRate < 0.5 || recentBreaks.length > 0) {
     status = "degraded";
-    reason = `Significant alpha degradation detected (IC=${currentIC.toFixed(3)}, trend=${icTrend.toFixed(5)}/bar).`;
+    reason = `Significant alpha degradation detected (IC=${currentIC.toFixed(3)}, trend=${icTrend.toFixed(5)}/bar${recentBreaks.length > 0 ? "; CUSUM break in a recent block" : ""}).`;
   } else if (icTrend < -0.001 || (halfLife !== null && halfLife < 120)) {
     status = "warning";
     reason = `Alpha is declining (IC trend=${icTrend.toFixed(5)}/bar${halfLife ? `, estimated half-life: ${halfLife} bars` : ""}).`;

@@ -39,9 +39,9 @@ export type HitRatePoint = {
 
 /** CUSUM structural break detection result */
 export type CusumBreak = {
-  /** Time when structural break was detected */
+  /** Time of the last observation in the block where the break was detected */
   time: number;
-  /** Bar index of the break */
+  /** Index of the block in `cusumSeries` (one block = `window` observations) */
   index: number;
   /** CUSUM statistic value at break */
   cusumValue: number;
@@ -63,7 +63,10 @@ export type DecayAssessment = {
   icTrend: number;
   /** Estimated half-life in bars (how many bars until IC halves). Null if IC is stable/increasing */
   halfLife: number | null;
-  /** Structural breaks detected */
+  /**
+   * Degradation breaks in the last two CUSUM blocks, the ones behind a
+   * `degraded` status. Every break is in `AlphaDecayResult.breaks`.
+   */
   breaks: CusumBreak[];
 };
 
@@ -73,9 +76,13 @@ export type AlphaDecayResult = {
   rollingIC: RollingICPoint[];
   /** Rolling hit rate series */
   rollingHitRate: HitRatePoint[];
-  /** CUSUM chart values (for plotting) */
+  /**
+   * Lower (degradation) CUSUM sum per block of `window` observations, timed
+   * at the block's last observation; 0 for the two reference blocks. Empty
+   * with fewer than three blocks that have an IC.
+   */
   cusumSeries: Array<{ time: number; value: number }>;
-  /** Detected structural breaks */
+  /** Every structural break detected, in both directions, oldest first */
   breaks: CusumBreak[];
   /** Overall assessment */
   assessment: DecayAssessment;
@@ -87,7 +94,7 @@ export type AlphaDecayOptions = {
   window?: number;
   /** Forward return lookback in bars (default: 1) */
   forwardBars?: number;
-  /** CUSUM threshold for break detection (default: 4.0, in std deviations) */
+  /** CUSUM threshold for break detection (default: 4.0, in standard errors of a block's IC) */
   cusumThreshold?: number;
   /** Minimum observations required (default: 30) */
   minObservations?: number;

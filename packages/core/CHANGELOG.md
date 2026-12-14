@@ -466,13 +466,74 @@ rate were "degraded (IC=0.000)".
   Without signals every trade still gets 1; a mix of trades with and
   without a signal throws, so a missed score lookup is not counted as 1.
 - A window whose signals (or returns) are all equal has `ic` and `pValue`
-  `null`, and CUSUM runs on the windows that have an IC. When the latest
-  window has none, `assessment.currentIC` is `null` and the status rests on
-  the hit rate, which is the win rate here: `critical` below 45%,
-  `degraded` below 50% or after two CUSUM degradation breaks, otherwise
-  `healthy`. The 90%-win-rate trades are now `healthy`.
+  `null`, and CUSUM skips the blocks without an IC (see the CUSUM entry
+  below). When the latest window has none, `assessment.currentIC` is
+  `null` and the status rests on the hit rate, which is the win rate here:
+  `critical` below 45%, `degraded` below 50% or after a CUSUM degradation
+  break in the block before, otherwise `healthy`. The 90%-win-rate trades
+  are now `healthy`.
 - `RollingICPoint.ic`, `RollingICPoint.pValue` and
   `DecayAssessment.currentIC` are now `number | null`.
+
+### Breaking — alpha decay CUSUM no longer flags stable signals as degraded
+
+`analyzeAlphaDecay()` ran its CUSUM on the rolling IC, one value per
+observation, standardized by the mean and standard deviation of the whole
+series, with no allowance (k = 0), and called a strategy `degraded` after
+two degradation breaks anywhere in its history. Neighbouring rolling ICs
+share all but one observation, so the same noise was summed again and
+again, and the full-history mean put about half of any series below the
+reference. On seeded series whose true IC stays at 0.5 (window 60, 600
+series each), the mean number of degradation breaks was 20 at 300
+observations, 45 at 600 and 93 at 1,200, and all 600 series were
+`degraded` at every length.
+
+The CUSUM now runs on non-overlapping blocks of `window` observations, one
+IC per block (the rolling IC at the block's last observation). Blocks end
+at the latest observation; a partial block at the start is left out, and
+blocks without an IC are skipped. The reference is the mean IC of the
+first two blocks, and each block adds (IC − reference) / SE with
+SE = 1/√(window − 1), the sampling standard deviation of a rank
+correlation. A one-sided lower sum with an allowance of k = 0.5 raises a
+degradation break when it falls below `−cusumThreshold` (default 4), an
+upper sum raises an improvement break above `cusumThreshold`, and each sum
+restarts at 0 after its break. A degradation break in either of the last
+two blocks now makes the status `degraded` on its own; older breaks and
+improvement breaks are reported but do not affect the status. Two blocks,
+not one, because after its first break a lasting drop breaks again only
+every block or two. On the same stable series, a false alarm (a break in
+the last two blocks) is down to a few percent: measured 1.0%, 1.8%,
+2.3% and 4.3% at 300, 600, 1,200 and 2,400 observations, and 3.0–6.7%
+when the true IC is 0 (300 to 1,200 observations). A drop of the IC from
+0.5 to 0.1 halfway through gives a degradation break after the drop in
+79.5% of series at 300 observations, 98.8% at 600 and 99.8% at 1,200,
+and the last two blocks hold one in 79.5%, 83.0% and 81.7%; at 1,200
+observations the drop ends 60% `degraded`, 24% `critical` (IC below 0 or
+hit rate below 45%), 2% `warning` and 14% `healthy`. A dip to 0.1 that
+recovered 780 observations before the end leaves a break in the last two
+blocks in 3.2% of series, and 3.5% `degraded`.
+
+What changes in the result:
+
+- `cusumSeries` has one point per block (the lower sum, 0 for the two
+  reference blocks), timed at the block's last observation, instead of one
+  per rolling window.
+- `breaks[].index` is the block's index into `cusumSeries`, and
+  `breaks[].time` the block's last observation time. `breaks` still lists
+  every break in both directions.
+- `assessment.breaks` holds only the degradation breaks in the last two
+  blocks, the ones behind the status; it used to hold every degradation
+  break.
+- With fewer than three blocks that have an IC (so always with less than
+  `3 × window` observations), there is no CUSUM: `cusumSeries` and `breaks` are empty,
+  and the status rests on the IC and hit rate alone.
+- When the latest window has no IC, a degradation break in the block
+  before it still makes the hit-rate-only status `degraded`, instead of
+  two breaks anywhere.
+
+Migration: code that read `cusumSeries` or `breaks[].index` by rolling
+window should use `time` instead. Code that counted `assessment.breaks`
+over the whole history should count the degradation entries in `breaks`.
 
 ### Fixed — docs: the `alignSeries` recipe showed a week's close before it happened
 
