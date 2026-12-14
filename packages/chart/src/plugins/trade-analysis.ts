@@ -91,7 +91,7 @@ const TRADE_LOSS_COLOR = "239,83,80";
 
 // ---- Helpers ----
 
-function findIndex(candles: readonly CandleRef[], time: number): number {
+function findIndex(candles: readonly { time: number }[], time: number): number {
   // Binary search
   let lo = 0;
   let hi = candles.length - 1;
@@ -102,6 +102,21 @@ function findIndex(candles: readonly CandleRef[], time: number): number {
     else hi = mid - 1;
   }
   return lo;
+}
+
+/**
+ * Index of the bar whose period holds `time`: the candle at or before it,
+ * the last one only while within one bar's spacing; -1 outside the candles.
+ */
+function barAt(candles: readonly { time: number }[], time: number): number {
+  const n = candles.length;
+  let i = findIndex(candles, time);
+  if (candles[i]?.time === time) return i;
+  i--;
+  if (i < 0) return -1;
+  return i < n - 1 || (n > 1 && time - candles[i].time < candles[i].time - candles[i - 1].time)
+    ? i
+    : -1;
 }
 
 function computeMfeMaePrice(
@@ -130,7 +145,7 @@ function computeMfeMaePrice(
 // ---- Render ----
 
 function renderTradeAnalysis(
-  { ctx, pane, timeScale, priceScale, fontFamily }: PrimitiveRenderContext,
+  { ctx, pane, timeScale, priceScale, dataLayer, fontFamily }: PrimitiveRenderContext,
   state: TradeAnalysisState,
 ): void {
   const { trades, candles, options } = state;
@@ -138,13 +153,20 @@ function renderTradeAnalysis(
 
   withPaneClip(ctx, pane, () => {
     for (const trade of trades) {
-      const entryIdx = findIndex(candles, trade.entryTime);
-      const exitIdx = findIndex(candles, trade.exitTime);
-      if (entryIdx >= candles.length || exitIdx >= candles.length) continue;
+      // A time inside a bar's period belongs to that bar.
+      const entryIdx = barAt(candles, trade.entryTime);
+      const exitIdx = barAt(candles, trade.exitTime);
+      if (entryIdx < 0 || exitIdx < 0) continue;
+      // `candles` give the trade's price range; its place on the chart comes
+      // from the chart's own candles at its times, which may start elsewhere.
+      const chart = dataLayer.candles;
+      const entryBar = chart.length ? barAt(chart, trade.entryTime) : entryIdx;
+      const exitBar = chart.length ? barAt(chart, trade.exitTime) : exitIdx;
+      if (entryBar < 0 || exitBar < 0) continue;
 
       const direction = trade.direction ?? (trade.returnPercent >= 0 ? "long" : "short");
-      const entryX = timeScale.indexToX(entryIdx);
-      const exitX = timeScale.indexToX(exitIdx);
+      const entryX = timeScale.indexToX(entryBar);
+      const exitX = timeScale.indexToX(exitBar);
       const entryY = priceScale.priceToY(trade.entryPrice);
       const exitY = priceScale.priceToY(trade.exitPrice);
 

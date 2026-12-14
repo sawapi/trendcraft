@@ -29,7 +29,7 @@ import { canvasFont } from "../core/font";
 import type { PrimitivePlugin, PrimitiveRenderContext } from "../core/plugin-types";
 import { definePrimitive } from "../core/plugin-types";
 import type { ChartInstance, DataPoint } from "../core/types";
-import { buildSmcState } from "./smc-adapter";
+import { buildSmcState, placeSmcState } from "./smc-adapter";
 
 // ---- Public types ----
 
@@ -40,6 +40,15 @@ export type SmcZone = {
   startIndex: number;
   /** null = extends to current visible end */
   endIndex: number | null;
+  /**
+   * Time of the bar at `startIndex`. When set, the zone starts at the
+   * chart's candle with this time instead of at `startIndex`, so data
+   * computed on other candles than the chart's still lines up. A zone
+   * whose time matches no candle is not drawn.
+   */
+  startTime?: number;
+  /** Time of the bar at `endIndex`, used as `startTime` is. */
+  endTime?: number | null;
   /** 0-100, affects alpha intensity */
   strength: number;
   mitigated: boolean;
@@ -48,6 +57,8 @@ export type SmcZone = {
 export type SmcMarker = {
   type: "bullish" | "bearish";
   index: number;
+  /** Time of the bar at `index`, used as `SmcZone.startTime` is. */
+  time?: number;
   price: number;
   label: string;
   /** The level the sweep took (the swing high or low). */
@@ -58,6 +69,8 @@ export type SmcMarker = {
    * shows and not only the wick that raided it.
    */
   levelIndex?: number;
+  /** Time of the bar at `levelIndex`, used as `SmcZone.startTime` is. */
+  levelTime?: number;
 };
 
 export type SmcLevel = {
@@ -66,6 +79,10 @@ export type SmcLevel = {
   startIndex: number;
   /** null = extends to current visible end */
   endIndex: number | null;
+  /** Time of the bar at `startIndex`, used as `SmcZone.startTime` is. */
+  startTime?: number;
+  /** Time of the bar at `endIndex`, used as `SmcZone.startTime` is. */
+  endTime?: number | null;
   label: string;
 };
 
@@ -329,10 +346,11 @@ function renderBosLevels(
 /** Order block and FVG fills: drawn under the candles, as a background. */
 function renderSmcLayer(
   context: PrimitiveRenderContext,
-  state: SmcState,
+  smcState: SmcState,
   options: SmcLayerOptions,
 ): void {
   const { ctx, pane, timeScale, priceScale, fontFamily } = context;
+  const state = placeSmcState(smcState, context.dataLayer);
 
   withPaneClip(ctx, pane, () => {
     renderOrderBlocks(ctx, state.orderBlocks, timeScale, priceScale, fontFamily, false);
@@ -354,10 +372,11 @@ function renderSmcLayer(
  */
 function renderSmcAnnotations(
   context: PrimitiveRenderContext,
-  state: SmcState,
+  smcState: SmcState,
   options: SmcLayerOptions,
 ): void {
   const { ctx, pane, timeScale, priceScale, theme, fontFamily } = context;
+  const state = placeSmcState(smcState, context.dataLayer);
 
   withPaneClip(ctx, pane, () => {
     renderOrderBlocks(ctx, state.orderBlocks, timeScale, priceScale, fontFamily, true);

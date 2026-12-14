@@ -10,9 +10,15 @@ import { DataLayer } from "../core/data-layer";
 import type { PrimitiveRenderContext } from "../core/plugin-types";
 import type { PriceScale, TimeScale } from "../core/scale";
 import type { CandleData, PaneRect } from "../core/types";
+import { createAndrewsPitchfork } from "../plugins/andrews-pitchfork";
+import { createMarketProfile } from "../plugins/market-profile";
+import { createPricePatterns } from "../plugins/price-patterns";
 import { createRegimeHeatmap } from "../plugins/regime-heatmap";
 import { createSessionZones } from "../plugins/session-zones";
+import { buildSmcState } from "../plugins/smc-adapter";
+import { createSmcLayer } from "../plugins/smc-layer";
 import { createSqueezeDots } from "../plugins/squeeze-dots";
+import { createTradeAnalysis } from "../plugins/trade-analysis";
 import { createWyckoffPhase } from "../plugins/wyckoff-phase";
 
 const N = 10;
@@ -186,5 +192,229 @@ describe("alignToCandles", () => {
     expect(alignToCandles(data, dl)[8]).toBeUndefined();
     data.push({ time: tail[3].time, value: 2 });
     expect(alignToCandles(data, dl)[8]).toEqual({ time: tail[3].time, value: 2 });
+  });
+});
+
+describe("SeriesHandle.update", () => {
+  /** A series added as addIndicator adds it: laid on the candles by time. */
+  function addAligned(dl: DataLayer, points: { time: number; value: number | null }[]) {
+    return dl.addSeries(dl.alignToCandles(points), { label: "x" }, "line");
+  }
+
+  it("puts a point at the bar with its time when the series ends before the last bar", () => {
+    const dl = chartData();
+    // Computed on the first 7 bars, then given the 8th.
+    const handle = addAligned(
+      dl,
+      candles.slice(0, 7).map((c) => ({ time: c.time, value: 1 })),
+    );
+    handle.update({ time: candles[7].time, value: 2 });
+    const data = dl.getAllSeries()[0].data;
+    expect(data).toHaveLength(N);
+    expect(data[7]).toEqual({ time: candles[7].time, value: 2 });
+  });
+
+  it("leaves a bar the series skipped empty", () => {
+    const dl = chartData();
+    const handle = addAligned(
+      dl,
+      candles.map((c) => ({ time: c.time, value: 1 })),
+    );
+    const next = [N, N + 1].map((k) => ({ ...candles[0], time: 1000 + k * 60 }));
+    for (const c of next) dl.updateCandle(c);
+    handle.update({ time: next[1].time, value: 3 });
+    const data = dl.getAllSeries()[0].data;
+    expect(data).toHaveLength(N + 2);
+    expect(data[N]).toEqual({ time: next[0].time, value: null });
+    expect(data[N + 1]).toEqual({ time: next[1].time, value: 3 });
+  });
+
+  it("replaces an earlier point with the same time, and ignores a time with no point", () => {
+    const dl = chartData();
+    const handle = addAligned(
+      dl,
+      candles.map((c) => ({ time: c.time, value: 1 })),
+    );
+    handle.update({ time: candles[3].time, value: 5 });
+    handle.update({ time: candles[3].time + 30, value: 6 });
+    const data = dl.getAllSeries()[0].data;
+    expect(data).toHaveLength(N);
+    expect(data[3]).toEqual({ time: candles[3].time, value: 5 });
+    expect(data.map((p) => p.time)).toEqual(candles.map((c) => c.time));
+  });
+});
+
+describe("maxCandles with a point after the last candle", () => {
+  const next = { ...candles[0], time: 1000 + N * 60 };
+
+  function capped() {
+    const dl = new DataLayer();
+    dl.setMaxCandles(5);
+    dl.setCandles(candles);
+    return dl;
+  }
+
+  it("keeps update()'s series on its bars until the candle arrives, and after", () => {
+    const dl = capped();
+    const handle = dl.addSeries(
+      dl.alignToCandles(candles.map((c) => ({ time: c.time, value: 1 }))),
+      { label: "x" },
+      "line",
+    );
+    handle.update({ time: next.time, value: 2 });
+    let data = dl.getAllSeries()[0].data;
+    expect(data[0].time).toBe(dl.candles[0].time);
+    dl.updateCandle(next);
+    data = dl.getAllSeries()[0].data;
+    expect(data.map((p) => p.time)).toEqual(dl.candles.map((c) => c.time));
+  });
+
+  it("keeps setData's series on its bars", () => {
+    const dl = capped();
+    const handle = dl.addSeries([], { label: "x" }, "line");
+    handle.setData([
+      ...candles.map((c) => ({ time: c.time, value: 1 })),
+      { time: next.time, value: 2 },
+    ]);
+    const data = dl.getAllSeries()[0].data;
+    expect(data[0].time).toBe(dl.candles[0].time);
+    expect(data).toHaveLength(6);
+  });
+});
+
+/** Five bars before the chart's first, then the chart's own. */
+const earlier = Array.from({ length: 5 }, (_, i) => ({ ...candles[0], time: 1000 - (5 - i) * 60 }));
+const long = [...earlier, ...candles];
+
+describe("plugins with data computed on a longer history than the chart's", () => {
+  it("market profile draws each session over the bars with its times", () => {
+    // Two sessions: the first 10 bars of `long`, then the last 5.
+    const data = long.map((c, k) => ({
+      time: c.time,
+      value: {
+        poc: 100,
+        valueAreaHigh: 100,
+        valueAreaLow: 100,
+        profile: new Map([[100, k < 10 ? k + 1 : k - 9]]),
+      },
+    }));
+    const plugin = createMarketProfile(data);
+    const ctx = mockCtx();
+    plugin.render(renderCtx(ctx, chartData()), plugin.defaultState);
+    const calls = (ctx.fillRect as unknown as { mock: { calls: number[][] } }).mock.calls;
+    // Left edges: chart bar 0 and chart bar 5 (x = i * 10 + 5 - half a bar).
+    expect(calls.map((c) => c[0])).toEqual([0, 50]);
+  });
+
+  it("trade analysis places a trade at the chart's bars with its times", () => {
+    const plugin = createTradeAnalysis(
+      [
+        {
+          entryTime: candles[6].time,
+          entryPrice: 100,
+          exitTime: candles[8].time,
+          exitPrice: 101,
+          returnPercent: 1,
+        },
+      ],
+      long,
+      { showPnlLabel: false },
+    );
+    const ctx = mockCtx();
+    plugin.render(renderCtx(ctx, chartData()), plugin.defaultState);
+    const xs = (ctx.arc as unknown as { mock: { calls: number[][] } }).mock.calls.map((c) => c[0]);
+    expect(xs).toEqual([65, 85]);
+  });
+
+  it("trade analysis places a time inside a bar at that bar, and leaves out one off the chart", () => {
+    const trade = (entryTime: number, exitTime: number) => ({
+      entryTime,
+      entryPrice: 100,
+      exitTime,
+      exitPrice: 101,
+      returnPercent: 1,
+    });
+    const plugin = createTradeAnalysis(
+      [
+        trade(candles[6].time + 30, candles[N - 1].time + 30),
+        trade(earlier[0].time, candles[2].time),
+        trade(candles[2].time, candles[N - 1].time + 60),
+      ],
+      long,
+      { showPnlLabel: false },
+    );
+    const ctx = mockCtx();
+    plugin.render(renderCtx(ctx, chartData()), plugin.defaultState);
+    const xs = (ctx.arc as unknown as { mock: { calls: number[][] } }).mock.calls.map((c) => c[0]);
+    expect(xs).toEqual([65, 95]);
+  });
+
+  it("SMC zones and levels start at the bars with their times", () => {
+    const value = (k: number) => ({
+      activeOrderBlocks:
+        k === long.length - 1
+          ? [
+              {
+                type: "bullish",
+                high: 101,
+                low: 99,
+                startIndex: 12,
+                startTime: long[12].time,
+                strength: 50,
+              },
+            ]
+          : [],
+      bullishBos: k === 11,
+      bearishBos: false,
+      brokenLevel: k === 11 ? 100 : null,
+    });
+    const series = long.map((c, k) => ({ time: c.time, value: value(k) }));
+    const plugin = createSmcLayer(buildSmcState({ orderBlocks: series, bos: series }));
+    const ctx = mockCtx();
+    plugin.render(renderCtx(ctx, chartData()), plugin.defaultState);
+    plugin.renderAbove?.(renderCtx(ctx, chartData()), plugin.defaultState);
+    // Order block from chart bar 7, BOS level from chart bar 6.
+    const fills = (ctx.fillRect as unknown as { mock: { calls: number[][] } }).mock.calls;
+    expect(fills[0]?.[0]).toBe(75);
+    const moves = (ctx.moveTo as unknown as { mock: { calls: number[][] } }).mock.calls;
+    expect(moves.map((c) => c[0])).toEqual([65]);
+  });
+
+  it("Andrew's Pitchfork puts anchors with a time at the bars with that time", () => {
+    const anchor = (k: number, price: number) => ({ index: k, time: long[k].time, price });
+    const plugin = createAndrewsPitchfork(
+      { p0: anchor(6, 100), p1: anchor(9, 105), p2: anchor(12, 98) },
+      { showLabels: false },
+    );
+    const ctx = mockCtx();
+    plugin.render(renderCtx(ctx, chartData()), plugin.defaultState);
+    const xs = (ctx.arc as unknown as { mock: { calls: number[][] } }).mock.calls.map((c) => c[0]);
+    expect(xs).toEqual([15, 45, 75]);
+  });
+
+  it("price patterns put key points at the bars with their times", () => {
+    const kp = (k: number, price: number, label: string) => ({
+      index: k,
+      time: long[k].time,
+      price,
+      label,
+    });
+    const plugin = createPricePatterns([
+      {
+        type: "double_top",
+        pattern: {
+          startTime: long[6].time,
+          endTime: long[12].time,
+          keyPoints: [kp(6, 101, "First Peak"), kp(9, 99, "Trough"), kp(12, 101, "Second Peak")],
+        },
+        confidence: 80,
+      },
+    ]);
+    const ctx = mockCtx();
+    plugin.render(renderCtx(ctx, chartData()), plugin.defaultState);
+    const moves = (ctx.moveTo as unknown as { mock: { calls: number[][] } }).mock.calls;
+    const lines = (ctx.lineTo as unknown as { mock: { calls: number[][] } }).mock.calls;
+    expect(moves[0][0]).toBe(15);
+    expect(lines.slice(0, 2).map((c) => c[0])).toEqual([45, 75]);
   });
 });

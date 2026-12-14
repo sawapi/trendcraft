@@ -75,7 +75,12 @@ export type ChartOptions = {
   animationDuration?: number;
   /** Locale strings for i18n (partial override of defaults) */
   locale?: Partial<import("../i18n").ChartLocale>;
-  /** Maximum number of candles to retain in live mode. Older candles are trimmed when exceeded. */
+  /**
+   * Maximum number of candles to retain in live mode. Older candles are
+   * trimmed when exceeded, and the series lose their points from before the
+   * first candle kept. A series' points after the last candle stay, for the
+   * bars still to come.
+   */
   maxCandles?: number;
   /** Crosshair behavior */
   crosshair?: CrosshairOptions;

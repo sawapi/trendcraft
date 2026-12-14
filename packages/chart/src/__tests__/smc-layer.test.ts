@@ -1,5 +1,6 @@
 import { liquiditySweep } from "trendcraft";
 import { describe, expect, it, vi } from "vitest";
+import { DataLayer } from "../core/data-layer";
 import type { PrimitiveRenderContext } from "../core/plugin-types";
 import type { PriceScale, TimeScale } from "../core/scale";
 import type { ChartInstance, PaneRect, ThemeColors } from "../core/types";
@@ -62,6 +63,7 @@ function makeRenderContext(ctx: CanvasRenderingContext2D) {
     pane: mockPane,
     timeScale: mockTimeScale(),
     priceScale: mockPriceScale(),
+    dataLayer: new DataLayer(),
     theme: mockTheme,
   } as PrimitiveRenderContext;
 }

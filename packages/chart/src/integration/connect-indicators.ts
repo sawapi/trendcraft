@@ -56,7 +56,14 @@ export type IndicatorPresetEntry = {
   snapshotName: string | ((params: Record<string, unknown>) => string);
   /** Batch computation for static mode */
   compute?: (candles: SourceCandle[], params: Record<string, unknown>) => DataPoint<unknown>[];
-  /** Incremental factory for live streaming */
+  /**
+   * Incremental factory for live streaming. In live mode `add()` warms an
+   * instance up on the connection's history and passes its `getState()` to
+   * the live source, which makes the live instance from that state; a
+   * factory that ignores the state (its instance's `count` is not the warmed
+   * one's) gets an
+   * instance warmed up on the same bars instead.
+   */
   createFactory?: (params: Record<string, unknown>) => LiveIndicatorFactoryFn;
   /**
    * Behavior in live mode for presets that have `compute` but no `createFactory`
@@ -408,6 +415,34 @@ export function connectIndicators(
     return [];
   }
 
+  /**
+   * A streaming instance's state after the completed bars of the
+   * connection's history, the bars the back-fill is drawn from, with its
+   * `count` and those bars. The live source may keep fewer bars
+   * (`maxHistory`); warmed up on those alone, a cumulative indicator (OBV)
+   * would jump where the live values meet the drawn line, and one with a
+   * longer lookback would stay empty. `undefined` when the source has no
+   * bar yet (how far it has got is unknown) or there is no history: the
+   * source then warms the instance up itself.
+   */
+  function warmUp(factory: LiveIndicatorFactoryFn) {
+    if (!liveSource) return undefined;
+    // Up to the source's last completed bar: the bar still forming, and
+    // bars the source has not reached (initHistory: false), are next. A
+    // bar the source has just completed may not be in the history yet.
+    const forming = liveSource.candle?.time;
+    const completed = liveSource.completedCandles;
+    const lastDone = completed[completed.length - 1]?.time;
+    if (forming === undefined && lastDone === undefined) return undefined;
+    const done = mergeByTime(_runningHistory, completed).filter((c) =>
+      forming !== undefined ? c.time < forming : c.time <= (lastDone as number),
+    );
+    if (done.length === 0) return undefined;
+    const instance = factory(undefined, done);
+    for (const candle of done) instance.next(candle);
+    return { state: instance.getState(), count: instance.count, done };
+  }
+
   // ------ Live event handlers ------
 
   function updateLiveIndicators(snapshot: Record<string, unknown>, candle: SourceCandle): void {
@@ -617,11 +652,23 @@ export function connectIndicators(
       if (factory) {
         // Pass the history on: some factories settle their parameters from
         // it (Pivot Points' period "auto"), as their batch functions do.
-        liveSource.addIndicator(snapshotName, (state, history) => {
-          const instance = factory(state, history);
-          stream.instance = instance;
-          return instance;
-        });
+        const warm = warmUp(factory);
+        liveSource.addIndicator(
+          snapshotName,
+          (state, history) => {
+            let instance = factory(state, history);
+            // A factory that does not restore from a state starts empty:
+            // warm it up on the same bars instead. Without a state (one the
+            // source takes as none), the source has warmed it up already.
+            if (warm?.state && state === warm.state && instance.count !== warm.count) {
+              instance = factory(undefined, warm.done);
+              for (const candle of warm.done) instance.next(candle);
+            }
+            stream.instance = instance;
+            return instance;
+          },
+          warm?.state,
+        );
       }
     }
 

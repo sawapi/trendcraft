@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { DataLayer } from "../core/data-layer";
 import type { PrimitiveRenderContext } from "../core/plugin-types";
 import type { PriceScale, TimeScale } from "../core/scale";
 import type { ChartInstance, PaneRect } from "../core/types";
@@ -49,7 +50,13 @@ const mockPane: PaneRect = {
   config: { id: "main", flex: 1 },
 };
 const makeCtx = (ctx: CanvasRenderingContext2D) =>
-  ({ ctx, pane: mockPane, timeScale: mockTs(), priceScale: mockPs() }) as PrimitiveRenderContext;
+  ({
+    ctx,
+    pane: mockPane,
+    timeScale: mockTs(),
+    priceScale: mockPs(),
+    dataLayer: new DataLayer(),
+  }) as PrimitiveRenderContext;
 
 const anchors: PitchforkAnchors = {
   p0: { index: 5, price: 100 },

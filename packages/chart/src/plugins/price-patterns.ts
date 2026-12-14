@@ -24,6 +24,7 @@
  * ```
  */
 
+import { indexedOnChart } from "../core/align-to-candles";
 import { roundRectPath, withPaneClip } from "../core/draw-helper";
 import { canvasFont } from "../core/font";
 import { definePrimitive } from "../core/plugin-types";
@@ -32,7 +33,15 @@ import type { ChartInstance } from "../core/types";
 // ---- Types (duck-typed; no core dependency) ----
 
 type PatternKeyPoint = {
+  /** Bar index in the candles the pattern was found on; used when `time` is not set. */
   index: number;
+  /**
+   * Time of the key point's bar. When set, the point sits at the chart's
+   * candle with this time, so a pattern found on other candles than the
+   * chart's still lines up; a pattern with a point at no candle is not
+   * drawn.
+   */
+  time?: number;
   price: number;
   label: string;
 };
@@ -313,8 +322,8 @@ export function createPricePatterns(
         const end = timeScale.endIndex;
 
         for (const { signal, direction } of state.renders) {
-          const kps = signal.pattern.keyPoints;
-          if (kps.length === 0) continue;
+          const kps = indexedOnChart(signal.pattern.keyPoints, dataLayer);
+          if (!kps || kps.length === 0) continue;
           if (kps[0].index >= end) continue;
 
           const color = direction === "bull" ? bull : direction === "bear" ? bear : neutral;

@@ -126,7 +126,12 @@ export type SeriesHandle = {
   readonly config: Readonly<SeriesConfig>;
   /**
    * Push a single data point (streaming). Accepts scalar or compound
-   * values. A point at the last point's time replaces it.
+   * values. The point goes to the bar with its time: it replaces the point
+   * the series has at that time, or follows the last point when newer (a
+   * candle the series skipped is left empty, so it lands on the candle with
+   * its time). A point after the last candle waits for its bar; a newer
+   * one there takes its place. A point at an earlier time the series has
+   * no point for, or between two candles, is ignored.
    */
   update(point: DataPoint<unknown>, options?: SeriesUpdateOptions): void;
   /**

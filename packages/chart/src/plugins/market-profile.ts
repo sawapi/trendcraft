@@ -21,6 +21,8 @@
  * ```
  */
 
+import { barIndexOnChart } from "../core/align-to-candles";
+import type { DataLayer } from "../core/data-layer";
 import { withPaneClip } from "../core/draw-helper";
 import { canvasFont } from "../core/font";
 import type { PrimitivePlugin, PrimitiveRenderContext } from "../core/plugin-types";
@@ -199,16 +201,45 @@ type SessionBox = {
   flat: boolean;
 };
 
-/** The sessions with a bar in view, with their left and right edges in px. */
+/**
+ * Chart index of the first bar from `from` to `to` (going by `step`) that
+ * has a candle on the chart, or -1 when none has.
+ */
+function firstOnChart(
+  data: MarketProfileSeries,
+  from: number,
+  to: number,
+  step: 1 | -1,
+  dataLayer: DataLayer,
+): number {
+  for (let i = from; (to - i) * step >= 0; i += step) {
+    const idx = barIndexOnChart(i, data[i].time, dataLayer);
+    if (idx >= 0) return idx;
+  }
+  return -1;
+}
+
+/**
+ * The sessions with a bar in view, with their left and right edges in px.
+ * A session spans the chart's candles with its bars' times, so a series
+ * computed on a longer history than the chart's still lines up.
+ */
 function visibleSessions(
-  { timeScale }: PrimitiveRenderContext,
+  { timeScale, dataLayer }: PrimitiveRenderContext,
   { data, sessions }: MarketProfileState,
 ): SessionBox[] {
   const half = timeScale.barSpacing / 2;
   const boxes: SessionBox[] = [];
-  for (const [start, end] of sessions) {
+  const candles = dataLayer.candles;
+  const firstTime = candles[0]?.time ?? Number.NEGATIVE_INFINITY;
+  const lastTime = candles[candles.length - 1]?.time ?? Number.POSITIVE_INFINITY;
+  for (const [first, last] of sessions) {
+    if (data[last].time < firstTime || data[first].time > lastTime) continue;
+    const start = firstOnChart(data, first, last, 1, dataLayer);
+    if (start < 0) continue;
+    const end = firstOnChart(data, last, first, -1, dataLayer);
     if (end < timeScale.startIndex || start >= timeScale.endIndex) continue;
-    const value = data[end].value;
+    const value = data[last].value;
     let maxCount = 0;
     let minCount = Number.POSITIVE_INFINITY;
     for (const count of (value.profile as Map<number, number>).values()) {

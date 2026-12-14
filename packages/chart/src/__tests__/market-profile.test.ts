@@ -1,5 +1,6 @@
 import { marketProfile, type NormalizedCandle } from "trendcraft";
 import { describe, expect, it, vi } from "vitest";
+import { DataLayer } from "../core/data-layer";
 import type { PrimitiveRenderContext } from "../core/plugin-types";
 import type { PriceScale, TimeScale } from "../core/scale";
 import type { PaneRect } from "../core/types";
@@ -49,6 +50,7 @@ const makeCtx = (ctx: CanvasRenderingContext2D, ts: TimeScale) =>
     pane: mockPane,
     timeScale: ts,
     priceScale: mockPs,
+    dataLayer: new DataLayer(),
     fontFamily: "",
   }) as PrimitiveRenderContext;
 

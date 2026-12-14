@@ -5,6 +5,8 @@
  * They accept DataPoint<unknown>[] and extract the relevant fields.
  */
 
+import { barIndexOnChart } from "../core/align-to-candles";
+import type { DataLayer } from "../core/data-layer";
 import type { DataPoint } from "../core/types";
 import type { SmcLevel, SmcMarker, SmcState, SmcZone } from "./smc-layer";
 
@@ -16,6 +18,12 @@ function has<K extends string>(obj: unknown, key: K): obj is Record<K, unknown> 
 
 function asArray(val: unknown): unknown[] {
   return Array.isArray(val) ? val : [];
+}
+
+/** `obj[key]` when it is a number: the time of a bar, which places it on the chart. */
+function timeOf(obj: unknown, key: string): number | undefined {
+  const val = has(obj, key) ? obj[key] : undefined;
+  return typeof val === "number" ? val : undefined;
 }
 
 // ---- Order Blocks ----
@@ -44,6 +52,8 @@ export function extractOrderBlocks(data: readonly DataPoint<unknown>[]): SmcZone
         low: ob.low as number,
         startIndex: ob.startIndex as number,
         endIndex: has(ob, "mitigatedIndex") ? (ob.mitigatedIndex as number) : null,
+        startTime: timeOf(ob, "startTime"),
+        endTime: timeOf(ob, "mitigatedTime"),
         strength: has(ob, "strength") ? (ob.strength as number) : 50,
         mitigated: true,
       });
@@ -65,6 +75,7 @@ export function extractOrderBlocks(data: readonly DataPoint<unknown>[]): SmcZone
         low: ob.low as number,
         startIndex: ob.startIndex as number,
         endIndex: null,
+        startTime: timeOf(ob, "startTime"),
         strength: has(ob, "strength") ? (ob.strength as number) : 50,
         mitigated: false,
       });
@@ -100,6 +111,8 @@ export function extractFvgZones(data: readonly DataPoint<unknown>[]): SmcZone[] 
         low: fvg.low as number,
         startIndex: fvg.startIndex as number,
         endIndex: has(fvg, "filledIndex") ? (fvg.filledIndex as number) : null,
+        startTime: timeOf(fvg, "startTime"),
+        endTime: timeOf(fvg, "filledTime"),
         strength: 30,
         mitigated: true, // filled = mitigated
       });
@@ -125,6 +138,7 @@ export function extractFvgZones(data: readonly DataPoint<unknown>[]): SmcZone[] 
         low: fvg.low as number,
         startIndex: fvg.startIndex as number,
         endIndex: null,
+        startTime: timeOf(fvg, "startTime"),
         strength: 60,
         mitigated: false,
       });
@@ -154,10 +168,12 @@ export function extractSweepMarkers(data: readonly DataPoint<unknown>[]): SmcMar
     markers.push({
       type: sweep.type as "bullish" | "bearish",
       index: has(sweep, "sweepIndex") ? (sweep.sweepIndex as number) : i,
+      time: has(sweep, "sweepIndex") ? timeOf(sweep, "sweepTime") : data[i].time,
       price: sweep.sweepExtreme as number,
       label: "Sweep",
       level: has(sweep, "sweptLevel") ? (sweep.sweptLevel as number) : undefined,
       levelIndex: has(sweep, "sweptLevelIndex") ? (sweep.sweptLevelIndex as number) : undefined,
+      levelTime: timeOf(sweep, "sweptLevelTime"),
     });
   }
 
@@ -194,6 +210,7 @@ export function extractBosLevels(
       price: rec.brokenLevel as number,
       startIndex: i,
       endIndex: null,
+      startTime: data[i].time,
       label,
     });
   }
@@ -223,4 +240,54 @@ export function buildSmcState(sources: {
     sweepMarkers: sources.sweeps ? extractSweepMarkers(sources.sweeps) : [],
     bosLevels: [...bosLevels, ...chochLevels],
   };
+}
+
+// ---- Placement on the chart ----
+
+const placed = new WeakMap<SmcState, { layer: DataLayer; version: number; state: SmcState }>();
+
+/**
+ * `state` with its bar indices on the chart's candles: an item with a time
+ * goes to the candle with that time, and is left out when no candle has it.
+ * Items without a time keep their indices. Cached until the chart's data
+ * changes.
+ */
+export function placeSmcState(state: SmcState, dataLayer: DataLayer): SmcState {
+  const hit = placed.get(state);
+  if (hit && hit.layer === dataLayer && hit.version === dataLayer.version) return hit.state;
+  const at = (index: number, time: number | null | undefined) =>
+    barIndexOnChart(index, time, dataLayer);
+  const span = <T extends SmcZone | SmcLevel>(item: T): T[] => {
+    const startIndex = at(item.startIndex, item.startTime);
+    const endIndex = item.endIndex === null ? null : at(item.endIndex, item.endTime);
+    return startIndex < 0 || (endIndex !== null && endIndex < 0)
+      ? []
+      : [{ ...item, startIndex, endIndex }];
+  };
+  const out: SmcState = {
+    orderBlocks: state.orderBlocks.flatMap(span),
+    fvgZones: state.fvgZones.flatMap(span),
+    bosLevels: state.bosLevels.flatMap(span),
+    sweepMarkers: state.sweepMarkers.flatMap((m) => {
+      const index = at(m.index, m.time);
+      if (index < 0) return [];
+      // A level with an index but no time sits as far before the sweep as
+      // in the data it came from.
+      const levelIndex =
+        m.levelIndex === undefined
+          ? undefined
+          : m.levelTime !== undefined || m.time === undefined
+            ? at(m.levelIndex, m.levelTime)
+            : index - (m.index - m.levelIndex);
+      return [
+        {
+          ...m,
+          index,
+          levelIndex: levelIndex !== undefined && levelIndex < 0 ? undefined : levelIndex,
+        },
+      ];
+    }),
+  };
+  placed.set(state, { layer: dataLayer, version: dataLayer.version, state: out });
+  return out;
 }

@@ -65,3 +65,60 @@ export function alignToCandles<T extends Timed>(
   cache.set(data, { layer: dataLayer, version, length: data.length, aligned });
   return aligned;
 }
+
+/**
+ * Index of the chart's candle at `time`, or -1 when no candle has that
+ * time. With `time` undefined, or a chart without candles (as
+ * {@link alignToCandles} keeps such data as it is), `index` is taken as it
+ * is: data that names a bar by index only is drawn at that index; data with
+ * a time goes to its own bar, wherever the chart's candles start.
+ *
+ * @example
+ * ```ts
+ * const layer = new DataLayer();
+ * layer.setCandles([
+ *   { time: 1, open: 1, high: 1, low: 1, close: 1, volume: 0 },
+ *   { time: 2, open: 1, high: 1, low: 1, close: 1, volume: 0 },
+ * ]);
+ * barIndexOnChart(7, 2, layer); // 1
+ * barIndexOnChart(7, 3, layer); // -1
+ * barIndexOnChart(7, undefined, layer); // 7
+ * ```
+ */
+export function barIndexOnChart(
+  index: number,
+  time: number | null | undefined,
+  dataLayer: DataLayer,
+): number {
+  if (time == null || dataLayer.candles.length === 0) return index;
+  const idx = dataLayer.indexAtTime(time);
+  return dataLayer.candles[idx]?.time === time ? idx : -1;
+}
+
+/**
+ * `items` with each `index` moved to the chart's candle at the item's
+ * `time` (see {@link barIndexOnChart}), or `null` when an item's time
+ * matches no candle. Items whose index does not change are kept as they are.
+ *
+ * @example
+ * ```ts
+ * const layer = new DataLayer();
+ * layer.setCandles([
+ *   { time: 1, open: 1, high: 1, low: 1, close: 1, volume: 0 },
+ *   { time: 2, open: 1, high: 1, low: 1, close: 1, volume: 0 },
+ * ]);
+ * indexedOnChart([{ index: 7, time: 2 }], layer); // [{ index: 1, time: 2 }]
+ * ```
+ */
+export function indexedOnChart<T extends { index: number; time?: number }>(
+  items: readonly T[],
+  dataLayer: DataLayer,
+): T[] | null {
+  const out: T[] = [];
+  for (const item of items) {
+    const index = barIndexOnChart(item.index, item.time, dataLayer);
+    if (index < 0) return null;
+    out.push(index === item.index ? item : { ...item, index });
+  }
+  return out;
+}
