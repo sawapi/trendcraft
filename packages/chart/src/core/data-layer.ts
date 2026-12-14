@@ -603,6 +603,8 @@ export type InternalSeries = {
   _channels?: Map<string, (number | null)[]>;
   /** Data length when _channels was computed — used to detect staleness */
   _channelsLen?: number;
+  /** The `_future` that _channels was computed with (unset: none) */
+  _channelsFuture?: readonly unknown[];
   /**
    * Colour of each channel line, by channel name, as last drawn by the plain
    * multi-line path, so the series badges match the lines. Unset for series

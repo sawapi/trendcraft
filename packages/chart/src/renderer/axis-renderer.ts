@@ -13,8 +13,10 @@ import {
   tickPriceFormatter,
 } from "../core/format";
 import type { PriceScale, TimeScale } from "../core/scale";
-import { wallClock } from "../core/time-zone";
 import type { CandleData, ThemeColors } from "../core/types";
+import { DAY_MS, timeAxisMarks } from "./time-axis-marks";
+
+export { timeAxisMarks } from "./time-axis-marks";
 
 /** A Y range (canvas coordinates) that tick labels must not overlap. */
 export type AxisExcludeRange = { y: number; half: number };
@@ -143,6 +145,11 @@ export function renderTimeAxis(
   fontSize: number,
   timeFormatter?: (time: number) => string,
   fontFamily: string = DEFAULT_FONT_FAMILY,
+  /**
+   * Times of the bar slots after the last candle (see `futureBarTimes`),
+   * labelled like the bars. Empty: the axis stops at the last bar.
+   */
+  future: readonly number[] = [],
 ): void {
   ctx.fillStyle = theme.background;
   ctx.fillRect(x, y, width + 100, height);
@@ -181,15 +188,17 @@ export function renderTimeAxis(
   let prevLabelTime: number | null = null;
 
   let lastRight = Number.NEGATIVE_INFINITY;
-  for (const i of timeAxisMarks(candles, timeScale)) {
-    const candle = candles[i];
+  const n = candles.length;
+  const timeAt = (i: number): number | null => (i < n ? candles[i]?.time : future[i - n]) ?? null;
+  for (const i of timeAxisMarks(candles, timeScale, future)) {
+    const time = timeAt(i) as number;
     const labelX = timeScale.indexToX(i);
     // A daily+ mark sits on a calendar boundary, so it is labelled against
     // the bar before it: "2017" on the year's first bar, "Mar" on a month's.
-    const prevTime = coarse ? (candles[i - 1]?.time ?? null) : prevLabelTime;
+    const prevTime = coarse ? timeAt(i - 1) : prevLabelTime;
     const label = timeFormatter
-      ? timeFormatter(candle.time)
-      : autoFormatTime(candle.time, prevTime, barIntervalMs, timeScale.timeZone);
+      ? timeFormatter(time)
+      : autoFormatTime(time, prevTime, barIntervalMs, timeScale.timeZone);
 
     const right = drawClampedAxisLabel(ctx, label, labelX, y + 6, x, x + width, lastRight);
     // A skipped label is not "the previous label": the next one is formatted
@@ -197,120 +206,9 @@ export function renderTimeAxis(
     // anchor is not silently implied.
     if (right !== null) {
       lastRight = right;
-      prevLabelTime = candle.time;
+      prevLabelTime = time;
     }
   }
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-/** Minimum horizontal distance, in px, between two time-axis marks. */
-const MIN_MARK_SPACING = 80;
-
-type MarksEntry = {
-  key: string;
-  barIntervalMs: number;
-  byWeight: number[][];
-  marks: Map<number, number[]>;
-};
-
-/**
- * Calendar marks per candles array, so charts on one page keep their own.
- * `key` changes when bars are appended or trimmed from the front
- * (maxCandles), which shifts every index; an in-place update of the last
- * bar keeps it.
- */
-const marksCache = new WeakMap<readonly CandleData[], MarksEntry>();
-
-/**
- * Bar indexes that get a time-axis label and a vertical grid line.
- *
- * Daily and coarser bars are marked on calendar boundaries: each bar is
- * weighted by the largest boundary it starts (year > month > day) against
- * the bar before it, and marks are kept from the heaviest weight down while
- * they stay at least MIN_MARK_SPACING from every mark already kept. A
- * lighter mark is not added in a gap where a heavier one was left out. The
- * marks are picked over all the data and then cut to the visible bars, so
- * they stay put while panning. Labels at a fixed bar interval put "2017" on
- * whichever bar of 2017 the interval reached first, months into the year.
- *
- * Intraday bars keep marks at a fixed bar interval.
- */
-export function timeAxisMarks(candles: readonly CandleData[], timeScale: TimeScale): number[] {
-  const interval = Math.max(1, Math.ceil(MIN_MARK_SPACING / timeScale.barSpacing));
-  const start = Math.max(0, timeScale.startIndex);
-  const end = Math.min(timeScale.endIndex, candles.length);
-  const tz = timeScale.timeZone;
-  const key = `${candles.length}:${candles[0]?.time}:${candles[candles.length - 1]?.time}:${tz}`;
-  let cache = marksCache.get(candles);
-  if (cache?.key !== key) {
-    cache = { key, barIntervalMs: estimateBarIntervalMs(candles), byWeight: [], marks: new Map() };
-    marksCache.set(candles, cache);
-  }
-  if (cache.barIntervalMs < DAY_MS) {
-    const marks: number[] = [];
-    for (let i = Math.ceil(start / interval) * interval; i < end; i += interval) marks.push(i);
-    return marks;
-  }
-
-  if (cache.byWeight.length === 0) {
-    // byWeight[w] lists the bars of weight w: 3 year, 2 month, 1 day. The
-    // first bar has no bar before it and counts as a day.
-    cache.byWeight = [[], [], [], []];
-    let prev: Date | null = null;
-    for (let i = 0; i < candles.length; i++) {
-      const d = wallClock(candles[i].time, tz);
-      const weight = !prev
-        ? 1
-        : d.getUTCFullYear() !== prev.getUTCFullYear()
-          ? 3
-          : d.getUTCMonth() !== prev.getUTCMonth()
-            ? 2
-            : d.getUTCDate() !== prev.getUTCDate()
-              ? 1
-              : 0;
-      cache.byWeight[weight].push(i);
-      prev = d;
-    }
-  }
-
-  let all = cache.marks.get(interval);
-  if (!all) {
-    all = [];
-    // Heavier candidates left out for lack of room, sorted. A lighter mark
-    // may not fill a gap that one of them falls in: with Jul and Aug left
-    // out between "Jun" and "2023", a day mark there ("Jun · Sep 15 · 2023")
-    // reads as a stray date among months.
-    let dropped: number[] = [];
-    for (let weight = 3; weight >= 1; weight--) {
-      // One pass per weight, left to right: a candidate must clear the kept
-      // marks on both sides and the last one this pass kept.
-      const kept: number[] = [];
-      const droppedNow: number[] = [];
-      let p = 0;
-      let q = 0;
-      let last = Number.NEGATIVE_INFINITY;
-      for (const i of cache.byWeight[weight]) {
-        while (p < all.length && all[p] < i) p++;
-        const leftKept = p > 0 ? all[p - 1] : Number.NEGATIVE_INFINITY;
-        const left = Math.max(leftKept, last);
-        const right = p < all.length ? all[p] : Number.POSITIVE_INFINITY;
-        while (q < dropped.length && dropped[q] <= leftKept) q++;
-        const gapHasDropped = q < dropped.length && dropped[q] < right;
-        if (!gapHasDropped && i - left >= interval && right - i >= interval) {
-          kept.push(i);
-          last = i;
-        } else {
-          droppedNow.push(i);
-        }
-      }
-      all = [...all, ...kept].sort((a, b) => a - b);
-      dropped = [...dropped, ...droppedNow].sort((a, b) => a - b);
-    }
-    // One entry per zoom level seen; a long zoom session must not grow it forever.
-    if (cache.marks.size >= 32) cache.marks.clear();
-    cache.marks.set(interval, all);
-  }
-  return all.filter((i) => i >= start && i < end);
 }
 
 /** Minimum horizontal gap, in px, between two time-axis labels. */
@@ -438,6 +336,8 @@ export function renderGrid(
   timeScale?: TimeScale,
   candles?: readonly CandleData[],
   maxTicks?: number,
+  /** Times of the slots after the last candle, as for `renderTimeAxis` */
+  future: readonly number[] = [],
 ): void {
   const ticks = priceScale.getTicks(Math.max(2, maxTicks ?? 6));
 
@@ -456,7 +356,7 @@ export function renderGrid(
 
   // Vertical grid lines (aligned with time axis labels)
   if (timeScale && candles) {
-    for (const i of timeAxisMarks(candles, timeScale)) {
+    for (const i of timeAxisMarks(candles, timeScale, future)) {
       const gridX = Math.round(timeScale.indexToX(i)) + 0.5;
       ctx.beginPath();
       ctx.moveTo(gridX, y);
