@@ -6892,7 +6892,6 @@ import { analyzePair } from "trendcraft";
 const result = analyzePair(
   candlesGOOG.map(c => ({ time: c.time, value: c.close })),
   candlesMSFT.map(c => ({ time: c.time, value: c.close })),
-  { entryThreshold: 2.0, exitThreshold: 0.5 },
 );
 
 if (result.cointegration.isCointegrated) {
@@ -6906,22 +6905,23 @@ if (result.cointegration.isCointegrated) {
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `significanceLevel` | `number` | `0.05` | Significance level for the Engle-Granger cointegration test |
-| `entryThreshold` | `number` | `2.0` | Z-score threshold for signal entry |
-| `exitThreshold` | `number` | `0.5` | Z-score threshold for signal exit |
+| `entryThreshold` | `number` | `2.0` | Z-score threshold for signal entry (signals need `hedgeRatioWindow`) |
+| `exitThreshold` | `number` | `0.5` | Z-score threshold for signal exit (signals need `hedgeRatioWindow`) |
 | `maxHalfLife` | `number` | `100` | Maximum half-life to consider mean-reverting |
-| `rollingWindow` | `number` | `0` | Rolling window for z-score (0 = full sample); `null` until the window is full. A non-negative integer, else `RangeError` |
-| `hedgeRatioWindow` | `number` | `0` | Bars used to re-estimate the hedge ratio and intercept on every bar for `spreadSeries` and `signals` (0 = one full-sample fit). The z-score window is `rollingWindow`, or this window when `rollingWindow` is 0. An integer from 3 up to the number of joined bars, else `RangeError` |
+| `rollingWindow` | `number` | `0` | Rolling window for z-score. 0 = the full sample without `hedgeRatioWindow`, the hedge window with it; `null` until the window is full. A non-negative integer, else `RangeError` |
+| `hedgeRatioWindow` | `number` | `0` | Bars used to re-estimate the hedge ratio and intercept on every bar for `spreadSeries` and `signals` (0 = one full-sample fit, and no signals). No default window: choose one for your data. The z-score window is `rollingWindow`, or this window when `rollingWindow` is 0. An integer from 3 up to the number of joined bars, else `RangeError` |
 
 **Returns:** `PairsAnalysisResult` with `cointegration`, `meanReversion`, `spreadSeries`, `signals`, `assessment`.
 
-**Look-ahead.** By default the spread, z-scores and signals come from one fit over the whole sample, so every bar's value also depends on later bars: they describe the sample and are not a backtest. With `hedgeRatioWindow` (and optionally `rollingWindow`) each bar's spread, z-score and signal use only that bar and the ones before it, and are `null` (no signal) until their windows are full. `cointegration` and `meanReversion` always use the full-sample fit.
+**Signals need `hedgeRatioWindow`.** By default the spread and z-scores come from one fit over the whole sample, so every bar's value also depends on later bars: they describe the sample and are not a backtest, and `signals` is empty. Only with `hedgeRatioWindow` (and optionally `rollingWindow`) does `analyzePair` produce signals: each bar's spread, z-score and signal then use only that bar and the ones before it, and are `null` (no signal) until their windows are full, so appending later bars does not change earlier signals. `cointegration` and `meanReversion` always use the full-sample fit.
 
 ```typescript
 const live = analyzePair(
   candlesGOOG.map(c => ({ time: c.time, value: c.close })),
   candlesMSFT.map(c => ({ time: c.time, value: c.close })),
-  { hedgeRatioWindow: 60, rollingWindow: 20 },
+  { hedgeRatioWindow: 60, rollingWindow: 20, entryThreshold: 2.0, exitThreshold: 0.5 },
 );
+live.signals; // open_long / open_short / close, each using only the data up to its bar
 ```
 
 **Cointegration test.** `cointegration.adfStatistic` is the ADF statistic of the regression residuals. Because the hedge ratio is estimated from the same data, it is compared against the two-variable Engle-Granger critical values for the sample size (MacKinnon's response surface; about −3.94 / −3.36 / −3.06 at 1% / 5% / 10% for 250 bars), not the one-variable ADF values, and `pValue` comes from the matching distribution. Two independent random walks are flagged as cointegrated about 5% of the time at `significanceLevel: 0.05`.

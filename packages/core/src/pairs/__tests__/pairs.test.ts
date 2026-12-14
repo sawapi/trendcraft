@@ -286,22 +286,19 @@ describe("analyzePair", () => {
     const seriesB = pricesX.map((v, i) => ({ time: i, value: v }));
 
     const result = analyzePair(seriesA, seriesB, {
+      hedgeRatioWindow: 60,
       entryThreshold: 2.0,
       exitThreshold: 0.5,
     });
 
-    // Should have some signals
-    if (result.signals.length > 0) {
-      // First signal should be an open
-      expect(["open_long", "open_short"]).toContain(result.signals[0].type);
+    expect(result.signals.length).toBeGreaterThan(0);
+    // First signal should be an open
+    expect(["open_long", "open_short"]).toContain(result.signals[0].type);
 
-      // Signals should alternate between open and close
-      for (let i = 0; i < result.signals.length; i++) {
-        const sig = result.signals[i];
-        if (sig.type === "open_long" || sig.type === "open_short") {
-          // Entry signals should have z-score beyond threshold
-          expect(Math.abs(sig.zScore)).toBeGreaterThanOrEqual(2.0 - 0.01);
-        }
+    for (const sig of result.signals) {
+      if (sig.type === "open_long" || sig.type === "open_short") {
+        // Entry signals should have z-score beyond threshold
+        expect(Math.abs(sig.zScore)).toBeGreaterThanOrEqual(2.0 - 0.01);
       }
     }
   });
@@ -463,6 +460,28 @@ describe("analyzePair", () => {
       expect(long.spreadSeries.slice(0, 400)).toEqual(short.spreadSeries);
       expect(long.signals.filter((s) => s.time < 400)).toEqual(short.signals);
       expect(short.signals.length).toBeGreaterThan(0);
+    });
+
+    it("gives no signals without hedgeRatioWindow, though the full-sample z-score crosses the thresholds", () => {
+      const { a, b } = cointegratedPair(600);
+      for (const opts of [{}, { rollingWindow: 20 }]) {
+        const result = analyzePair(a, b, opts);
+        expect(result.signals).toEqual([]);
+        // The full-sample spread is still reported, and it would have signalled
+        const z = result.spreadSeries.map((p) => p.zScore ?? 0);
+        expect(Math.max(...z.map(Math.abs))).toBeGreaterThan(2);
+      }
+    });
+
+    it("gives signals with hedgeRatioWindow that later bars do not change", () => {
+      const { a, b } = cointegratedPair(600);
+      const opts = { hedgeRatioWindow: 60 };
+      const long = analyzePair(a, b, opts);
+      expect(long.signals.length).toBeGreaterThan(0);
+      for (const cut of [200, 400, 550]) {
+        const short = analyzePair(a.slice(0, cut), b.slice(0, cut), opts);
+        expect(long.signals.filter((s) => s.time < cut)).toEqual(short.signals);
+      }
     });
 
     it("has no spread before the hedge window and no z-score before both windows", () => {

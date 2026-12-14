@@ -1778,20 +1778,24 @@ Statistical arbitrage tools: cointegration testing, spread calculation, mean rev
 ```typescript
 import { analyzePair, adfTest, calculateSpread, analyzeMeanReversion, olsRegression } from 'trendcraft';
 
-// Full pairs analysis
-const result = analyzePair(
-  candlesGOOG.map(c => ({ time: c.time, value: c.close })),
-  candlesMSFT.map(c => ({ time: c.time, value: c.close })),
-  { significanceLevel: 0.05, entryThreshold: 2.0, exitThreshold: 0.5, maxHalfLife: 100 },
-);
+const goog = candlesGOOG.map(c => ({ time: c.time, value: c.close }));
+const msft = candlesMSFT.map(c => ({ time: c.time, value: c.close }));
+
+// Full pairs analysis (cointegration and diagnostics on the full sample)
+const result = analyzePair(goog, msft, { significanceLevel: 0.05, maxHalfLife: 100 });
+// Signals: pass hedgeRatioWindow (there is no default window)
+const live = analyzePair(goog, msft, {
+  hedgeRatioWindow: 60, rollingWindow: 20, entryThreshold: 2.0, exitThreshold: 0.5,
+});
 // result.cointegration: { isCointegrated, adfStatistic, criticalValues, pValue, hedgeRatio, intercept, rSquared }
 //   (two-variable Engle-Granger critical values and p-value, not the one-variable ADF ones)
 // result.meanReversion: { halfLife, lambda, isMeanReverting, hurstExponent }
 // result.spreadSeries: SpreadPoint[] (time, spread, zScore, mean, stdDev)
-//   Default: one full-sample fit, so values and signals depend on later bars (in-sample only).
+//   Default: one full-sample fit, so values depend on later bars (in-sample only).
 //   { hedgeRatioWindow: 60, rollingWindow: 20 }: rolling hedge ratio and z-score, no look-ahead;
 //   spread / zScore / mean / stdDev are null until their windows are full.
-// result.signals: PairsSignal[] (open_long, open_short, close)
+// result.signals: [] (no hedgeRatioWindow); live.signals: PairsSignal[] (open_long, open_short, close)
+//   (no default window; earlier signals do not change when later bars are appended)
 // result.assessment: { isViable, reason, confidenceFactor }
 
 // Individual functions (on time-aligned close arrays)

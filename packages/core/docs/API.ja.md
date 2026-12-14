@@ -6828,7 +6828,6 @@ import { analyzePair } from "trendcraft";
 const result = analyzePair(
   candlesGOOG.map(c => ({ time: c.time, value: c.close })),
   candlesMSFT.map(c => ({ time: c.time, value: c.close })),
-  { entryThreshold: 2.0, exitThreshold: 0.5 },
 );
 
 if (result.cointegration.isCointegrated) {
@@ -6842,22 +6841,23 @@ if (result.cointegration.isCointegrated) {
 | オプション | 型 | デフォルト | 説明 |
 |--------|------|---------|-------------|
 | `significanceLevel` | `number` | `0.05` | Engle-Granger 共和分検定の有意水準 |
-| `entryThreshold` | `number` | `2.0` | シグナルエントリーのZスコア閾値 |
-| `exitThreshold` | `number` | `0.5` | シグナルイグジットのZスコア閾値 |
+| `entryThreshold` | `number` | `2.0` | シグナルエントリーのZスコア閾値（シグナルには `hedgeRatioWindow` が必要） |
+| `exitThreshold` | `number` | `0.5` | シグナルイグジットのZスコア閾値（シグナルには `hedgeRatioWindow` が必要） |
 | `maxHalfLife` | `number` | `100` | 平均回帰と見なす最大半減期 |
-| `rollingWindow` | `number` | `0` | Zスコアのローリングウィンドウ（0=全サンプル）。窓がそろうまでは `null`。0 以上の整数でないと `RangeError` |
-| `hedgeRatioWindow` | `number` | `0` | `spreadSeries` と `signals` 用に、足ごとにヘッジレシオと切片を推定し直す本数（0=全期間で 1 回の推定）。Zスコアの窓は `rollingWindow`、それが 0 ならこの窓。3 以上、突き合わせた足の数以下の整数でないと `RangeError` |
+| `rollingWindow` | `number` | `0` | Zスコアのローリングウィンドウ。0 は、`hedgeRatioWindow` なしなら全サンプル、ありならヘッジの窓。窓がそろうまでは `null`。0 以上の整数でないと `RangeError` |
+| `hedgeRatioWindow` | `number` | `0` | `spreadSeries` と `signals` 用に、足ごとにヘッジレシオと切片を推定し直す本数（0=全期間で 1 回の推定で、シグナルなし）。既定の窓はないので、データに合わせて選んでください。Zスコアの窓は `rollingWindow`、それが 0 ならこの窓。3 以上、突き合わせた足の数以下の整数でないと `RangeError` |
 
 **戻り値:** `PairsAnalysisResult`（`cointegration`、`meanReversion`、`spreadSeries`、`signals`、`assessment` を含む）
 
-**未来の参照。** 既定では、スプレッド・Zスコア・シグナルは全期間で 1 回推定した値から出すため、どの足の値も後の足に依存します。標本の説明用で、バックテストには使えません。`hedgeRatioWindow`（と必要なら `rollingWindow`）を指定すると、各足のスプレッド・Zスコア・シグナルはその足までのデータだけを使い、窓がそろうまでは `null`（シグナルなし）です。`cointegration` と `meanReversion` は常に全期間の推定を使います。
+**シグナルには `hedgeRatioWindow` が必要。** 既定では、スプレッドとZスコアは全期間で 1 回推定した値から出すため、どの足の値も後の足に依存します。標本の説明用でバックテストには使えず、`signals` は空です。`hedgeRatioWindow`（と必要なら `rollingWindow`）を指定したときだけシグナルを出します。各足のスプレッド・Zスコア・シグナルはその足までのデータだけを使い、窓がそろうまでは `null`（シグナルなし）なので、後の足を足しても前のシグナルは変わりません。`cointegration` と `meanReversion` は常に全期間の推定を使います。
 
 ```typescript
 const live = analyzePair(
   candlesGOOG.map(c => ({ time: c.time, value: c.close })),
   candlesMSFT.map(c => ({ time: c.time, value: c.close })),
-  { hedgeRatioWindow: 60, rollingWindow: 20 },
+  { hedgeRatioWindow: 60, rollingWindow: 20, entryThreshold: 2.0, exitThreshold: 0.5 },
 );
+live.signals; // open_long / open_short / close。各シグナルはその足までのデータだけを使う
 ```
 
 **共和分の検定。** `cointegration.adfStatistic` は回帰の残差の ADF 統計量です。ヘッジレシオを同じデータから推定しているため、1 変数の ADF の臨界値ではなく、標本の大きさに合わせた 2 変数の Engle-Granger の臨界値（MacKinnon の応答曲面。250 本で 1%／5%／10% がおよそ −3.94／−3.36／−3.06）と比べます。`pValue` も同じ分布から出します。独立した 2 本のランダムウォークが `significanceLevel: 0.05` で共和分ありと判定されるのは約 5% です。

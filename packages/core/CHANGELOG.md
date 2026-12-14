@@ -292,8 +292,8 @@ the series started 0, ±1, ±1, ….
   bar's spread, z-score and signal then use only the data up to it: the
   same 31 signals before bar 400 come out whether or not the later bars
   are passed. `cointegration` and `meanReversion` still use the full-sample
-  fit. The default stays one full-sample fit; its signals describe the
-  sample and are not a backtest, as the docs now say.
+  fit. The default stays one full-sample fit, which describes the sample
+  and gives no signals (see the next entry).
 - With `rollingWindow`, `zScore`, `mean` and `stdDev` are `null` until the
   window is full (and `spread` until `hedgeRatioWindow` is), and no signal
   is given there. `SpreadPoint`'s fields are now `number | null`: code that
@@ -302,6 +302,26 @@ the series started 0, ±1, ±1, ….
   an integer from 3 up to the number of bars; other values throw a
   `RangeError`. A fractional `rollingWindow` used to misplace the window,
   and a `hedgeRatioWindow` of 1 or 2 would fit every bar exactly.
+
+### Breaking — `analyzePair()` gives signals only with `hedgeRatioWindow`
+
+Without `hedgeRatioWindow`, `analyzePair()` still produced `signals` from
+the full-sample spread, whose hedge ratio, mean and standard deviation use
+every later bar: a signal on a bar could not have been known on that bar,
+yet the result looked like a list of trades. `signals` is now an empty
+array unless `hedgeRatioWindow` is set; with it, the signals are the
+rolling ones described above, and appending later bars does not change
+earlier signals. There is no default window. The full-sample Engle-Granger
+test, hedge ratio, `spreadSeries` and the mean-reversion diagnostics are
+unchanged, and so are the field and its type.
+
+Migration: to keep getting signals, pass `hedgeRatioWindow` (and
+optionally `rollingWindow`), for example
+`analyzePair(a, b, { hedgeRatioWindow: 60, rollingWindow: 20 })`. The
+signals differ from the old full-sample ones, which is the point: they use
+only the data up to each bar. `hedgeRatioWindow` throws a `RangeError`
+when it is longer than the joined series, so code that adds a fixed window
+should handle short inputs (skip the signals, or shorten the window).
 
 ### Breaking — alpha decay from trades no longer reports an IC of 0
 

@@ -511,7 +511,7 @@ const aligned = alignSeries(closedWeeklySma, dailySma);
 - `scoreToGrade(score)` — Convert numeric score (0-100) to letter grade
 
 ## Pairs Trading
-- `analyzePair(seriesA, seriesB, opts?)` — Full pairs analysis (cointegration, spread, mean reversion, signals); `hedgeRatioWindow` for signals without look-ahead
+- `analyzePair(seriesA, seriesB, opts?)` — Full pairs analysis (cointegration, spread, mean reversion, signals); signals only with `hedgeRatioWindow` (rolling, no look-ahead), else `signals` is empty
 - `adfTest(series, maxLag?)` — Augmented Dickey-Fuller stationarity test
 - `calculateSpread(seriesY, seriesX, hedgeRatio, intercept, times, opts?)` — Spread and z-score calculation
 - `analyzeMeanReversion(spreads, maxHalfLife?)` — Half-life and Hurst exponent of the spread (H < 0.5 mean-reverting)
