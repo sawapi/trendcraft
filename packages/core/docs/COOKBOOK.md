@@ -266,8 +266,8 @@ const session = streaming.createTradingSession({
   intervalMs: 60_000,   // 1-minute candles
   pipeline: {
     indicators: [
-      { name: "rsi", create: () => incremental.createRsi({ period: 14 }) },
-      { name: "sma20", create: () => incremental.createSma({ period: 20 }) },
+      { name: "rsi", create: (s) => incremental.createRsi({ period: 14 }, incremental.restoreState(s)) },
+      { name: "sma20", create: (s) => incremental.createSma({ period: 20 }, incremental.restoreState(s)) },
     ],
     // Named signals are StreamingConditions evaluated against the snapshot.
     // crossUnder("rsi", 30) fires the bar RSI crosses from >=30 to <30.

@@ -19,7 +19,7 @@
  *     intervalMs: 60_000,
  *     pipeline: {
  *       indicators: [
- *         { name: 'rsi', create: () => createRsi({ period: 14 }) },
+ *         { name: 'rsi', create: (s) => createRsi({ period: 14 }, restoreState(s)) },
  *       ],
  *       entry: rsiBelow(30),
  *       exit: rsiAbove(70),
@@ -139,8 +139,8 @@ function calculateShares(
  *     intervalMs: 60_000,
  *     pipeline: {
  *       indicators: [
- *         { name: 'rsi', create: () => createRsi({ period: 14 }) },
- *         { name: 'atr14', create: () => createAtr({ period: 14 }) },
+ *         { name: 'rsi', create: (s) => createRsi({ period: 14 }, restoreState(s)) },
+ *         { name: 'atr14', create: (s) => createAtr({ period: 14 }, restoreState(s)) },
  *       ],
  *       entry: rsiBelow(30),
  *       exit: rsiAbove(70),

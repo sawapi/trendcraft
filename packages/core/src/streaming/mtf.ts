@@ -7,7 +7,7 @@
  * @example
  * ```ts
  * import { streaming } from 'trendcraft';
- * import { createSma, createRsi } from 'trendcraft/incremental';
+ * import { createSma, createRsi, restoreState } from 'trendcraft/incremental';
  *
  * const { createStreamingMtf } = streaming;
  *
@@ -16,13 +16,13 @@
  *     {
  *       intervalMs: 300_000,  // 5-min
  *       indicators: [
- *         { name: 'sma20', create: () => createSma({ period: 20 }) },
+ *         { name: 'sma20', create: (s) => createSma({ period: 20 }, restoreState(s)) },
  *       ],
  *     },
  *     {
  *       intervalMs: 900_000,  // 15-min
  *       indicators: [
- *         { name: 'rsi14', create: () => createRsi({ period: 14 }) },
+ *         { name: 'rsi14', create: (s) => createRsi({ period: 14 }, restoreState(s)) },
  *       ],
  *     },
  *   ],

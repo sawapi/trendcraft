@@ -1161,8 +1161,8 @@ import { incremental } from 'trendcraft';
 
 const pipeline = streaming.createPipeline({
   indicators: [
-    { name: 'rsi', create: () => incremental.createRsi({ period: 14 }) },
-    { name: 'sma20', create: () => incremental.createSma({ period: 20 }) },
+    { name: 'rsi', create: (s) => incremental.createRsi({ period: 14 }, incremental.restoreState(s)) },
+    { name: 'sma20', create: (s) => incremental.createSma({ period: 20 }, incremental.restoreState(s)) },
   ],
   entry: streaming.rsiBelow(30),
   exit: streaming.rsiAbove(70),
@@ -1171,11 +1171,14 @@ const pipeline = streaming.createPipeline({
 
 const result = pipeline.next(candle);
 // { snapshot: {...}, entrySignal: boolean, exitSignal: boolean, signals: string[] }
+// create(s) receives the indicator's saved state when resuming from fromState
+// (pipeline, MTF, sessions): pass it on with restoreState(s), or the indicator
+// starts over. Keep create free of side effects; MTF peek() calls it too.
 
 // Multi-Timeframe: feed base-timeframe (e.g. 1-min) candles
 const mtf = streaming.createStreamingMtf({
   timeframes: [
-    { intervalMs: 300_000, indicators: [{ name: 'sma20', create: () => incremental.createSma({ period: 20 }) }] },
+    { intervalMs: 300_000, indicators: [{ name: 'sma20', create: (s) => incremental.createSma({ period: 20 }, incremental.restoreState(s)) }] },
   ],
 });
 const snapshot = mtf.next(candle); // { "5m": { sma20: ... } }
@@ -1186,10 +1189,10 @@ const snapshot = mtf.next(candle); // { "5m": { sma20: ... } }
 ```typescript
 import { streaming, incremental } from 'trendcraft';
 
-const sessionOpts = {
+const sessionOpts: streaming.SessionOptions = {
   intervalMs: 60_000,
   pipeline: {
-    indicators: [{ name: 'rsi', create: () => incremental.createRsi({ period: 14 }) }],
+    indicators: [{ name: 'rsi', create: (s) => incremental.createRsi({ period: 14 }, incremental.restoreState(s)) }],
     entry: streaming.rsiBelow(30),
     exit: streaming.rsiAbove(70),
   },
@@ -1269,7 +1272,7 @@ const managed = streaming.createManagedSession(
   {
     intervalMs: 60_000,
     pipeline: {
-      indicators: [{ name: 'rsi', create: () => incremental.createRsi({ period: 14 }) }],
+      indicators: [{ name: 'rsi', create: (s) => incremental.createRsi({ period: 14 }, incremental.restoreState(s)) }],
       entry: streaming.rsiBelow(30),
       exit: streaming.rsiAbove(70),
     },
@@ -1301,7 +1304,7 @@ import type { TradeSignal } from 'trendcraft';
 const emitter = streaming.createSignalEmitter({
   intervalMs: 60000,
   pipeline: {
-    indicators: [{ name: 'rsi', create: () => incremental.createRsi({ period: 14 }) }],
+    indicators: [{ name: 'rsi', create: (s) => incremental.createRsi({ period: 14 }, incremental.restoreState(s)) }],
     entry: streaming.rsiBelow(30),
     exit: streaming.rsiAbove(70),
   },

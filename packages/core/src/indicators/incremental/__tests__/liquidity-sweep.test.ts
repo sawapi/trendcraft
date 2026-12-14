@@ -12,9 +12,10 @@
  *  - peek() does not mutate state.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import type { NormalizedCandle } from "../../../types";
 import { liquiditySweep } from "../../smc/liquidity-sweep";
+import type { LiquiditySweepState, SwingLevel } from "..";
 import { createLiquiditySweep } from "../smc/liquidity-sweep";
 
 function generateCandles(count: number): NormalizedCandle[] {
@@ -270,5 +271,27 @@ describe("createLiquiditySweep", () => {
     const ref = createLiquiditySweep(opts);
     for (const c of warmUp) ref.next(c);
     expect(JSON.stringify(live.getState())).toBe(JSON.stringify(ref.getState()));
+  });
+});
+
+describe("liquidity sweep: public state types", () => {
+  it("exports SwingLevel, the type of the tracked swing levels in the state", () => {
+    expectTypeOf<LiquiditySweepState["recentSwingHigh"]>().toEqualTypeOf<SwingLevel | null>();
+    expectTypeOf<LiquiditySweepState["recentSwingLow"]>().toEqualTypeOf<SwingLevel | null>();
+
+    const live = createLiquiditySweep({ swingPeriod: 3 });
+    const levels: SwingLevel[] = [];
+    for (const c of generateCandles(100)) {
+      live.next(c);
+      const { recentSwingHigh, recentSwingLow } = live.getState().state;
+      if (recentSwingHigh) levels.push(recentSwingHigh);
+      if (recentSwingLow) levels.push(recentSwingLow);
+    }
+    expect(levels.length).toBeGreaterThan(0);
+    expect(levels[0]).toEqual({
+      level: expect.any(Number),
+      index: expect.any(Number),
+      time: expect.any(Number),
+    });
   });
 });

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed — published files referred to missing source maps
+
+The published JavaScript and declaration files ended in
+`//# sourceMappingURL=*.map` comments (30 of the 41 files in the package),
+but no `.map` file is published. The build no longer emits source maps or
+declaration maps, so the comments are gone.
+
 ### Changed — `detect_signal` with `bollingerSqueeze` returns one event per squeeze
 
 With trendcraft's next release, `bollingerSqueeze` reports each squeeze

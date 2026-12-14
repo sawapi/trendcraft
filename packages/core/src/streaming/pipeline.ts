@@ -9,13 +9,13 @@
  * @example
  * ```ts
  * import { streaming } from 'trendcraft';
- * import { createRsi, createSma } from 'trendcraft/incremental';
+ * import { createRsi, createSma, restoreState } from 'trendcraft/incremental';
  * const { createPipeline } = streaming;
  *
  * const pipeline = createPipeline({
  *   indicators: [
- *     { name: 'rsi', create: () => createRsi({ period: 14 }) },
- *     { name: 'sma20', create: () => createSma({ period: 20 }) },
+ *     { name: 'rsi', create: (s) => createRsi({ period: 14 }, restoreState(s)) },
+ *     { name: 'sma20', create: (s) => createSma({ period: 20 }, restoreState(s)) },
  *   ],
  *   entry: rsiBelow(30),
  *   exit: rsiAbove(70),
@@ -131,7 +131,7 @@ function evaluate(
  * ```ts
  * const pipeline = createPipeline({
  *   indicators: [
- *     { name: 'rsi', create: () => createRsi({ period: 14 }) },
+ *     { name: 'rsi', create: (s) => createRsi({ period: 14 }, restoreState(s)) },
  *   ],
  *   entry: rsiBelow(30),
  * });

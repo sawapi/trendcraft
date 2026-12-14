@@ -16,7 +16,7 @@
  *   intervalMs: 60_000,
  *   symbols: ["AAPL", "MSFT"],
  *   pipeline: {
- *     indicators: [{ name: "rsi", create: () => inc.createRsi({ period: 14 }) }],
+ *     indicators: [{ name: "rsi", create: (s) => inc.createRsi({ period: 14 }, inc.restoreState(s)) }],
  *     entry: streaming.rsiBelow(30),
  *     exit: streaming.rsiAbove(70),
  *   },

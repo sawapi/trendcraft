@@ -319,7 +319,18 @@ export type StreamingCondition =
 export type PipelineIndicatorConfig = {
   /** Key name in the snapshot (e.g., "rsi14", "sma20") */
   name: string;
-  /** Factory function that creates the incremental indicator, optionally restoring from saved state */
+  /**
+   * Factory function that creates the incremental indicator, optionally restoring from saved state.
+   *
+   * When `createPipeline`, `createStreamingMtf` or `createTradingSession` resumes
+   * from a saved state, `create` receives this indicator's saved state
+   * (`undefined` otherwise) and must restore it:
+   * `create: (s) => createSma({ period: 20 }, restoreState(s))`. A factory that
+   * ignores it (`create: () => createSma({ period: 20 })`) starts the indicator
+   * over, so it warms up again after every restore. `createStreamingMtf().peek()`
+   * also calls `create` with a copy of the current state for a throwaway instance,
+   * so a factory must have no side effects.
+   */
   create: (fromState?: unknown) => {
     // biome-ignore lint/suspicious/noExplicitAny: indicator values are heterogeneous
     next(candle: NormalizedCandle): { value: any };

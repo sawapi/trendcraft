@@ -62,6 +62,38 @@ on New Year's Eve, and `lossCarryforwardYears` if your tax rules limit the
 carryforward. Code that recomputed tax from `Trade.return` can read
 `Trade.tax` instead; note it can be negative.
 
+### Fixed — published files referred to missing source maps; `SwingLevel` is exported
+
+The published JavaScript and declaration files ended in
+`//# sourceMappingURL=*.map` comments (1,116 of the 1,145 files in the
+packed package), but no `.map` file is published, so tools that follow
+them found nothing. The build no longer emits source maps or declaration maps, so the
+comments are gone; the published file list is unchanged.
+
+`LiquiditySweepState` referred to a `SwingLevel` type that was not
+exported, so the type of the state's `recentSwingHigh` / `recentSwingLow`
+could not be imported by name; it was reachable only indirectly, as
+`LiquiditySweepState["recentSwingHigh"]`. `SwingLevel` is now exported from `trendcraft/incremental` (and
+`incremental.SwingLevel`).
+
+### Fixed — docs: streaming examples discarded the state restored from `fromState`
+
+The `createPipeline`, `createStreamingMtf`, `createTradingSession`,
+`createGuardedSession` and `createManagedSession` examples wrote indicator
+factories as `create: () => createSma({ period: 20 })`. On resume from
+`fromState` these factories receive each indicator's saved state, and that
+form drops it: a restored pipeline's SMA(5) read `null` on the next candle
+instead of continuing, and `createStreamingMtf().peek()` at a period change
+left out the period just completed.
+
+The examples in the API docs, cookbook, `llms.txt`, `llms-full.txt`, the
+quick-start example and the JSDoc now use
+`create: (s) => createSma({ period: 20 }, restoreState(s))`, and
+`PipelineIndicatorConfig.create` documents that it receives the saved state
+and must have no side effects. The `createSignalEmitter` example, which has
+no `fromState`, uses the same form for consistency. A test now fails if a
+documented example drops the state again. The code is unchanged.
+
 ### Fixed — docs: `hmmRegimes()` values at past bars use later bars
 
 The manifest recommended `hmmRegimes()` for strategy gating and described
