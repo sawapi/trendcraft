@@ -155,6 +155,7 @@
     "@size-limit/file": "^14.3.0",
     "@vitest/coverage-v8": "^5.0.5",
     "size-limit": "^14.3.0",
+    "ta-lib": "0.8.4",
     "vite": "^8.3.5",
     "vite-plugin-dts": "^5.1.2",
     "vitest": "^5.1.0"
