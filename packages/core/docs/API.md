@@ -3271,7 +3271,19 @@ TrendCraft provides options to prevent look-ahead bias in backtests:
 | Mode | Description | Look-Ahead Bias |
 |------|-------------|-----------------|
 | `'close-only'` | Check only against close price (default, recommended) | No |
-| `'intraday'` | Check against high/low within the bar (legacy) | Yes |
+| `'intraday'` | Check against high/low within the bar | No, but the order of the high and low is unknown |
+
+In `'intraday'` mode a stop, take-profit, trailing or breakeven exit fills on
+the bar whose high or low reaches it, at its price, in both fill modes: the
+price was set before the bar traded. `fillMode: 'next-bar-open'` delays only
+what is decided at a close: entries, signal and time exits, margin calls, and
+every exit in `'close-only'` mode. When one bar reaches both a stop (trailing
+and breakeven stops included) and a target, the stop fills; of several stops,
+the one nearest to the price. Margin is judged at the close, on what the bar
+left open.
+
+The trade's `mfe` and `mae` count the exit bar only from its open to the exit
+price, since the rest of its range may have come after the exit.
 
 In `'intraday'` mode a stop on a bar that opens beyond it (a gap) fills at
 the open, not at the stop price. A take-profit on a bar that gaps past it

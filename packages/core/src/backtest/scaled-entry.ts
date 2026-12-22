@@ -38,7 +38,11 @@ import {
   checkStopTriggerDirectional,
   favorableOffset,
   favorablePrice,
+  fillsIntrabar,
+  firstStopReached,
+  firstTargetReached,
   orderSides,
+  type PriceExit,
   settleClose,
   trailingAnchor,
 } from "./engine-utils";
@@ -586,9 +590,7 @@ export function runBacktestScaled(
       const deferFold = slTpMode === "intraday";
       if (!deferFold) foldBar(position);
 
-      let shouldExit = false;
-      let exitPrice = candle.close;
-      let exitReason: ExitReason = "signal";
+      let exit: PriceExit | null = null;
 
       // Get current ATR value for ATR-based risk management. In `intraday`
       // mode this is the previous bar's ATR (see atrKnownForTriggers).
@@ -601,61 +603,68 @@ export function runBacktestScaled(
         }
       }
 
-      // Stop loss check (using average entry price)
-      if (stopLoss !== undefined) {
-        const stopLossPrice = adversePrice(position.avgEntryPrice, stopLoss, dir);
-        const triggered = checkStopTriggerDirectional(candle, stopLossPrice, slTpMode, dir);
-        if (triggered) {
-          shouldExit = true;
-          exitPrice = triggered.price;
-          exitReason = "stopLoss";
-        }
-      }
+      const stopHit = (price: number, reason: ExitReason): PriceExit | null => {
+        const hit = checkStopTriggerDirectional(candle, price, slTpMode, dir);
+        return hit && { price: hit.price, reason };
+      };
+      const targetHit = (price: number): PriceExit | null => {
+        const hit = checkProfitTriggerDirectional(candle, price, slTpMode, dir);
+        return hit && { price: hit.price, reason: "takeProfit" };
+      };
 
-      // ATR-based stop loss
-      if (!shouldExit && currentAtr !== null && atrRisk?.atrStopMultiplier !== undefined) {
-        const atrStopPrice = adverseOffset(
-          position.avgEntryPrice,
-          currentAtr * atrRisk.atrStopMultiplier,
-          dir,
-        );
-        const triggered = checkStopTriggerDirectional(candle, atrStopPrice, slTpMode, dir);
-        if (triggered) {
-          shouldExit = true;
-          exitPrice = triggered.price;
-          exitReason = "stopLoss";
-        }
-      }
+      // Levels hang from the average entry price
+      const { avgEntryPrice } = position;
+      const lossStop = firstStopReached(
+        [
+          stopLoss !== undefined
+            ? stopHit(adversePrice(avgEntryPrice, stopLoss, dir), "stopLoss")
+            : null,
+          currentAtr !== null && atrRisk?.atrStopMultiplier !== undefined
+            ? stopHit(
+                adverseOffset(avgEntryPrice, currentAtr * atrRisk.atrStopMultiplier, dir),
+                "stopLoss",
+              )
+            : null,
+        ],
+        dir,
+      );
+      const anchor = trailingAnchor(position, dir);
+      const trailingHit = firstStopReached(
+        [
+          trailingStop !== undefined
+            ? stopHit(adversePrice(anchor, trailingStop, dir), "trailing")
+            : null,
+          currentAtr !== null && atrRisk?.atrTrailingMultiplier !== undefined
+            ? stopHit(
+                adverseOffset(anchor, currentAtr * atrRisk.atrTrailingMultiplier, dir),
+                "trailing",
+              )
+            : null,
+        ],
+        dir,
+      );
 
-      // Take profit check
-      if (!shouldExit && takeProfit !== undefined) {
-        const takeProfitPrice = favorablePrice(position.avgEntryPrice, takeProfit, dir);
-        const triggered = checkProfitTriggerDirectional(candle, takeProfitPrice, slTpMode, dir);
-        if (triggered) {
-          shouldExit = true;
-          exitPrice = triggered.price;
-          exitReason = "takeProfit";
-        }
-      }
+      // In `intraday` mode every stop comes before every target (mirrors the
+      // single-entry engine)
+      exit = slTpMode === "intraday" ? firstStopReached([lossStop, trailingHit], dir) : lossStop;
 
-      // ATR-based take profit
-      if (!shouldExit && currentAtr !== null && atrRisk?.atrTakeProfitMultiplier !== undefined) {
-        const atrTpPrice = favorableOffset(
-          position.avgEntryPrice,
-          currentAtr * atrRisk.atrTakeProfitMultiplier,
-          dir,
-        );
-        const triggered = checkProfitTriggerDirectional(candle, atrTpPrice, slTpMode, dir);
-        if (triggered) {
-          shouldExit = true;
-          exitPrice = triggered.price;
-          exitReason = "takeProfit";
-        }
-      }
+      exit ??= firstTargetReached(
+        [
+          takeProfit !== undefined
+            ? targetHit(favorablePrice(avgEntryPrice, takeProfit, dir))
+            : null,
+          currentAtr !== null && atrRisk?.atrTakeProfitMultiplier !== undefined
+            ? targetHit(
+                favorableOffset(avgEntryPrice, currentAtr * atrRisk.atrTakeProfitMultiplier, dir),
+              )
+            : null,
+        ],
+        dir,
+      );
 
       // Partial take profit (on entire scaled position; executes immediately
       // at the trigger price, mirroring the single-entry engine)
-      if (!shouldExit && partialTakeProfit && !position.partialTaken) {
+      if (exit === null && partialTakeProfit && !position.partialTaken) {
         const partialThresholdPrice = favorablePrice(
           position.avgEntryPrice,
           partialTakeProfit.threshold,
@@ -716,35 +725,12 @@ export function runBacktestScaled(
         continue;
       }
 
-      // Trailing stop check
-      if (!shouldExit && trailingStop !== undefined) {
-        const trailingStopPrice = adversePrice(trailingAnchor(position, dir), trailingStop, dir);
-        const triggered = checkStopTriggerDirectional(candle, trailingStopPrice, slTpMode, dir);
-        if (triggered) {
-          shouldExit = true;
-          exitPrice = triggered.price;
-          exitReason = "trailing";
-        }
-      }
-
-      // ATR-based trailing stop
-      if (!shouldExit && currentAtr !== null && atrRisk?.atrTrailingMultiplier !== undefined) {
-        const atrTrailPrice = adverseOffset(
-          trailingAnchor(position, dir),
-          currentAtr * atrRisk.atrTrailingMultiplier,
-          dir,
-        );
-        const triggered = checkStopTriggerDirectional(candle, atrTrailPrice, slTpMode, dir);
-        if (triggered) {
-          shouldExit = true;
-          exitPrice = triggered.price;
-          exitReason = "trailing";
-        }
-      }
+      // Already checked in `intraday` mode
+      exit ??= trailingHit;
 
       // Signal-based exit condition
       if (
-        !shouldExit &&
+        exit === null &&
         evaluateCondition(
           exitCondition as ExtendedCondition,
           indicators,
@@ -754,18 +740,18 @@ export function runBacktestScaled(
           mtfContext,
         )
       ) {
-        shouldExit = true;
-        exitPrice = candle.close;
-        exitReason = "signal";
+        exit = { price: candle.close, reason: "signal" };
       }
 
-      if (shouldExit) {
-        if (fillMode === "same-bar-close") {
-          closeFullPosition(position, exitPrice, candle.time, exitReason, true);
+      if (exit !== null) {
+        // An intraday stop or target fills at its price on this bar in either
+        // fill mode (see fillsIntrabar).
+        if (fillMode === "same-bar-close" || fillsIntrabar(exit.reason, slTpMode)) {
+          closeFullPosition(position, exit.price, candle.time, exit.reason, true);
           position = null;
         } else {
           // next-bar-open mode: queue exit; it fills at the next bar's open
-          pendingExit = { exitReason };
+          pendingExit = { exitReason: exit.reason };
         }
       } else if (
         pendingTranche === null &&

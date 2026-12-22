@@ -30,6 +30,73 @@ import type { TaxLedger } from "./tax";
 
 export const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
+/** Exits placed at a price before the bar, as opposed to decided at its close. */
+const PRICE_EXITS: ReadonlySet<ExitReason> = new Set<ExitReason>([
+  "stopLoss",
+  "takeProfit",
+  "trailing",
+  "breakeven",
+]);
+
+/**
+ * Whether an exit fills during the bar that triggers it.
+ *
+ * With `slTpMode: "intraday"` a stop, take profit, trailing or breakeven exit
+ * is an order resting at a known price, so it fills when the bar reaches that
+ * price, whatever the fill mode. `next-bar-open` delays only decisions made at
+ * a close: signals, time exits, margin calls, and every exit in `close-only`
+ * mode.
+ */
+export function fillsIntrabar(reason: ExitReason | undefined, slTpMode: SlTpMode): boolean {
+  return slTpMode === "intraday" && reason !== undefined && PRICE_EXITS.has(reason);
+}
+
+/** A stop or target the bar reached, with the price it fills at. */
+export type PriceExit = { price: number; reason: ExitReason };
+
+/**
+ * The stop a bar reached first. A long's price falls through the highest stop
+ * first and a short's rises through the lowest, whatever path it took. Equal
+ * prices keep the list's order; in `close-only` mode all are the close.
+ */
+export function firstStopReached(
+  hits: readonly (PriceExit | null)[],
+  direction: PositionDirection,
+): PriceExit | null {
+  let first: PriceExit | null = null;
+  for (const hit of hits) {
+    if (hit === null) continue;
+    if (
+      first === null ||
+      (direction === "short" ? hit.price < first.price : hit.price > first.price)
+    ) {
+      first = hit;
+    }
+  }
+  return first;
+}
+
+/** The target a bar reached first: the nearest one, so the mirror of {@link firstStopReached}. */
+export function firstTargetReached(
+  hits: readonly (PriceExit | null)[],
+  direction: PositionDirection,
+): PriceExit | null {
+  return firstStopReached(hits, direction === "short" ? "long" : "short");
+}
+
+/**
+ * The part of a bar known to be held by a position that left it at `price`:
+ * from the open to the exit. The rest of the range may have come after.
+ */
+export function clampCandleToExit(candle: NormalizedCandle, price: number): NormalizedCandle {
+  return {
+    ...candle,
+    high: Math.max(candle.open, price),
+    low: Math.min(candle.open, price),
+    close: price,
+  };
+}
+
 const FILL_MODES = keywords<FillMode>()(["same-bar-close", "next-bar-open"]);
 const SL_TP_MODES = keywords<SlTpMode>()(["intraday", "close-only"]);
 const TIMES_IN_FORCE = keywords<TimeInForce>()(["day", "gtc", "ioc", "fok", "opg", "cls"]);
