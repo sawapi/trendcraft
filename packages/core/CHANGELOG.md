@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Breaking — ICT sessions and kill zones follow New York daylight saving time
+
+`getIctSessions()` and `getIctKillZones()` returned the windows in UTC,
+converted from New York time with a fixed 5-hour offset. During daylight
+saving time, about 65% of the year, every window was one hour late on the New
+York clock: in July, NY AM ran 09:30-12:00 instead of 08:30-11:00.
+
+Both now return the windows in New York time with `timezone:
+"America/New_York"`, so they keep their New York hours all year. This changes
+the defaults of `detectSessions()`, `killZones()`, `sessionStats()` and
+`sessionBreakout()` for bars in daylight saving time; bars in standard time
+give the same result as before.
+
+Migration: code that reads `startHour` or `endHour` from these presets gets
+New York hours instead of UTC. To keep the old windows, pass your own
+definitions with the UTC hours and no `timezone`.
+
 ### Fixed — `mfi()` and `cci()` read floating-point rounding as a price move
 
 Two bars can have the same typical price while the computed values differ in

@@ -2153,24 +2153,24 @@ if (lastFvg.newFvg) {
 
 ### Session / Kill Zones
 
-ICT-standard session detection, kill zone identification, session statistics, and session breakout detection. All times are in UTC (ET = UTC-5, DST ignored).
+ICT-standard session detection, kill zone identification, session statistics, and session breakout detection. The ICT presets are defined in New York time and follow its daylight saving time.
 
 #### `getIctSessions()`
 
-Returns the 4 standard ICT sessions in UTC.
+Returns the 4 standard ICT sessions, in New York time (`timezone: "America/New_York"`).
 
 ```typescript
 const sessions = getIctSessions();
-// [{ name: 'Asia', startHour: 0, startMinute: 0, endHour: 5, endMinute: 0 },
-//  { name: 'London', startHour: 7, ... }, { name: 'NY AM', ... }, { name: 'NY PM', ... }]
+// [{ name: 'Asia', startHour: 19, startMinute: 0, endHour: 0, endMinute: 0, timezone: 'America/New_York' },
+//  { name: 'London', startHour: 2, ... }, { name: 'NY AM', ... }, { name: 'NY PM', ... }]
 ```
 
-| Session | UTC Time | ET Time | Characteristics |
-|---------|----------|---------|----------------|
-| Asia | 00:00-05:00 | 19:00-00:00 | Low liquidity, range formation |
-| London | 07:00-10:00 | 02:00-05:00 | European entry, fakeouts |
-| NY AM | 13:30-16:00 | 08:30-11:00 | Maximum liquidity |
-| NY PM | 18:30-21:00 | 13:30-16:00 | Reversals common |
+| Session | New York Time | UTC, winter | UTC, summer | Characteristics |
+|---------|---------------|-------------|-------------|----------------|
+| Asia | 19:00-00:00 | 00:00-05:00 | 23:00-04:00 | Low liquidity, range formation |
+| London | 02:00-05:00 | 07:00-10:00 | 06:00-09:00 | European entry, fakeouts |
+| NY AM | 08:30-11:00 | 13:30-16:00 | 12:30-15:00 | Maximum liquidity |
+| NY PM | 13:30-16:00 | 18:30-21:00 | 17:30-20:00 | Reversals common |
 
 ---
 
@@ -2245,19 +2245,19 @@ interface SessionStatsValue {
 
 #### `getIctKillZones()`
 
-Returns the 4 standard ICT Kill Zones in UTC with characteristic descriptions.
+Returns the 4 standard ICT Kill Zones, in New York time (`timezone: "America/New_York"`), with characteristic descriptions.
 
 ```typescript
 const zones = getIctKillZones();
 // [{ name: 'Asian KZ', ..., characteristic: 'Range formation, accumulation' }, ...]
 ```
 
-| Kill Zone | UTC Time | Characteristic |
-|-----------|----------|---------------|
-| Asian KZ | 00:00-05:00 | Range formation, accumulation |
-| London Open KZ | 07:00-09:00 | Fakeouts, stop hunts, initial move |
-| NY Open KZ | 12:00-14:00 | Maximum liquidity, strongest moves |
-| London Close KZ | 15:00-17:00 | Reversals, profit taking |
+| Kill Zone | New York Time | UTC, winter | UTC, summer | Characteristic |
+|-----------|---------------|-------------|-------------|---------------|
+| Asian KZ | 19:00-00:00 | 00:00-05:00 | 23:00-04:00 | Range formation, accumulation |
+| London Open KZ | 02:00-04:00 | 07:00-09:00 | 06:00-08:00 | Fakeouts, stop hunts, initial move |
+| NY Open KZ | 07:00-09:00 | 12:00-14:00 | 11:00-13:00 | Maximum liquidity, strongest moves |
+| London Close KZ | 10:00-12:00 | 15:00-17:00 | 14:00-16:00 | Reversals, profit taking |
 
 ---
 

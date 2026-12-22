@@ -2,10 +2,10 @@
  * Session Definition and Detection
  *
  * Defines trading sessions (ICT standard or custom) and detects
- * which session each candle belongs to based on UTC time.
+ * which session each candle belongs to.
  *
- * Note: All times are in UTC. ICT sessions are converted from ET (UTC-5).
- * DST is ignored for simplicity — sessions use fixed UTC offsets.
+ * Each definition is read in its own `timezone` (UTC when unset). The ICT
+ * sessions are in New York time, daylight saving included.
  */
 
 import { ensureNormalized } from "../../core/normalize";
@@ -24,15 +24,15 @@ export type SessionBreak = {
 };
 
 /**
- * Definition of a trading session with start/end times in UTC
+ * Definition of a trading session, with start/end times in `timezone`
  */
 export type SessionDefinition = {
   name: string;
-  /** Start hour in UTC (0-23) */
+  /** Start hour (0-23) */
   startHour: number;
   /** Start minute (0-59) */
   startMinute: number;
-  /** End hour in UTC (0-23) */
+  /** End hour (0-23) */
   endHour: number;
   /** End minute (0-59) */
   endMinute: number;
@@ -69,47 +69,32 @@ export type SessionInfo = {
 };
 
 /**
- * Returns the standard ICT sessions in UTC (converted from ET, UTC-5).
+ * Returns the standard ICT sessions, in New York time.
  *
- * - Asia: 00:00-05:00 UTC (19:00-00:00 ET)
- * - London: 07:00-10:00 UTC (02:00-05:00 ET)
- * - NY AM: 13:30-16:00 UTC (08:30-11:00 ET)
- * - NY PM: 18:30-21:00 UTC (13:30-16:00 ET)
+ * - Asia: 19:00-00:00
+ * - London: 02:00-05:00
+ * - NY AM: 08:30-11:00
+ * - NY PM: 13:30-16:00
  *
- * Note: DST is ignored; times use fixed UTC-5 offset.
+ * The windows are defined on the New York clock (`timezone:
+ * "America/New_York"`), so they move by an hour in UTC with daylight saving
+ * time: NY AM is 13:30-16:00 UTC in winter and 12:30-15:00 UTC in summer.
  *
  * @returns Array of ICT session definitions
  *
  * @example
  * ```ts
  * const sessions = getIctSessions();
- * // [{ name: "Asia", startHour: 0, ... }, ...]
+ * // [{ name: "Asia", startHour: 19, ..., timezone: "America/New_York" }, ...]
  * ```
  */
 export function getIctSessions(): SessionDefinition[] {
+  const timezone = "America/New_York";
   return [
-    { name: "Asia", startHour: 0, startMinute: 0, endHour: 5, endMinute: 0 },
-    {
-      name: "London",
-      startHour: 7,
-      startMinute: 0,
-      endHour: 10,
-      endMinute: 0,
-    },
-    {
-      name: "NY AM",
-      startHour: 13,
-      startMinute: 30,
-      endHour: 16,
-      endMinute: 0,
-    },
-    {
-      name: "NY PM",
-      startHour: 18,
-      startMinute: 30,
-      endHour: 21,
-      endMinute: 0,
-    },
+    { name: "Asia", startHour: 19, startMinute: 0, endHour: 0, endMinute: 0, timezone },
+    { name: "London", startHour: 2, startMinute: 0, endHour: 5, endMinute: 0, timezone },
+    { name: "NY AM", startHour: 8, startMinute: 30, endHour: 11, endMinute: 0, timezone },
+    { name: "NY PM", startHour: 13, startMinute: 30, endHour: 16, endMinute: 0, timezone },
   ];
 }
 
@@ -187,7 +172,7 @@ export function defineSession(
 }
 
 /**
- * Check if a given UTC time (hour + minute) is within a session.
+ * Check if a time (hour + minute, in the session's timezone) is within a session.
  * Handles both normal sessions (start < end) and midnight-crossing sessions.
  */
 export function isInSession(hour: number, minute: number, session: SessionDefinition): boolean {
@@ -471,7 +456,7 @@ function isInTimeWindow(
 /**
  * Detect which session each candle belongs to.
  *
- * For each candle, determines the matching session based on UTC time.
+ * For each candle, determines the matching session in that session's timezone.
  * Tracks session open/high/low, resetting when session changes.
  * If a candle falls outside all sessions, session fields are null.
  *

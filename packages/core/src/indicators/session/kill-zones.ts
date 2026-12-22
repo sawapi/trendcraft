@@ -7,7 +7,8 @@
  * Kill Zones are specific time windows where institutional activity
  * is expected to be highest, leading to predictable price behavior.
  *
- * Note: All times are in UTC. DST is ignored (fixed UTC-5 offset).
+ * Each zone is read in its own `timezone` (UTC when unset). The ICT zones are
+ * in New York time, daylight saving included.
  */
 
 import { ensureNormalized } from "../../core/normalize";
@@ -21,11 +22,11 @@ import { getTzHourMinute } from "./tz-utils";
 export type KillZoneDefinition = {
   /** Kill zone name */
   name: string;
-  /** Start hour in UTC (0-23) */
+  /** Start hour (0-23) */
   startHour: number;
   /** Start minute (0-59) */
   startMinute: number;
-  /** End hour in UTC (0-23) */
+  /** End hour (0-23) */
   endHour: number;
   /** End minute (0-59) */
   endMinute: number;
@@ -48,56 +49,63 @@ export type KillZoneValue = {
 };
 
 /**
- * Returns the standard ICT Kill Zones in UTC (converted from ET, UTC-5).
+ * Returns the standard ICT Kill Zones, in New York time.
  *
- * - Asian KZ: 00:00-05:00 UTC — Range formation, accumulation
- * - London Open KZ: 07:00-09:00 UTC — Fakeouts, stop hunts, initial move
- * - NY Open KZ: 12:00-14:00 UTC — Maximum liquidity, strongest moves
- * - London Close KZ: 15:00-17:00 UTC — Reversals, profit taking
+ * - Asian KZ: 19:00-00:00 — Range formation, accumulation
+ * - London Open KZ: 02:00-04:00 — Fakeouts, stop hunts, initial move
+ * - NY Open KZ: 07:00-09:00 — Maximum liquidity, strongest moves
+ * - London Close KZ: 10:00-12:00 — Reversals, profit taking
  *
- * Note: DST is ignored; times use fixed UTC-5 offset.
+ * The windows are defined on the New York clock (`timezone:
+ * "America/New_York"`), so they move by an hour in UTC with daylight saving
+ * time: NY Open is 12:00-14:00 UTC in winter and 11:00-13:00 UTC in summer.
  *
  * @returns Array of ICT kill zone definitions
  *
  * @example
  * ```ts
  * const zones = getIctKillZones();
- * // [{ name: "Asian KZ", startHour: 0, ..., characteristic: "Range formation, accumulation" }, ...]
+ * // [{ name: "Asian KZ", startHour: 19, ..., timezone: "America/New_York" }, ...]
  * ```
  */
 export function getIctKillZones(): KillZoneDefinition[] {
+  const timezone = "America/New_York";
   return [
     {
       name: "Asian KZ",
-      startHour: 0,
+      startHour: 19,
       startMinute: 0,
-      endHour: 5,
+      endHour: 0,
       endMinute: 0,
       characteristic: "Range formation, accumulation",
+      timezone,
     },
     {
       name: "London Open KZ",
+      startHour: 2,
+      startMinute: 0,
+      endHour: 4,
+      endMinute: 0,
+      characteristic: "Fakeouts, stop hunts, initial move",
+      timezone,
+    },
+    {
+      name: "NY Open KZ",
       startHour: 7,
       startMinute: 0,
       endHour: 9,
       endMinute: 0,
-      characteristic: "Fakeouts, stop hunts, initial move",
-    },
-    {
-      name: "NY Open KZ",
-      startHour: 12,
-      startMinute: 0,
-      endHour: 14,
-      endMinute: 0,
       characteristic: "Maximum liquidity, strongest moves",
+      timezone,
     },
     {
       name: "London Close KZ",
-      startHour: 15,
+      startHour: 10,
       startMinute: 0,
-      endHour: 17,
+      endHour: 12,
       endMinute: 0,
       characteristic: "Reversals, profit taking",
+      timezone,
     },
   ];
 }
@@ -105,7 +113,8 @@ export function getIctKillZones(): KillZoneDefinition[] {
 /**
  * Detect whether each candle falls within an ICT Kill Zone.
  *
- * For each candle, checks its UTC time against all defined kill zones.
+ * For each candle, checks its time against all defined kill zones, each in its
+ * own timezone.
  * Returns the first matching zone (zones should not overlap in standard ICT definitions).
  *
  * @param candles - Array of candles (raw or normalized)

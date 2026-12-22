@@ -139,11 +139,11 @@ const bt = TrendCraft.from(candles)
 - `fairValueGap(candles, opts?)` — Fair Value Gap (FVG)
 
 ### Session / Kill Zones
-- `detectSessions(candles, opts?)` — Detect trading sessions (Tokyo, London, New York)
+- `detectSessions(candles, opts?)` — Detect trading sessions (default: ICT Asia, London, NY AM, NY PM)
 - `killZones(candles, opts?)` — ICT Kill Zone detection with high-probability windows
 - `sessionBreakout(candles, opts?)` — Session high/low breakout signals
 - `sessionStats(candles, opts?)` — Session performance analytics
-- `getIctSessions()` / `getIctKillZones()` — ICT session/kill zone presets
+- `getIctSessions()` / `getIctKillZones()` — ICT session/kill zone presets, in New York time (DST included)
 - `getJpxSessions()` / `getHkexSessions()` — Asia-market session presets with lunch breaks
 - `SessionDefinition.breaks?: SessionBreak[]` — intra-session breaks (e.g. JPX/HKEX lunch). Bars inside a break report `inSession: false`; `barIndex` does not advance
 - `SessionDefinition.timezone?: string` — IANA timezone (e.g. `"America/New_York"`, `"Asia/Tokyo"`); DST handled via `Intl.DateTimeFormat`. `KillZoneDefinition.timezone` accepts the same field

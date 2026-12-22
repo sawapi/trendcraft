@@ -381,7 +381,7 @@ Fair Value Gap. Options: `minGapPercent` (default 0), `minGapAtr` (minimum gap h
 ## Indicators — Session / Kill Zones
 
 ### `detectSessions(candles, sessions?)`
-Detect trading sessions (Tokyo, London, New York, custom). Takes an optional `SessionDefinition[]`. Returns `Series<SessionInfo>`.
+Detect trading sessions (default: ICT Asia, London, NY AM, NY PM). Takes an optional `SessionDefinition[]`. Returns `Series<SessionInfo>`.
 
 ### `killZones(candles, zones?)`
 ICT Kill Zone detection (takes an optional `KillZoneDefinition[]`) — identifies high-probability trading windows within sessions.
@@ -393,7 +393,7 @@ Session high/low breakout signals.
 Session performance analytics — range, volume, directional bias per session. Returns `SessionStatsValue[]` (one entry per session, not a time series).
 
 ### `getIctSessions()` / `getIctKillZones()`
-Preset ICT session definitions and kill zone windows.
+Preset ICT session definitions and kill zone windows, in New York time (`timezone: "America/New_York"`, DST included).
 
 ```typescript
 import {
