@@ -101,6 +101,9 @@ importers:
       size-limit:
         specifier: ^14.3.0
         version: 14.3.0
+      ta-lib:
+        specifier: 0.8.4
+        version: 0.8.4
       vite:
         specifier: ^8.3.5
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)
@@ -1541,6 +1544,10 @@ packages:
   supports-preserve-symlinks-flag@1.0.0:
     resolution: {integrity: sha512-ot0WnXS9fgdkgIcePe6RHNk1WA8+muPa6cSjeR3V8K27q9BB1rTE3R1p7Hv0z1ZyAc8s6Vvv8DIyWf681MAt0w==}
     engines: {node: '>= 0.4'}
+
+  ta-lib@0.8.4:
+    resolution: {integrity: sha512-PAyDeaQMaDdgJE4ljg/Y3jD/wUdaajIIR+UaMdyCW+hCl72Seae3Od+gQvQ4aO39bzXQ3/iD0Aq7b4iuhnn6Wg==}
+    engines: {node: '>=22.12.0'}
 
   tinybench@6.2.3:
     resolution: {integrity: sha512-Al01C2JIBnO2CXCAPbpAl6sUiOZHeThGtHYNTa51JRw9PyWOCdr+9Ong05R4qg/Sk3+H645E8ov1h2c58ityNw==}
@@ -3119,6 +3126,8 @@ snapshots:
 
   supports-preserve-symlinks-flag@1.0.0:
     optional: true
+
+  ta-lib@0.8.4: {}
 
   tinybench@6.2.3: {}
 

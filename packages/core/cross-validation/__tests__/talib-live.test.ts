@@ -1,0 +1,182 @@
+/**
+ * Live cross-validation against TA-Lib's official npm package (`ta-lib`, a devDependency):
+ * more periods and more series than the frozen fixtures, with no Python or native TA-Lib install.
+ */
+
+import * as talib from "ta-lib/js";
+import { describe, expect, it } from "vitest";
+import {
+  atr,
+  bollingerBands,
+  cmo,
+  dema,
+  ema,
+  highest,
+  lowest,
+  roc,
+  rsi,
+  sma,
+  standardDeviation,
+  tema,
+  williamsR,
+  wma,
+} from "../../src";
+import type { NormalizedCandle } from "../../src/types";
+import { loadOhlcv } from "./helpers";
+
+/** Seeded random walk with 2-decimal prices, so runs are reproducible and values are not dyadic. */
+function randomCandles(seed: number, length: number): NormalizedCandle[] {
+  let s = seed >>> 0;
+  const rand = () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const round2 = (x: number) => Math.round(x * 100) / 100;
+  const candles: NormalizedCandle[] = [];
+  let close = 100;
+  for (let i = 0; i < length; i++) {
+    const open = close;
+    close = round2(Math.max(1, open * (1 + (rand() - 0.5) * 0.04)));
+    const high = round2(Math.max(open, close) * (1 + rand() * 0.01));
+    const low = round2(Math.min(open, close) * (1 - rand() * 0.01));
+    candles.push({
+      time: 1_700_000_000_000 + i * 86_400_000,
+      open,
+      high,
+      low,
+      close,
+      volume: Math.round(1000 + rand() * 9000),
+    });
+  }
+  return candles;
+}
+
+const DATASETS: [string, NormalizedCandle[]][] = [
+  ["fixture OHLCV", loadOhlcv()],
+  ["random walk A", randomCandles(1, 600)],
+  ["random walk B", randomCandles(2, 600)],
+];
+const PERIODS = [2, 5, 14, 30, 100];
+
+/** TrendCraft's series must be null before TA-Lib's first output and within `tol` (relative) after it. */
+function expectMatchesTalib(
+  label: string,
+  actual: (number | null)[],
+  ta: { begIdx: number; values: ArrayLike<number> },
+  tol = 1e-9,
+): void {
+  const first = ta.values.length > 0 ? ta.begIdx : actual.length;
+  for (let i = 0; i < first; i++) expect(actual[i], `${label} index ${i}`).toBeNull();
+  expect(actual.length, label).toBe(first + ta.values.length);
+  for (let k = 0; k < ta.values.length; k++) {
+    const a = actual[first + k];
+    const b = ta.values[k];
+    expect(a, `${label} index ${first + k}`).not.toBeNull();
+    expect(
+      Math.abs((a as number) - b),
+      `${label} index ${first + k}: ${a} vs ${b}`,
+    ).toBeLessThanOrEqual(tol * Math.max(1, Math.abs(b)));
+  }
+}
+
+const values = (series: { value: number | null }[]) => series.map((p) => p.value);
+
+describe.each(DATASETS)("live TA-Lib cross-validation (%s)", (_name, candles) => {
+  const close = candles.map((c) => c.close);
+  const hlc = {
+    high: candles.map((c) => c.high),
+    low: candles.map((c) => c.low),
+    close,
+  };
+
+  it.each(PERIODS)("close-based averages and oscillators, period %d", (period) => {
+    expectMatchesTalib(
+      "sma",
+      values(sma(candles, { period })),
+      talib.sma(close, { timePeriod: period }),
+    );
+    expectMatchesTalib(
+      "ema",
+      values(ema(candles, { period })),
+      talib.ema(close, { timePeriod: period }),
+    );
+    expectMatchesTalib(
+      "wma",
+      values(wma(candles, { period })),
+      talib.wma(close, { timePeriod: period }),
+    );
+    expectMatchesTalib(
+      "dema",
+      values(dema(candles, { period })),
+      talib.dema(close, { timePeriod: period }),
+    );
+    expectMatchesTalib(
+      "tema",
+      values(tema(candles, { period })),
+      talib.tema(close, { timePeriod: period }),
+    );
+    expectMatchesTalib(
+      "rsi",
+      values(rsi(candles, { period })),
+      talib.rsi(close, { timePeriod: period }),
+    );
+    expectMatchesTalib(
+      "cmo",
+      values(cmo(candles, { period })),
+      talib.cmo(close, { timePeriod: period }),
+    );
+    expectMatchesTalib(
+      "roc",
+      values(roc(candles, { period })),
+      talib.roc(close, { timePeriod: period }),
+    );
+    expectMatchesTalib(
+      "standardDeviation",
+      values(standardDeviation(candles, { period })),
+      talib.stddev(close, { timePeriod: period, nbDev: 1 }),
+    );
+  });
+
+  it.each(PERIODS)("high/low/close indicators, period %d", (period) => {
+    expectMatchesTalib(
+      "atr",
+      values(atr(candles, { period })),
+      talib.atr(hlc, { timePeriod: period }),
+    );
+    expectMatchesTalib(
+      "williamsR",
+      values(williamsR(candles, { period })),
+      talib.willr(hlc, { timePeriod: period }),
+    );
+    expectMatchesTalib(
+      "highest",
+      values(highest(candles, period)),
+      talib.max(hlc.high, { timePeriod: period }),
+    );
+    expectMatchesTalib(
+      "lowest",
+      values(lowest(candles, period)),
+      talib.min(hlc.low, { timePeriod: period }),
+    );
+  });
+
+  it.each(PERIODS)("bollingerBands, period %d", (period) => {
+    const bb = bollingerBands(candles, { period, stdDev: 2 });
+    const ta = talib.bbands(close, {
+      timePeriod: period,
+      nbDevUp: 2,
+      nbDevDn: 2,
+      maType: talib.MAType.SMA,
+    });
+    const band = (key: "upper" | "middle" | "lower") => bb.map((p) => p.value[key]);
+    expectMatchesTalib("BB upper", band("upper"), { begIdx: ta.begIdx, values: ta.outUpperBand });
+    expectMatchesTalib("BB middle", band("middle"), {
+      begIdx: ta.begIdx,
+      values: ta.outMiddleBand,
+    });
+    expectMatchesTalib("BB lower", band("lower"), { begIdx: ta.begIdx, values: ta.outLowerBand });
+  });
+});
