@@ -3278,9 +3278,19 @@ the bar whose high or low reaches it, at its price, in both fill modes: the
 price was set before the bar traded. `fillMode: 'next-bar-open'` delays only
 what is decided at a close: entries, signal and time exits, margin calls, and
 every exit in `'close-only'` mode. When one bar reaches both a stop (trailing
-and breakeven stops included) and a target, the stop fills; of several stops,
-the one nearest to the price. Margin is judged at the close, on what the bar
-left open.
+and breakeven stops included) and a target, the stop fills, unless the open
+already reached the target: the open comes first. Of several stops, it is
+the one nearest to the price. Partial take profits, scale-outs and the full
+target fill nearest first, so a bar that reaches the full target sells the
+partial levels on the way. A stop or target that the open already reaches fills
+before a scaled-entry tranche bought at that open. Margin is judged at the
+close, on what the bar left open.
+
+Results can differ from TradingView's strategy tester, for example on two kinds
+of bar. One that reaches both a stop and a target: by default TradingView
+assumes that the price went first to whichever of the high and the low is nearer
+to the open. One that opens beyond a target: TradingView fills at the open. In
+both cases TrendCraft takes the result that is no better.
 
 The trade's `mfe` and `mae` count the exit bar only from its open to the exit
 price, since the rest of its range may have come after the exit.

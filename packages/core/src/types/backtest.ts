@@ -257,7 +257,11 @@ export type ScaleOutLevel = {
 };
 
 export type ScaleOutConfig = {
-  /** Array of scale-out levels (should be ordered by threshold ascending) */
+  /**
+   * Array of scale-out levels, in the order they fill when one bar's close
+   * reaches several (should be ordered by threshold ascending). In
+   * `slTpMode: "intraday"` they fill nearest first, whatever the order here.
+   */
   levels: ScaleOutLevel[];
 };
 
@@ -311,6 +315,7 @@ export type FillMode = "same-bar-close" | "next-bar-open";
  * Stop loss / Take profit evaluation mode
  * - "intraday": Check against high/low within the bar. The order of the two is
  *   unknown, so a bar that reaches both a stop and a target fills the stop
+ *   (unless the open already reached the target)
  * - "close-only": Check only against close price (no look-ahead bias, default)
  */
 export type SlTpMode = "intraday" | "close-only";
@@ -451,6 +456,7 @@ export type BacktestOptions = {
    * Stop loss / Take profit evaluation mode (default: "close-only")
    * - "intraday": Check high/low within bar and fill at the stop or target
    *   price on that bar, in either fill mode. A bar that reaches both fills the stop
+   *   unless its open already reached the target
    * - "close-only": Check only close price (conservative, recommended)
    */
   slTpMode?: SlTpMode;

@@ -84,6 +84,45 @@ export function firstTargetReached(
   return firstStopReached(hits, direction === "short" ? "long" : "short");
 }
 
+/** Whether a bar that opens at `open` is already at or beyond the target `price`. */
+function openReachesTarget(open: number, price: number, direction: PositionDirection): boolean {
+  return direction === "short" ? open <= price : open >= price;
+}
+
+/**
+ * The full exit of an `intraday` bar that reached `stop`, `target` or both. The
+ * order of the high and the low is unknown, so the stop wins, but the open comes
+ * before either: a target it already reaches fills ahead of a stop reached later.
+ */
+export function firstFullExit(
+  stop: PriceExit | null,
+  target: PriceExit | null,
+  open: number,
+  direction: PositionDirection,
+): PriceExit | null {
+  if (stop === null) return target;
+  if (target === null || stop.price === open) return stop;
+  return openReachesTarget(open, target.price, direction) ? target : stop;
+}
+
+/**
+ * Whether a partial exit reached at `price` on an `intraday` bar fills before the
+ * bar's full exit: one nearer than the full target does, and ahead of a stop
+ * only one that the open already reaches (see {@link firstFullExit}).
+ */
+export function partialFillsBefore(
+  exit: PriceExit | null,
+  price: number,
+  open: number,
+  direction: PositionDirection,
+): boolean {
+  if (exit === null) return true;
+  if (exit.reason === "takeProfit") {
+    return direction === "short" ? price > exit.price : price < exit.price;
+  }
+  return exit.price !== open && openReachesTarget(open, price, direction);
+}
+
 /**
  * The part of a bar known to be held by a position that left it at `price`:
  * from the open to the exit. The rest of the range may have come after.
