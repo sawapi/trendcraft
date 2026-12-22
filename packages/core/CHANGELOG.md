@@ -2,6 +2,35 @@
 
 ## [Unreleased]
 
+### Breaking — `applyIndicator()` and `through()` skip bars without a value
+
+`applyIndicator()` and `through()` passed a `null` in the input, usually the
+previous indicator's warm-up, to the next indicator as a price of 0. EMA(9) of
+RSI(14) read 0 while the RSI had no value, then climbed from 0 for dozens of
+bars: with the RSI at 73.4 on its first bar, the EMA read 14.7, and a rule
+such as "below 30" fired where nothing was oversold.
+
+Bars without a value are now left out of the calculation. The next indicator
+starts at the first value and its own warm-up counts from there, so EMA(9) of
+RSI(14) has its first value on bar 22. Those bars stay in the output, at the
+same time, with no value: `null`, or for an indicator with several fields an
+object whose fields are `null` and whose lists are empty. A gap in the middle
+of the input is treated the same way. Input without `null` gives the same
+result as before.
+
+`seriesToCandles()` still turns `null` into 0.
+
+Migration: results of a chained indicator change. For most the difference fades
+after the first bars; some, such as `mcginleyDynamic()`, change over the whole
+series. They can be `null` where the indicator's own type has no `null` (such as
+`obv`). Positions in the output that count bars now count only the bars with a
+value: for `startIndex` of `fairValueGap()` use `startTime` instead, and for
+`swingHighIndex` and `swingLowIndex` of `swingPoints()`, which say how many bars
+ago, count back over the bars with a value. An indicator that returns fewer entries
+than bars leaves the skipped bars out. Indicators that read only the time, such
+as `killZones()`, have no value on skipped bars either; run them on the candles.
+To keep the old results, call the indicator on `seriesToCandles(series)`.
+
 ### Breaking — ICT sessions and kill zones follow New York daylight saving time
 
 `getIctSessions()` and `getIctKillZones()` returned the windows in UTC,

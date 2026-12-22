@@ -4,12 +4,36 @@
  * Enables functional chaining and composition of indicator transforms.
  */
 
+import { tagSeries } from "../core/tag-series";
 import type { Candle, NormalizedCandle, Series } from "../types";
+import type { TaggedSeries } from "../types/candle";
 import { seriesToCandles } from "./adapters";
+
+/** An output value of the same shape with nothing in it: fields `null`, lists empty. */
+function emptyLike(value: unknown): unknown {
+  if (Array.isArray(value)) return [];
+  if (typeof value !== "object" || value === null) return null;
+  // Only plain objects can be rebuilt field by field, not a Map or a Date
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return null;
+  return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, emptyLike(v)]));
+}
 
 /**
  * Apply an indicator function that expects candles to a Series.
  * Internally converts Series to pseudo-candles.
+ *
+ * Bars where the input is `null` (usually the previous indicator's warm-up)
+ * are left out of the calculation: the indicator starts at the first value and
+ * its own warm-up counts from there. Those bars stay in the output with no
+ * value: `null`, or for an indicator with several fields an object whose
+ * fields are `null` and whose lists are empty. This holds even where the
+ * indicator's own type has no `null`. An indicator that reads only the time,
+ * such as `killZones`, is better run on the candles.
+ *
+ * Positions in the output that count bars (such as `startIndex` of a fair value
+ * gap) count the bars with a value. An indicator that does not return one entry
+ * per bar has its output returned as is, without the bars left out.
  *
  * @param series - Input series (output from a previous indicator)
  * @param indicator - Indicator function that accepts candles
@@ -20,7 +44,7 @@ import { seriesToCandles } from "./adapters";
  * ```ts
  * const rsiSeries = rsi(candles, { period: 14 });
  * const smoothed = applyIndicator(rsiSeries, ema, { period: 9 });
- * // Equivalent to: ema(seriesToCandles(rsi(candles, { period: 14 })), { period: 9 })
+ * // RSI(14) starts at bar 14 and EMA(9) needs 9 values: smoothed starts at bar 22
  * ```
  */
 export function applyIndicator<TOpts, TOut>(
@@ -37,8 +61,24 @@ export function applyIndicator<TOpts, TOut>(
   indicator: (candles: Candle[] | NormalizedCandle[], options?: TOpts) => Series<TOut>,
   options?: TOpts,
 ): Series<TOut> {
-  const pseudoCandles = seriesToCandles(series);
-  return indicator(pseudoCandles, options);
+  const hasValue = (point: { value: number | null }) =>
+    point.value !== null && point.value !== undefined;
+  const known = series.filter(hasValue);
+  if (known.length === series.length) return indicator(seriesToCandles(series), options);
+
+  // With no value at all, run on the placeholder candles just for the output's shape.
+  const source = known.length > 0 ? known : series;
+  const output: TaggedSeries<TOut> = indicator(seriesToCandles(source), options);
+  // Not one output per bar (e.g. a list of swings): there are no bars to fill in.
+  if (output.length !== source.length) return known.length > 0 ? output : [];
+
+  let next = 0;
+  const result: Series<TOut> = series.map((point) =>
+    hasValue(point)
+      ? output[next++]
+      : { time: point.time, value: emptyLike(output[0].value) as TOut },
+  );
+  return output.__meta ? tagSeries(result, output.__meta) : result;
 }
 
 /**

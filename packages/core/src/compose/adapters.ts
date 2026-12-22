@@ -13,7 +13,9 @@ const FILL_MODES = keywords<NonNullable<SeriesToCandlesOptions["fillMode"]>>()([
 /**
  * Convert a Series<number|null> to pseudo NormalizedCandle[] for use as input to indicators.
  * Non-null values become OHLC (all the same value), volume = 0.
- * null values get 0 for all prices.
+ * null values get 0 for all prices, which an indicator reads as a real price of
+ * 0. To chain indicators, use `applyIndicator()` or `through()`: they leave
+ * null bars out instead.
  *
  * `fillMode` controls what open/high/low are filled with:
  * - `"value"` (default): the series value, so OHLC are all equal
@@ -25,8 +27,8 @@ const FILL_MODES = keywords<NonNullable<SeriesToCandlesOptions["fillMode"]>>()([
  *
  * @example
  * ```ts
- * const rsiSeries = rsi(candles, { period: 14 });
- * const pseudoCandles = seriesToCandles(rsiSeries);
+ * const closes = candles.map((c) => ({ time: c.time, value: c.close }));
+ * const pseudoCandles = seriesToCandles(closes);
  * const smoothed = ema(pseudoCandles, { period: 9 });
  * ```
  */

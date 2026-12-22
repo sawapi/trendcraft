@@ -1691,7 +1691,7 @@ const fn = compose(
 );
 
 // Adapters
-const pseudoCandles = seriesToCandles(rsiSeries);
+const pseudoCandles = seriesToCandles(rsiSeries); // null becomes 0: chain with through() instead
 const macdSeries = macd(candles);
 const histogram = extractField(macdSeries, 'histogram');
 const normalized = mapValues(rsiSeries, v => v !== null ? v / 100 : null);

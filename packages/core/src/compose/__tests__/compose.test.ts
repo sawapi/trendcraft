@@ -231,9 +231,10 @@ describe("pipe", () => {
     const nonNull = result.filter((p) => p.value !== null);
     expect(nonNull.length).toBeGreaterThan(0);
 
-    // Verify the result matches manual chaining
-    const manual = ema(seriesToCandles(rsi(candles, { period: 14 })), { period: 9 });
-    expect(result).toEqual(manual);
+    // Same as running the EMA on the RSI's values alone, from its first one
+    const manual = ema(seriesToCandles(rsi(candles, { period: 14 }).slice(14)), { period: 9 });
+    expect(result.slice(14)).toEqual(manual);
+    expect(result.slice(0, 14).every((p) => p.value === null)).toBe(true);
   });
 
   it("should work with a single transform", () => {
