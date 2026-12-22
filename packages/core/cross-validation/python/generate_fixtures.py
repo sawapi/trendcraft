@@ -802,7 +802,7 @@ def generate_all(ohlcv: dict) -> None:
     save_fixture("bollinger-bands", {
         "indicator": "BollingerBands",
         "talib_function": "BBANDS",
-        "note": "TrendCraft uses population stddev (/N), TA-Lib uses sample stddev (/(N-1)). Expect ~1 decimal precision.",
+        "note": "TA-Lib BBANDS uses population stddev (/N), matching TrendCraft.",
         "test_cases": [
             {
                 "name": "bb_20_2",
