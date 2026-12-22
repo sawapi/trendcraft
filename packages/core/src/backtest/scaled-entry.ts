@@ -39,10 +39,12 @@ import {
   favorableOffset,
   favorablePrice,
   fillsIntrabar,
+  firstFullExit,
   firstStopReached,
   firstTargetReached,
   orderSides,
   type PriceExit,
+  partialFillsBefore,
   settleClose,
   trailingAnchor,
 } from "./engine-utils";
@@ -516,6 +518,139 @@ export function runBacktestScaled(
     });
   }
 
+  /** The stops and the full target that `bar` reaches, for the position as it stands. */
+  function levelsReached(
+    pos: ScaledPosition,
+    bar: NormalizedCandle,
+    i: number,
+  ): { lossStop: PriceExit | null; trailingHit: PriceExit | null; target: PriceExit | null } {
+    // Get current ATR value for ATR-based risk management. In `intraday`
+    // mode this is the previous bar's ATR (see atrKnownForTriggers).
+    let currentAtr: number | null = null;
+    if (atrRisk && atrSeries) {
+      currentAtr =
+        atrRisk.useEntryAtr && pos.entryAtr !== null
+          ? pos.entryAtr
+          : atrKnownForTriggers(atrSeries, i, slTpMode);
+    }
+
+    const stopHit = (price: number, reason: ExitReason): PriceExit | null => {
+      const hit = checkStopTriggerDirectional(bar, price, slTpMode, dir);
+      return hit && { price: hit.price, reason };
+    };
+    const targetHit = (price: number): PriceExit | null => {
+      const hit = checkProfitTriggerDirectional(bar, price, slTpMode, dir);
+      return hit && { price: hit.price, reason: "takeProfit" };
+    };
+
+    // Levels hang from the average entry price
+    const { avgEntryPrice } = pos;
+    const anchor = trailingAnchor(pos, dir);
+    const lossStop = firstStopReached(
+      [
+        stopLoss !== undefined
+          ? stopHit(adversePrice(avgEntryPrice, stopLoss, dir), "stopLoss")
+          : null,
+        currentAtr !== null && atrRisk?.atrStopMultiplier !== undefined
+          ? stopHit(
+              adverseOffset(avgEntryPrice, currentAtr * atrRisk.atrStopMultiplier, dir),
+              "stopLoss",
+            )
+          : null,
+      ],
+      dir,
+    );
+    const trailingHit = firstStopReached(
+      [
+        trailingStop !== undefined
+          ? stopHit(adversePrice(anchor, trailingStop, dir), "trailing")
+          : null,
+        currentAtr !== null && atrRisk?.atrTrailingMultiplier !== undefined
+          ? stopHit(
+              adverseOffset(anchor, currentAtr * atrRisk.atrTrailingMultiplier, dir),
+              "trailing",
+            )
+          : null,
+      ],
+      dir,
+    );
+    const target = firstTargetReached(
+      [
+        takeProfit !== undefined ? targetHit(favorablePrice(avgEntryPrice, takeProfit, dir)) : null,
+        currentAtr !== null && atrRisk?.atrTakeProfitMultiplier !== undefined
+          ? targetHit(
+              favorableOffset(avgEntryPrice, currentAtr * atrRisk.atrTakeProfitMultiplier, dir),
+            )
+          : null,
+      ],
+      dir,
+    );
+    return { lossStop, trailingHit, target };
+  }
+
+  /** The price a pending partial take profit fills at if `bar` reaches it. */
+  function partialReached(pos: ScaledPosition, bar: NormalizedCandle): number | null {
+    if (!partialTakeProfit || pos.partialTaken) return null;
+    const threshold = favorablePrice(pos.avgEntryPrice, partialTakeProfit.threshold, dir);
+    return checkProfitTriggerDirectional(bar, threshold, slTpMode, dir)?.price ?? null;
+  }
+
+  /** Sell the partial take profit at `price`. Returns whether it closed the position. */
+  function takePartial(pos: ScaledPosition, price: number, time: number): boolean {
+    if (!partialTakeProfit) return false;
+    const sellFraction = partialTakeProfit.sellPercent / 100;
+    const sharesToSell = pos.totalShares * sellFraction;
+    // `sellPercent: 100` sells the whole position. Treat it as a full
+    // close — release the capital reserved for tranches that will now
+    // never be entered, and do not mark the trade partial — rather than
+    // carrying a zero-share position that gets "closed" a second time
+    // later, charging another exit commission on a trade with no shares.
+    const closesPosition = pos.totalShares - sharesToSell <= 0;
+
+    closeShares(pos, price, time, "partialTakeProfit", sharesToSell, {
+      withSlippage: true,
+      releaseReserved: closesPosition,
+      ...(closesPosition ? {} : { partial: { exitPercent: partialTakeProfit.sellPercent } }),
+    });
+    if (closesPosition) return true;
+
+    // Scale every tranche by the sold fraction so per-tranche shares
+    // stay in sync with totalShares. Selling at market does not change
+    // the remaining shares' average cost, and a later addTranche()
+    // recomputes the average from tranches — leaving the sold shares
+    // in place would weight the old cost basis as if nothing was sold.
+    for (const tranche of pos.tranches) {
+      tranche.shares *= 1 - sellFraction;
+    }
+    pos.totalShares -= sharesToSell;
+    pos.partialTaken = true;
+    return false;
+  }
+
+  /**
+   * In `intraday` mode a stop or target rests in the market before the bar, so
+   * one the open already reaches fills before a tranche bought at that open.
+   * Returns `false` when it closes the position: the tranche is then not
+   * bought, and the bar's own checks make the exit.
+   */
+  function openLeavesRoomForTranche(
+    pos: ScaledPosition,
+    candle: NormalizedCandle,
+    i: number,
+  ): boolean {
+    if (slTpMode !== "intraday") return true;
+    const { open } = candle;
+    const atOpen: NormalizedCandle = { ...candle, high: open, low: open, close: open };
+    const { lossStop, trailingHit, target } = levelsReached(pos, atOpen, i);
+    if (lossStop || trailingHit || target) return false;
+
+    const partialPrice = partialReached(pos, atOpen);
+    if (partialPrice === null) return true;
+    if (partialTakeProfit?.sellPercent === 100) return false;
+    takePartial(pos, partialPrice, candle.time);
+    return true;
+  }
+
   for (let i = 1; i < candles.length; i++) {
     const candle = candles[i];
 
@@ -539,7 +674,7 @@ export function runBacktestScaled(
       const fillPrice = applySlippage(candle.open, slippage, sides.entry);
       if (position === null) {
         position = openFirstTranche(fillPrice, candle.time, pendingTranche.entryAtr);
-      } else {
+      } else if (openLeavesRoomForTranche(position, candle, i)) {
         addTranche(position, fillPrice, candle.time);
       }
       pendingTranche = null;
@@ -592,130 +727,25 @@ export function runBacktestScaled(
 
       let exit: PriceExit | null = null;
 
-      // Get current ATR value for ATR-based risk management. In `intraday`
-      // mode this is the previous bar's ATR (see atrKnownForTriggers).
-      let currentAtr: number | null = null;
-      if (atrRisk && atrSeries) {
-        if (atrRisk.useEntryAtr && position.entryAtr !== null) {
-          currentAtr = position.entryAtr;
-        } else {
-          currentAtr = atrKnownForTriggers(atrSeries, i, slTpMode);
-        }
-      }
+      const { lossStop, trailingHit, target } = levelsReached(position, candle, i);
 
-      const stopHit = (price: number, reason: ExitReason): PriceExit | null => {
-        const hit = checkStopTriggerDirectional(candle, price, slTpMode, dir);
-        return hit && { price: hit.price, reason };
-      };
-      const targetHit = (price: number): PriceExit | null => {
-        const hit = checkProfitTriggerDirectional(candle, price, slTpMode, dir);
-        return hit && { price: hit.price, reason: "takeProfit" };
-      };
-
-      // Levels hang from the average entry price
-      const { avgEntryPrice } = position;
-      const lossStop = firstStopReached(
-        [
-          stopLoss !== undefined
-            ? stopHit(adversePrice(avgEntryPrice, stopLoss, dir), "stopLoss")
-            : null,
-          currentAtr !== null && atrRisk?.atrStopMultiplier !== undefined
-            ? stopHit(
-                adverseOffset(avgEntryPrice, currentAtr * atrRisk.atrStopMultiplier, dir),
-                "stopLoss",
-              )
-            : null,
-        ],
-        dir,
-      );
-      const anchor = trailingAnchor(position, dir);
-      const trailingHit = firstStopReached(
-        [
-          trailingStop !== undefined
-            ? stopHit(adversePrice(anchor, trailingStop, dir), "trailing")
-            : null,
-          currentAtr !== null && atrRisk?.atrTrailingMultiplier !== undefined
-            ? stopHit(
-                adverseOffset(anchor, currentAtr * atrRisk.atrTrailingMultiplier, dir),
-                "trailing",
-              )
-            : null,
-        ],
-        dir,
-      );
-
-      // In `intraday` mode every stop comes before every target (mirrors the
-      // single-entry engine)
-      exit = slTpMode === "intraday" ? firstStopReached([lossStop, trailingHit], dir) : lossStop;
-
-      exit ??= firstTargetReached(
-        [
-          takeProfit !== undefined
-            ? targetHit(favorablePrice(avgEntryPrice, takeProfit, dir))
-            : null,
-          currentAtr !== null && atrRisk?.atrTakeProfitMultiplier !== undefined
-            ? targetHit(
-                favorableOffset(avgEntryPrice, currentAtr * atrRisk.atrTakeProfitMultiplier, dir),
-              )
-            : null,
-        ],
-        dir,
-      );
+      // In `intraday` mode the stops go first, except for a target the open
+      // already reaches (mirrors the single-entry engine)
+      const intraday = slTpMode === "intraday";
+      exit = intraday
+        ? firstFullExit(firstStopReached([lossStop, trailingHit], dir), target, candle.open, dir)
+        : (lossStop ?? target);
 
       // Partial take profit (on entire scaled position; executes immediately
-      // at the trigger price, mirroring the single-entry engine)
-      if (exit === null && partialTakeProfit && !position.partialTaken) {
-        const partialThresholdPrice = favorablePrice(
-          position.avgEntryPrice,
-          partialTakeProfit.threshold,
-          dir,
-        );
-        const partialTrigger = checkProfitTriggerDirectional(
-          candle,
-          partialThresholdPrice,
-          slTpMode,
-          dir,
-        );
-        if (partialTrigger) {
-          const sellFraction = partialTakeProfit.sellPercent / 100;
-          const sharesToSell = position.totalShares * sellFraction;
-          // `sellPercent: 100` sells the whole position. Treat it as a full
-          // close — release the capital reserved for tranches that will now
-          // never be entered, and do not mark the trade partial — rather than
-          // carrying a zero-share position that gets "closed" a second time
-          // later, charging another exit commission on a trade with no shares.
-          const closesPosition = position.totalShares - sharesToSell <= 0;
-
-          closeShares(
-            position,
-            partialTrigger.price,
-            candle.time,
-            "partialTakeProfit",
-            sharesToSell,
-            {
-              withSlippage: true,
-              releaseReserved: closesPosition,
-              ...(closesPosition
-                ? {}
-                : { partial: { exitPercent: partialTakeProfit.sellPercent } }),
-            },
-          );
-
-          if (closesPosition) {
-            position = null;
-          } else {
-            // Scale every tranche by the sold fraction so per-tranche shares
-            // stay in sync with totalShares. Selling at market does not change
-            // the remaining shares' average cost, and a later addTranche()
-            // recomputes the average from tranches — leaving the sold shares
-            // in place would weight the old cost basis as if nothing was sold.
-            for (const tranche of position.tranches) {
-              tranche.shares *= 1 - sellFraction;
-            }
-            position.totalShares -= sharesToSell;
-            position.partialTaken = true;
-          }
-        }
+      // at the trigger price, mirroring the single-entry engine: in `intraday`
+      // mode also on a bar that goes on to a farther full target)
+      const partialPrice = partialReached(position, candle);
+      if (
+        partialPrice !== null &&
+        (exit === null || intraday) &&
+        partialFillsBefore(exit, partialPrice, candle.open, dir)
+      ) {
+        if (takePartial(position, partialPrice, candle.time)) position = null;
       }
 
       // A 100% partial take profit closes the position outright; the remaining

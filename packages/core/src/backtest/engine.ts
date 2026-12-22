@@ -50,10 +50,12 @@ import {
   favorableOffset,
   favorablePrice,
   fillsIntrabar,
+  firstFullExit,
   firstStopReached,
   firstTargetReached,
   MS_PER_DAY,
   orderSides,
+  partialFillsBefore,
   trailingAnchor,
 } from "./engine-utils";
 import type { MarginState } from "./margin";
@@ -986,8 +988,7 @@ export function runBacktestCarryingTax(
       const breakevenStopPrice = favorablePrice(entryPrice, breakevenStop?.buffer ?? 0, dir);
 
       if (intraday) {
-        // Every stop comes before every target: a bar that reaches both does
-        // not tell which came first, and the stop is the cautious reading.
+        // The stops go first (see firstFullExit for a target the open reaches).
         // A stop armed by this bar's high is not checked against this bar's
         // low, for the same reason as the trailing stops (see above).
         const breakevenHit =
@@ -1005,7 +1006,7 @@ export function runBacktestCarryingTax(
       }
 
       // === Take Profit Check ===
-      exit ??= firstTargetReached(
+      const target = firstTargetReached(
         [
           takeProfit !== undefined ? targetHit(calcTakeProfitPrice(entryPrice, takeProfit)) : null,
           currentAtr !== null && atrRisk?.atrTakeProfitMultiplier !== undefined
@@ -1015,35 +1016,49 @@ export function runBacktestCarryingTax(
         dir,
       );
 
-      // Partial take profit check
-      if (exit === null && partialTakeProfit && !position.partialTaken) {
-        const partialThresholdPrice = calcTakeProfitPrice(
-          position.entryPrice,
-          partialTakeProfit.threshold,
-        );
-        const partialTrigger = checkProfitTriggerDirectional(
-          mgmtCandle,
-          partialThresholdPrice,
-          slTpMode,
-          dir,
-        );
-        if (partialTrigger) {
-          const partialExitPrice = partialTrigger.price;
-          if (intraday) updateMfeMae(position, clampCandleToExit(mgmtCandle, partialExitPrice));
-          const sharesToSell = position.shares * (partialTakeProfit.sellPercent / 100);
-          const sharesRemaining = position.shares - sharesToSell;
+      exit = intraday ? firstFullExit(exit, target, mgmtCandle.open, dir) : (exit ?? target);
 
+      // Partial take profit and scale-out levels. In `intraday` mode the price
+      // passes the nearer levels first, so they fill in that order, and also
+      // on a bar that goes on to the full target. At a close they all fill at
+      // one price, and a full exit takes the whole position.
+      if ((partialTakeProfit || scaleOut) && (exit === null || intraday)) {
+        const reached: { price: number; sellPercent: number; levelIndex: number | null }[] = [];
+        const fullExit = exit;
+        const collect = (threshold: number, sellPercent: number, levelIndex: number | null) => {
+          const hit = targetHit(calcTakeProfitPrice(entryPrice, threshold));
+          if (hit && partialFillsBefore(fullExit, hit.price, mgmtCandle.open, dir)) {
+            reached.push({ price: hit.price, sellPercent, levelIndex });
+          }
+        };
+        if (partialTakeProfit && !position.partialTaken) {
+          collect(partialTakeProfit.threshold, partialTakeProfit.sellPercent, null);
+        }
+        if (scaleOut) {
+          for (let k = 0; k < scaleOut.levels.length; k++) {
+            if (position.scaleOutLevelsTaken[k]) continue;
+            collect(scaleOut.levels[k].threshold, scaleOut.levels[k].sellPercent, k);
+          }
+        }
+        if (intraday) {
+          reached.sort((a, b) => (dir === "short" ? b.price - a.price : a.price - b.price));
+        }
+
+        for (const { price, sellPercent, levelIndex } of reached) {
+          if (intraday) updateMfeMae(position, clampCandleToExit(mgmtCandle, price));
+          const sharesToSell = position.shares * (sellPercent / 100);
+          const sharesRemaining = position.shares - sharesToSell;
+          const fraction = sharesToSell / position.shares;
           const partialSlip = getSlippage(candle, i);
-          const partialFraction = sharesToSell / position.shares;
-          const interest = deductMarginInterest(position.entryTime, candle.time, partialFraction);
+          const interest = deductMarginInterest(position.entryTime, candle.time, fraction);
           const result = calculateTradeClose({
             position,
             exitTime: candle.time,
-            exitPrice: partialExitPrice,
-            exitReason: "partialTakeProfit",
+            exitPrice: price,
+            exitReason: levelIndex === null ? "partialTakeProfit" : "scaleOut",
             sharesToClose: sharesToSell,
             isPartial: sharesRemaining > 0,
-            exitPercent: partialTakeProfit.sellPercent,
+            exitPercent: sellPercent,
             commission,
             commissionRate,
             tax: taxLedger,
@@ -1052,11 +1067,12 @@ export function runBacktestCarryingTax(
           });
 
           trades.push(result.trade);
-          currentCapital += result.netProceeds - repayMarginLoan(partialFraction);
+          currentCapital += result.netProceeds - repayMarginLoan(fraction);
           returns.push(result.returnPercent / 100);
 
           position.shares = sharesRemaining;
-          position.partialTaken = true;
+          if (levelIndex === null) position.partialTaken = true;
+          else position.scaleOutLevelsTaken[levelIndex] = true;
 
           // `sellPercent: 100` sells the whole position: close it here rather
           // than carrying a zero-share position that would be "closed" a
@@ -1064,74 +1080,12 @@ export function runBacktestCarryingTax(
           // a trade with no shares in it.
           if (sharesRemaining <= 0) {
             position = null;
+            break;
           }
         }
       }
 
-      // Skip remaining checks if the partial take profit closed the position
-      if (position === null) {
-        equityCurve[i] = markToMarketEquity(candle.close, candle.time);
-        continue;
-      }
-
-      // Scale-out check
-      if (exit === null && scaleOut && position.shares > 0) {
-        for (let levelIndex = 0; levelIndex < scaleOut.levels.length; levelIndex++) {
-          if (position.scaleOutLevelsTaken[levelIndex]) continue;
-
-          const level = scaleOut.levels[levelIndex];
-          const scaleOutThresholdPrice = calcTakeProfitPrice(position.entryPrice, level.threshold);
-          const scaleOutTrigger = checkProfitTriggerDirectional(
-            mgmtCandle,
-            scaleOutThresholdPrice,
-            slTpMode,
-            dir,
-          );
-
-          if (scaleOutTrigger) {
-            const scaleOutExitPrice = scaleOutTrigger.price;
-            if (intraday) updateMfeMae(position, clampCandleToExit(mgmtCandle, scaleOutExitPrice));
-            const sharesToSell = position.shares * (level.sellPercent / 100);
-            const sharesRemaining = position.shares - sharesToSell;
-
-            const scaleOutSlip = getSlippage(candle, i);
-            const scaleOutFraction = sharesToSell / position.shares;
-            const interest = deductMarginInterest(
-              position.entryTime,
-              candle.time,
-              scaleOutFraction,
-            );
-            const result = calculateTradeClose({
-              position,
-              exitTime: candle.time,
-              exitPrice: scaleOutExitPrice,
-              exitReason: "scaleOut",
-              sharesToClose: sharesToSell,
-              isPartial: sharesRemaining > 0,
-              exitPercent: level.sellPercent,
-              commission,
-              commissionRate,
-              tax: taxLedger,
-              slippage: scaleOutSlip,
-              interest,
-            });
-
-            trades.push(result.trade);
-            currentCapital += result.netProceeds - repayMarginLoan(scaleOutFraction);
-            returns.push(result.returnPercent / 100);
-
-            position.shares = sharesRemaining;
-            position.scaleOutLevelsTaken[levelIndex] = true;
-
-            if (sharesRemaining <= 0) {
-              position = null;
-              break;
-            }
-          }
-        }
-      }
-
-      // Skip remaining checks if position was closed by scale-out
+      // Skip remaining checks if a partial exit closed the position
       if (position === null) {
         equityCurve[i] = markToMarketEquity(candle.close, candle.time);
         continue;

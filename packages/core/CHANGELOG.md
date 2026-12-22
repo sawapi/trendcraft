@@ -2,6 +2,35 @@
 
 ## [Unreleased]
 
+### Breaking — `slTpMode: "intraday"` fills partial exits and queued tranches in price order
+
+Three cases where a bar's fills came in an order the price cannot take:
+
+- A bar that reached the full target closed the whole position there, although
+  the price had passed a partial take profit or scale-out level on the way.
+  With `takeProfit: 10` and half to be sold at +5%, a long from 100 on a bar up
+  to 111 sold everything at 110; it now sells half at 105 and half at 110.
+  Partial take profit and scale-out levels reached on one bar fill nearest
+  first, whatever order they are listed in. The old order made results look
+  better than they were.
+- A target or partial level that the open already reached lost to a stop the bar
+  reached later. With a 5% stop and a 10% target on a long from 100, a bar that
+  opened at 112 and fell to 94 filled the stop at 95; it now fills the target at
+  110, because the open comes first. When only the high reaches the target, the
+  stop still fills.
+- `runBacktestScaled()` with `fillMode: "next-bar-open"` bought a queued tranche
+  at the open before it tested the stops. With a 5% stop on a long from 100 and
+  an open of 94, it bought at 94, which lowered the average entry price and the
+  stop with it, so the position was held. A stop or target that the open
+  already reaches now fills first: a full exit cancels the tranche, and a
+  partial take profit sells before the tranche is bought.
+
+`"close-only"` mode is unchanged.
+
+Migration: nothing to change in code. Backtests with `slTpMode: "intraday"` and
+targets, partial exits or scaled entries can give different exits; re-run them
+if you compare against stored results.
+
 ### Breaking — `slTpMode: "intraday"` stops and targets fill on the bar that reaches them
 
 With `fillMode: "next-bar-open"` (the default) and `slTpMode: "intraday"`, a
@@ -22,13 +51,12 @@ batch, walk-forward, optimization) follow this.
 Three rules for bars that reach more than one level changed with it, in both
 fill modes with `slTpMode: "intraday"`:
 
-- A bar that reaches both a stop and a target fills the stop. This already held
+- A bar that reaches both a stop and a target fills the stop, unless its open
+  already reached the target (see the entry above). This already held
   for the stop loss, but a trailing or breakeven stop lost to the target, even
   on a bar that opened beyond the stop. Of several stops, the nearest to the
   price fills, and so does the nearer of `takeProfit` and the ATR target; the
   fixed stop loss used to win over a trailing stop the price had to pass first.
-  A full target still closes the whole position ahead of a partial take profit
-  or scale-out level reached on the same bar.
 - A margin call is judged at the close, on what the bar left open. It used to
   come first and replace a trailing, ATR or breakeven stop, or a target, that
   the bar had already reached.
