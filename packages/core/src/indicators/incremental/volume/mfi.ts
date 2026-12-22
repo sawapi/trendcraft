@@ -9,7 +9,8 @@
  * 3. Positive MF = sum over period where TP > prev TP
  * 4. Negative MF = sum over period where TP < prev TP
  * 5. MFI = 100 - 100 / (1 + Positive MF / Negative MF)
- *    (no flow on either side reads 50; only positive 100; only negative 0)
+ *    (TPs that differ only by rounding are equal and add no flow;
+ *    no flow on either side reads 50; only positive 100; only negative 0)
  *
  * Uses CircularBuffer to store money flow direction/amount for the lookback window.
  *
@@ -23,6 +24,7 @@
 
 import { assertFiniteCandle } from "../../../core/normalize";
 import type { NormalizedCandle } from "../../../types";
+import { isRoundingTie } from "../../../utils/rounding-tie";
 import { CircularBuffer } from "../circular-buffer";
 import {
   type IndicatorSnapshot,
@@ -115,7 +117,9 @@ export function createMfi(
 
     // Determine direction
     let signedFlow: number;
-    if (tp > prevTp) {
+    if (isRoundingTie(tp, prevTp)) {
+      signedFlow = 0;
+    } else if (tp > prevTp) {
       signedFlow = rawMf;
     } else if (tp < prevTp) {
       signedFlow = -rawMf;

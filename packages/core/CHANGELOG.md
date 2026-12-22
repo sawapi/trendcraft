@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Fixed — `mfi()` and `cci()` read floating-point rounding as a price move
+
+Two bars can have the same typical price while the computed values differ in
+the last digit, e.g. 66.06 and 66.05999999999999. `mfi()` counted that as a
+move and added the whole bar to the positive or negative flow; one such bar
+can shift MFI(14) by several points. Such bars now add to neither flow.
+
+`cci()` returned 0 for a flat window only when the average came out exactly
+equal to the price. Otherwise it divided the rounding error by itself: 20
+bars at a typical price of 66.06 read 66.67. A window whose prices are all
+equal, rounding aside, now reads 0.
+
+`createMfi()` and `createCci()` follow the same rules. Prices count as equal
+when they differ by at most 1e-14 of their sum, so a 0.01 move still counts at
+a price of 1e11. Series whose high and low have opposite signs, such as
+spreads, can still exceed that when the prices nearly cancel out.
+
 ### Breaking — `taxRate` nets gains and losses within a tax year
 
 `taxRate` charged tax on each winning trade's profit before commissions and
