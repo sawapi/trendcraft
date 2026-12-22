@@ -8,11 +8,13 @@ import { describe, expect, it } from "vitest";
 import {
   atr,
   bollingerBands,
+  cci,
   cmo,
   dema,
   ema,
   highest,
   lowest,
+  mfi,
   roc,
   rsi,
   sma,
@@ -160,6 +162,24 @@ describe.each(DATASETS)("live TA-Lib cross-validation (%s)", (_name, candles) =>
       "lowest",
       values(lowest(candles, period)),
       talib.min(hlc.low, { timePeriod: period }),
+    );
+  });
+
+  it.each(PERIODS)("cci, period %d", (period) => {
+    expectMatchesTalib(
+      "cci",
+      values(cci(candles, { period })),
+      talib.cci(hlc, { timePeriod: period }),
+    );
+  });
+
+  // A window with no money flow reads 50 here and 0 in TA-Lib; these datasets
+  // have none.
+  it.each(PERIODS)("mfi, period %d", (period) => {
+    expectMatchesTalib(
+      "mfi",
+      values(mfi(candles, { period })),
+      talib.mfi({ ...hlc, volume: candles.map((c) => c.volume) }, { timePeriod: period }),
     );
   });
 

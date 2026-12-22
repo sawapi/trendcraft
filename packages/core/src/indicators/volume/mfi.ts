@@ -6,6 +6,7 @@
 import { ensureNormalized } from "../../core/normalize";
 import { tagSeries, withLabelParams } from "../../core/tag-series";
 import type { Candle, NormalizedCandle, Series } from "../../types";
+import { isRoundingTie } from "../../utils/rounding-tie";
 import { assertPeriod } from "../../utils/validate-period";
 import { MFI_META } from "../indicator-meta";
 
@@ -30,6 +31,9 @@ export type MfiOptions = {
  * 4. Negative Money Flow = sum of Raw Money Flow when TP < previous TP
  * 5. Money Flow Ratio = Positive Money Flow / Negative Money Flow
  * 6. MFI = 100 - (100 / (1 + Money Flow Ratio))
+ *
+ * Typical prices that differ only by floating-point rounding count as equal,
+ * so they add to neither flow.
  *
  * A window with no money flow on either side (flat typical price, or zero
  * volume) reads 50 (neutral); only positive flow reads 100, only negative 0.
@@ -71,6 +75,14 @@ export function mfi(
   // Calculate Raw Money Flow for each candle
   const rawMoneyFlow: number[] = normalized.map((c, i) => typicalPrices[i] * c.volume);
 
+  // Direction of each candle's flow against the previous candle: 1, -1, or 0
+  // when the typical prices are equal (rounding aside)
+  const direction: number[] = typicalPrices.map((tp, i) => {
+    if (i === 0 || isRoundingTie(tp, typicalPrices[i - 1])) return 0;
+    if (tp > typicalPrices[i - 1]) return 1;
+    return tp < typicalPrices[i - 1] ? -1 : 0;
+  });
+
   const result: Series<number | null> = [];
 
   for (let i = 0; i < normalized.length; i++) {
@@ -86,12 +98,11 @@ export function mfi(
 
     // Sum positive and negative money flows over the period
     for (let j = i - period + 1; j <= i; j++) {
-      if (typicalPrices[j] > typicalPrices[j - 1]) {
+      if (direction[j] > 0) {
         positiveFlow += rawMoneyFlow[j];
-      } else if (typicalPrices[j] < typicalPrices[j - 1]) {
+      } else if (direction[j] < 0) {
         negativeFlow += rawMoneyFlow[j];
       }
-      // If equal, neither positive nor negative
     }
 
     let mfiValue: number;

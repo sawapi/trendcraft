@@ -15,6 +15,7 @@
 
 import { assertFiniteCandle } from "../../../core/normalize";
 import type { NormalizedCandle, PriceSource } from "../../../types";
+import { isRoundingTie } from "../../../utils/rounding-tie";
 import { assertPositive } from "../../../utils/validate-number";
 import { assertPriceSource } from "../../../utils/validate-price-source";
 import { CircularBuffer } from "../circular-buffer";
@@ -118,12 +119,19 @@ export function createCci(
 
     // Calculate mean deviation
     let meanDev = 0;
+    let min = Number.POSITIVE_INFINITY;
+    let max = Number.NEGATIVE_INFINITY;
     for (let i = 0; i < buf.length; i++) {
-      meanDev += Math.abs(buf.get(i) - smaTP);
+      const value = buf.get(i);
+      meanDev += Math.abs(value - smaTP);
+      min = Math.min(min, value);
+      max = Math.max(max, value);
     }
     meanDev /= period;
 
-    return meanDev !== 0 ? (tp - smaTP) / (constant * meanDev) : 0;
+    // A flat window reads 0, same rule as the batch cci(): its mean deviation
+    // is only the rounding error left in the average.
+    return meanDev === 0 || isRoundingTie(max, min) ? 0 : (tp - smaTP) / (constant * meanDev);
   }
 
   const indicator: IncrementalIndicator<number | null, IndicatorSnapshot<CciState>> = {

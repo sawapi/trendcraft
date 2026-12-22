@@ -8,6 +8,7 @@
 import { ensureNormalized, getPriceSeries } from "../../core/normalize";
 import { tagSeries, withLabelParams } from "../../core/tag-series";
 import type { Candle, NormalizedCandle, PriceSource, Series } from "../../types";
+import { isRoundingTie } from "../../utils/rounding-tie";
 import { assertPositive } from "../../utils/validate-number";
 import { assertPeriod } from "../../utils/validate-period";
 import { assertPriceSource } from "../../utils/validate-price-source";
@@ -30,6 +31,8 @@ export type CciOptions = {
  *
  * CCI = (Typical Price - SMA of Typical Price) / (constant × Mean Deviation)
  * Typical Price = (High + Low + Close) / 3
+ *
+ * A window whose prices are all equal (floating-point rounding aside) reads 0.
  *
  * Interpretation:
  * - Above +100: Overbought
@@ -76,8 +79,12 @@ export function cci(
 
     // Calculate SMA of typical prices
     let sum = 0;
+    let min = Number.POSITIVE_INFINITY;
+    let max = Number.NEGATIVE_INFINITY;
     for (let j = i - period + 1; j <= i; j++) {
       sum += typicalPrices[j];
+      min = Math.min(min, typicalPrices[j]);
+      max = Math.max(max, typicalPrices[j]);
     }
     const smaTP = sum / period;
 
@@ -88,13 +95,13 @@ export function cci(
     }
     meanDeviation /= period;
 
-    // Calculate CCI
-    let cciValue: number | null = null;
-    if (meanDeviation !== 0) {
-      cciValue = (typicalPrices[i] - smaTP) / (constant * meanDeviation);
-    } else {
-      cciValue = 0;
-    }
+    // Calculate CCI. A flat window is found from its range, not from a zero
+    // mean deviation: sum / period can miss the common price by a rounding
+    // step, and dividing that step by itself reads ±1 / constant.
+    const cciValue =
+      meanDeviation === 0 || isRoundingTie(max, min)
+        ? 0
+        : (typicalPrices[i] - smaTP) / (constant * meanDeviation);
 
     result.push({ time: normalized[i].time, value: cciValue });
   }
