@@ -29,6 +29,7 @@ import type { ExtendedCondition } from "./conditions";
 import { maxDrawdownPercent } from "./drawdown-tracker";
 import type { MtfBacktestOptions } from "./engine";
 import { runBacktest } from "./engine";
+import { fillsIntrabar } from "./engine-utils";
 
 const ALLOCATIONS = keywords<NonNullable<BatchBacktestOptions["allocation"]>>()([
   "equal",
@@ -424,14 +425,8 @@ enum BarPhase {
   Open = 0,
   Intrabar = 1,
   Close = 2,
+  AfterClose = 3,
 }
-
-const INTRABAR_EXITS: ReadonlySet<string> = new Set([
-  "stopLoss",
-  "takeProfit",
-  "trailing",
-  "breakeven",
-]);
 
 /**
  * The most positions held at once across all symbols.
@@ -444,23 +439,24 @@ const INTRABAR_EXITS: ReadonlySet<string> = new Set([
  *   `"cls"` (at the close).
  * - Exits: a partial take profit or scale-out that closes the position fills
  *   during the bar with `slTpMode: "intraday"`, else at the close, whatever
- *   the fill mode; `endOfData` fills at the last close. Every other exit is
- *   deferred to the next bar's open under `next-bar-open`; under
- *   `same-bar-close` a stop, take profit, trailing or breakeven exit fills
- *   during the bar with `"intraday"`, and the rest at the close.
+ *   the fill mode; `endOfData` fills at the last close. A stop, take profit,
+ *   trailing or breakeven exit also fills during the bar with `"intraday"`.
+ *   Every other exit fills at the next bar's open under `next-bar-open` and
+ *   at the close under `same-bar-close`.
  *
  * Within one phase an exit is counted before an entry, except during the
  * bar, where OHLC cannot tell which came first: there the entry counts first,
- * so the peak errs high rather than low. A partial exit leaves the position
- * open, so each position counts once, from its entry to its final
- * (non-partial) exit.
+ * so the peak errs high rather than low. A position entered at the close and
+ * closed on that bar counts its exit after its entry. A partial exit leaves
+ * the position open, so each position counts once, from its entry to its
+ * final (non-partial) exit.
  */
 function countPeakConcurrentPositions(
   trades: Trade[],
   tradeOptions: PortfolioBacktestOptions["tradeOptions"] = {},
 ): number {
   const fillMode = tradeOptions.fillMode ?? "next-bar-open";
-  const intraday = (tradeOptions.slTpMode ?? "close-only") === "intraday";
+  const slTpMode = tradeOptions.slTpMode ?? "close-only";
   const orderType = tradeOptions.orderType;
   const tif = tradeOptions.timeInForce;
 
@@ -477,20 +473,22 @@ function countPeakConcurrentPositions(
 
   const exitPhase = (reason: Trade["exitReason"]): BarPhase => {
     if (reason === "partialTakeProfit" || reason === "scaleOut") {
-      return intraday ? BarPhase.Intrabar : BarPhase.Close;
+      return slTpMode === "intraday" ? BarPhase.Intrabar : BarPhase.Close;
     }
     if (reason === "endOfData") return BarPhase.Close;
-    if (fillMode === "next-bar-open") return BarPhase.Open;
-    return intraday && reason !== undefined && INTRABAR_EXITS.has(reason)
-      ? BarPhase.Intrabar
-      : BarPhase.Close;
+    if (fillsIntrabar(reason, slTpMode)) return BarPhase.Intrabar;
+    return fillMode === "next-bar-open" ? BarPhase.Open : BarPhase.Close;
   };
 
   const events: { time: number; phase: BarPhase; delta: number }[] = [];
   for (const trade of trades) {
     if (trade.isPartial) continue;
     events.push({ time: trade.entryTime, phase: entryPhase, delta: 1 });
-    events.push({ time: trade.exitTime, phase: exitPhase(trade.exitReason), delta: -1 });
+    const phase =
+      trade.exitTime === trade.entryTime && entryPhase === BarPhase.Close
+        ? BarPhase.AfterClose
+        : exitPhase(trade.exitReason);
+    events.push({ time: trade.exitTime, phase, delta: -1 });
   }
   events.sort(
     (a, b) =>

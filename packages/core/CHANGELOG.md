@@ -2,6 +2,50 @@
 
 ## [Unreleased]
 
+### Breaking — `slTpMode: "intraday"` stops and targets fill on the bar that reaches them
+
+With `fillMode: "next-bar-open"` (the default) and `slTpMode: "intraday"`, a
+bar whose high or low reached a stop or target queued the exit for the next
+bar's open. A 5% stop on a long from 100, on a bar that fell to 95 and closed
+at 103, filled at the next open of 103: a `stopLoss` exit with a 3% profit.
+Partial take profits and scale-outs already filled at their price on the bar
+that reached it.
+
+A stop loss, take profit, trailing or breakeven exit, ATR versions included,
+is an order at a price set before the bar trades. In `"intraday"` mode it now
+fills on the bar that reaches that price, at that price, or at the open for a
+stop the bar gapped through, in both fill modes. That includes the bar an
+entry filled on at the open. The example above now exits at 95 (−5%).
+`runBacktest()`, `runBacktestScaled()` and everything built on them (portfolio,
+batch, walk-forward, optimization) follow this.
+
+Three rules for bars that reach more than one level changed with it, in both
+fill modes with `slTpMode: "intraday"`:
+
+- A bar that reaches both a stop and a target fills the stop. This already held
+  for the stop loss, but a trailing or breakeven stop lost to the target, even
+  on a bar that opened beyond the stop. Of several stops, the nearest to the
+  price fills, and so does the nearer of `takeProfit` and the ATR target; the
+  fixed stop loss used to win over a trailing stop the price had to pass first.
+  A full target still closes the whole position ahead of a partial take profit
+  or scale-out level reached on the same bar.
+- A margin call is judged at the close, on what the bar left open. It used to
+  come first and replace a trailing, ATR or breakeven stop, or a target, that
+  the bar had already reached.
+- `mfe` and `mae` count the exit bar only from its open to the exit price. They
+  included the whole bar: a trade stopped at −5% could report an `mae` of 40.
+
+`next-bar-open` still delays what is decided at a close: entries, signal
+exits, time exits, margin calls, and every exit in `slTpMode: "close-only"`
+(the default), which is unchanged.
+
+`portfolioBacktest()` now counts a position entered at a bar's close and closed
+on that same bar in `peakConcurrentPositions`, in every mode; it was left out.
+
+Migration: nothing to change in code. Backtests that set `slTpMode:
+"intraday"` give different exits; re-run them if you compare against stored
+results.
+
 ### Breaking — `applyIndicator()` and `through()` skip bars without a value
 
 `applyIndicator()` and `through()` passed a `null` in the input, usually the
@@ -400,8 +444,7 @@ Two fixes to how `runBacktest()` and `runBacktestScaled()` read a bar in
   that never traded. With a 5% stop on a long from 100 and a next bar of
   80–82, the exit was 95 (−5%) instead of 80. A stop loss, ATR stop,
   trailing or breakeven stop now fills at the open when the bar gaps
-  through it (`fillMode: "same-bar-close"`; with `"next-bar-open"` every
-  exit already fills at the next open). A take-profit (fixed, ATR, partial
+  through it. A take-profit (fixed, ATR, partial
   or scale-out) on a bar that gaps past it still fills at its target price,
   not at the better open: deliberately, as the conservative side.
 - Trailing stops (`trailingStop`, `atrTrailingStop`, `atrRisk`

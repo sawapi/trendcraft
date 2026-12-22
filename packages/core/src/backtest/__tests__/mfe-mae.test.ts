@@ -481,9 +481,9 @@ describe("MFE/MAE Tracking", () => {
       expect(result.trades.length).toBe(1);
       const trade = result.trades[0];
       expect(trade.exitReason).toBe("stopLoss");
-      // (98 − 90) / 98 after the fill; never below the realised loss
-      expect(trade.mae).toBeCloseTo(8.16, 2);
-      expect(trade.mae).toBeGreaterThanOrEqual(Math.abs(Math.min(0, trade.returnPercent)));
+      // Out at the 3% stop, so the fall to 90 was not held
+      expect(trade.mae).toBeCloseTo(3, 10);
+      expect(trade.mae).toBeCloseTo(-trade.returnPercent, 10);
     });
 
     it("records the favourable excursion of a same-bar take-profit", () => {
@@ -498,7 +498,8 @@ describe("MFE/MAE Tracking", () => {
       expect(result.trades.length).toBe(1);
       const trade = result.trades[0];
       expect(trade.exitReason).toBe("takeProfit");
-      expect(trade.mfe).toBeGreaterThanOrEqual(trade.returnPercent);
+      expect(trade.mfe).toBeCloseTo(5, 10);
+      expect(trade.mfe).toBeCloseTo(trade.returnPercent, 10);
       expect(trade.mfeUtilization).toBeDefined();
     });
   });

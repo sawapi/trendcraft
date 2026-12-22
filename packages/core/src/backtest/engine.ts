@@ -30,7 +30,7 @@ import { validateCandles } from "../validation/validate";
 import type { ExtendedCondition } from "./conditions";
 import { evaluateCondition, RUN_LOCAL_CACHE_KEYS, seedBenchmark } from "./conditions";
 import { drawdownFromEquityCurve } from "./drawdown-tracker";
-import type { Position } from "./engine-utils";
+import type { Position, PriceExit } from "./engine-utils";
 import {
   adverseOffset,
   adversePrice,
@@ -44,10 +44,14 @@ import {
   calculateTradeClose,
   checkProfitTriggerDirectional,
   checkStopTriggerDirectional,
+  clampCandleToExit,
   clampCandleToPostFill,
   emptyResult,
   favorableOffset,
   favorablePrice,
+  fillsIntrabar,
+  firstStopReached,
+  firstTargetReached,
   MS_PER_DAY,
   orderSides,
   trailingAnchor,
@@ -552,6 +556,71 @@ export function runBacktestCarryingTax(
   }
 
   /**
+   * Judge the open position's margin at the bar's close. Under
+   * `reduceToMaintenance` it sells what restores the ratio; returns `true` when
+   * the whole position has to be closed.
+   */
+  function settleMarginCall(position: Position, candle: NormalizedCandle, i: number): boolean {
+    if (marginConfig && marginState) {
+      const positionValue = candle.close * position.shares;
+      // Equity = cash + position claim - loan. Passing remaining cash
+      // (not the entry notional) is what lets the margin ratio actually
+      // fall below maintenance as the position loses value; the direction
+      // and entry notional let shorts gain equity as the price falls.
+      // The interest owed so far reduces equity before it is paid, so a
+      // loan that has been running for months is not judged on cash it no
+      // longer really has.
+      marginState = updateMarginState(
+        { ...marginState, accumulatedInterest: unpaidMarginInterest(candle.time) },
+        positionValue,
+        currentCapital,
+        dir,
+        position.entryPrice * position.shares,
+      );
+      if (checkMarginCall(marginState, marginConfig.maintenanceMargin)) {
+        marginState.isMarginCall = true;
+        // A fair-value partial close keeps equity constant while scaling
+        // exposure by (1 - f), so selling f = 1 - ratio/maintenance
+        // restores the ratio to exactly the maintenance level. f >= 1
+        // means equity is gone and no reduction can restore it.
+        const reduceFraction = 1 - marginState.marginRatio / marginConfig.maintenanceMargin;
+        if (marginConfig.marginCallAction === "liquidate" || reduceFraction >= 1) {
+          return true;
+        }
+        if (reduceFraction > 1e-9) {
+          // The epsilon guard absorbs float error when a previous
+          // reduction landed the ratio exactly on maintenance — without
+          // it, a one-ulp shortfall fires a second, dust-sized close.
+          const reduceShares = position.shares * reduceFraction;
+          const reduceSlip = getSlippage(candle, i);
+          const interest = deductMarginInterest(position.entryTime, candle.time, reduceFraction);
+          const result = calculateTradeClose({
+            position,
+            exitTime: candle.time,
+            exitPrice: candle.close,
+            exitReason: "marginCall",
+            sharesToClose: reduceShares,
+            isPartial: true,
+            exitPercent: reduceFraction * 100,
+            commission,
+            commissionRate,
+            tax: taxLedger,
+            slippage: reduceSlip,
+            interest,
+          });
+
+          trades.push(result.trade);
+          currentCapital += result.netProceeds - repayMarginLoan(reduceFraction);
+          returns.push(result.returnPercent / 100);
+
+          position.shares -= reduceShares;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
    * Open a position given entry price and ATR. Returns the created position or null
    * if volume constraint prevents the trade.
    *
@@ -848,75 +917,18 @@ export function runBacktestCarryingTax(
       // checked against the peak/trough of the bars before this one. Folding
       // first would raise the stop with this bar's high and then fire it on
       // this bar's low, as if the high always came first.
-      const deferFold = filledMidBarThisBar || slTpMode === "intraday";
-      if (deferFold) {
-        updateMfeMae(position, mgmtCandle);
-      } else {
+      //
+      // MFE/MAE wait for the exit checks there too: a position that leaves
+      // during the bar did not hold the rest of it.
+      const intraday = slTpMode === "intraday";
+      const deferFold = filledMidBarThisBar || intraday;
+      if (!deferFold) {
         foldBarIntoPosition(position, mgmtCandle);
+      } else if (!intraday) {
+        updateMfeMae(position, mgmtCandle);
       }
 
-      let shouldExit = false;
-      let exitPrice = candle.close;
-      let exitReason: ExitReason = "signal";
-
-      // === Margin call check ===
-      if (marginConfig && marginState) {
-        const positionValue = candle.close * position.shares;
-        // Equity = cash + position claim - loan. Passing remaining cash
-        // (not the entry notional) is what lets the margin ratio actually
-        // fall below maintenance as the position loses value; the direction
-        // and entry notional let shorts gain equity as the price falls.
-        // The interest owed so far reduces equity before it is paid, so a
-        // loan that has been running for months is not judged on cash it no
-        // longer really has.
-        marginState = updateMarginState(
-          { ...marginState, accumulatedInterest: unpaidMarginInterest(candle.time) },
-          positionValue,
-          currentCapital,
-          dir,
-          position.entryPrice * position.shares,
-        );
-        if (checkMarginCall(marginState, marginConfig.maintenanceMargin)) {
-          marginState.isMarginCall = true;
-          // A fair-value partial close keeps equity constant while scaling
-          // exposure by (1 - f), so selling f = 1 - ratio/maintenance
-          // restores the ratio to exactly the maintenance level. f >= 1
-          // means equity is gone and no reduction can restore it.
-          const reduceFraction = 1 - marginState.marginRatio / marginConfig.maintenanceMargin;
-          if (marginConfig.marginCallAction === "liquidate" || reduceFraction >= 1) {
-            shouldExit = true;
-            exitPrice = candle.close;
-            exitReason = "marginCall";
-          } else if (reduceFraction > 1e-9) {
-            // The epsilon guard absorbs float error when a previous
-            // reduction landed the ratio exactly on maintenance — without
-            // it, a one-ulp shortfall fires a second, dust-sized close.
-            const reduceShares = position.shares * reduceFraction;
-            const reduceSlip = getSlippage(candle, i);
-            const interest = deductMarginInterest(position.entryTime, candle.time, reduceFraction);
-            const result = calculateTradeClose({
-              position,
-              exitTime: candle.time,
-              exitPrice: candle.close,
-              exitReason: "marginCall",
-              sharesToClose: reduceShares,
-              isPartial: true,
-              exitPercent: reduceFraction * 100,
-              commission,
-              commissionRate,
-              tax: taxLedger,
-              slippage: reduceSlip,
-              interest,
-            });
-
-            trades.push(result.trade);
-            currentCapital += result.netProceeds - repayMarginLoan(reduceFraction);
-            returns.push(result.returnPercent / 100);
-
-            position.shares -= reduceShares;
-          }
-        }
-      }
+      let exit: PriceExit | null = null;
 
       // ATR for this bar's trigger levels. In `intraday` mode the levels are
       // tested against this bar's high and low, and this bar's ATR already
@@ -936,60 +948,75 @@ export function runBacktestCarryingTax(
         }
       }
 
-      // === Stop Loss Check ===
-      if (stopLoss !== undefined) {
-        const stopLossPrice = calcStopLossPrice(position.entryPrice, stopLoss);
-        const triggered = checkStopTriggerDirectional(mgmtCandle, stopLossPrice, slTpMode, dir);
-        if (triggered) {
-          shouldExit = true;
-          exitPrice = triggered.price;
-          exitReason = "stopLoss";
-        }
-      }
+      const stopHit = (price: number, reason: ExitReason): PriceExit | null => {
+        const hit = checkStopTriggerDirectional(mgmtCandle, price, slTpMode, dir);
+        return hit && { price: hit.price, reason };
+      };
+      const targetHit = (price: number): PriceExit | null => {
+        const hit = checkProfitTriggerDirectional(mgmtCandle, price, slTpMode, dir);
+        return hit && { price: hit.price, reason: "takeProfit" };
+      };
 
-      // ATR-based stop loss
-      if (!shouldExit && currentAtr !== null && atrRisk?.atrStopMultiplier !== undefined) {
-        const atrStopPrice = calcAtrStopPrice(
-          position.entryPrice,
-          currentAtr,
-          atrRisk.atrStopMultiplier,
-        );
-        const triggered = checkStopTriggerDirectional(mgmtCandle, atrStopPrice, slTpMode, dir);
-        if (triggered) {
-          shouldExit = true;
-          exitPrice = triggered.price;
-          exitReason = "stopLoss";
-        }
+      const { entryPrice } = position;
+      const fixedStop =
+        stopLoss !== undefined
+          ? stopHit(calcStopLossPrice(entryPrice, stopLoss), "stopLoss")
+          : null;
+      const atrStop =
+        currentAtr !== null && atrRisk?.atrStopMultiplier !== undefined
+          ? stopHit(calcAtrStopPrice(entryPrice, currentAtr, atrRisk.atrStopMultiplier), "stopLoss")
+          : null;
+      const trailingHit = firstStopReached(
+        [
+          trailingStop !== undefined
+            ? stopHit(calcTrailingStopPrice(position, trailingStop), "trailing")
+            : null,
+          currentAtr !== null && atrRisk?.atrTrailingMultiplier !== undefined
+            ? stopHit(
+                calcAtrTrailPrice(position, currentAtr, atrRisk.atrTrailingMultiplier),
+                "trailing",
+              )
+            : null,
+          atrTrailingStop && barAtr !== null
+            ? stopHit(calcAtrTrailPrice(position, barAtr, atrTrailingStop.multiplier), "trailing")
+            : null,
+        ],
+        dir,
+      );
+      const breakevenStopPrice = favorablePrice(entryPrice, breakevenStop?.buffer ?? 0, dir);
+
+      if (intraday) {
+        // Every stop comes before every target: a bar that reaches both does
+        // not tell which came first, and the stop is the cautious reading.
+        // A stop armed by this bar's high is not checked against this bar's
+        // low, for the same reason as the trailing stops (see above).
+        const breakevenHit =
+          breakevenStop && position.breakevenActivated
+            ? stopHit(breakevenStopPrice, "breakeven")
+            : null;
+        exit = firstStopReached([fixedStop, atrStop, breakevenHit, trailingHit], dir);
+      } else {
+        // Everything here is decided at the close.
+        const marginCall = settleMarginCall(position, candle, i);
+        exit =
+          fixedStop ??
+          (marginCall ? { price: candle.close, reason: "marginCall" } : null) ??
+          atrStop;
       }
 
       // === Take Profit Check ===
-      if (!shouldExit && takeProfit !== undefined) {
-        const takeProfitPrice = calcTakeProfitPrice(position.entryPrice, takeProfit);
-        const triggered = checkProfitTriggerDirectional(mgmtCandle, takeProfitPrice, slTpMode, dir);
-        if (triggered) {
-          shouldExit = true;
-          exitPrice = triggered.price;
-          exitReason = "takeProfit";
-        }
-      }
-
-      // ATR-based take profit
-      if (!shouldExit && currentAtr !== null && atrRisk?.atrTakeProfitMultiplier !== undefined) {
-        const atrTpPrice = calcAtrTpPrice(
-          position.entryPrice,
-          currentAtr,
-          atrRisk.atrTakeProfitMultiplier,
-        );
-        const triggered = checkProfitTriggerDirectional(mgmtCandle, atrTpPrice, slTpMode, dir);
-        if (triggered) {
-          shouldExit = true;
-          exitPrice = triggered.price;
-          exitReason = "takeProfit";
-        }
-      }
+      exit ??= firstTargetReached(
+        [
+          takeProfit !== undefined ? targetHit(calcTakeProfitPrice(entryPrice, takeProfit)) : null,
+          currentAtr !== null && atrRisk?.atrTakeProfitMultiplier !== undefined
+            ? targetHit(calcAtrTpPrice(entryPrice, currentAtr, atrRisk.atrTakeProfitMultiplier))
+            : null,
+        ],
+        dir,
+      );
 
       // Partial take profit check
-      if (!shouldExit && partialTakeProfit && !position.partialTaken) {
+      if (exit === null && partialTakeProfit && !position.partialTaken) {
         const partialThresholdPrice = calcTakeProfitPrice(
           position.entryPrice,
           partialTakeProfit.threshold,
@@ -1002,6 +1029,7 @@ export function runBacktestCarryingTax(
         );
         if (partialTrigger) {
           const partialExitPrice = partialTrigger.price;
+          if (intraday) updateMfeMae(position, clampCandleToExit(mgmtCandle, partialExitPrice));
           const sharesToSell = position.shares * (partialTakeProfit.sellPercent / 100);
           const sharesRemaining = position.shares - sharesToSell;
 
@@ -1047,7 +1075,7 @@ export function runBacktestCarryingTax(
       }
 
       // Scale-out check
-      if (!shouldExit && scaleOut && position.shares > 0) {
+      if (exit === null && scaleOut && position.shares > 0) {
         for (let levelIndex = 0; levelIndex < scaleOut.levels.length; levelIndex++) {
           if (position.scaleOutLevelsTaken[levelIndex]) continue;
 
@@ -1062,6 +1090,7 @@ export function runBacktestCarryingTax(
 
           if (scaleOutTrigger) {
             const scaleOutExitPrice = scaleOutTrigger.price;
+            if (intraday) updateMfeMae(position, clampCandleToExit(mgmtCandle, scaleOutExitPrice));
             const sharesToSell = position.shares * (level.sellPercent / 100);
             const sharesRemaining = position.shares - sharesToSell;
 
@@ -1108,88 +1137,27 @@ export function runBacktestCarryingTax(
         continue;
       }
 
-      // Breakeven stop check
-      if (!shouldExit && breakevenStop) {
-        const breakevenThresholdPrice = calcTakeProfitPrice(
-          position.entryPrice,
-          breakevenStop.threshold,
-        );
-        const buffer = breakevenStop.buffer ?? 0;
-        const breakevenStopPrice = favorablePrice(position.entryPrice, buffer, dir);
-
-        // A stop armed by this bar's high is not checked against this bar's
-        // low in `intraday` mode, for the same reason as the trailing stops
-        // (see deferFold above).
-        const armedBeforeThisBar = position.breakevenActivated;
-
-        // Activate breakeven if threshold is reached
-        if (!position.breakevenActivated) {
-          const triggered = checkProfitTriggerDirectional(
-            mgmtCandle,
-            breakevenThresholdPrice,
-            slTpMode,
-            dir,
-          );
-          if (triggered) {
-            position.breakevenActivated = true;
-          }
-        }
-
-        // Check breakeven stop if activated
-        if (position.breakevenActivated && (armedBeforeThisBar || slTpMode !== "intraday")) {
-          const triggered = checkStopTriggerDirectional(
-            mgmtCandle,
-            breakevenStopPrice,
-            slTpMode,
-            dir,
-          );
-          if (triggered) {
-            shouldExit = true;
-            exitPrice = triggered.price;
-            exitReason = "breakeven";
-          }
-        }
+      // Arm the breakeven stop once the threshold is reached
+      if (exit === null && breakevenStop && !position.breakevenActivated) {
+        const threshold = calcTakeProfitPrice(entryPrice, breakevenStop.threshold);
+        if (targetHit(threshold)) position.breakevenActivated = true;
       }
 
-      // Trailing stop check (fixed percentage)
-      if (!shouldExit && trailingStop !== undefined) {
-        const trailingStopPrice = calcTrailingStopPrice(position, trailingStop);
-        const triggered = checkStopTriggerDirectional(mgmtCandle, trailingStopPrice, slTpMode, dir);
-        if (triggered) {
-          shouldExit = true;
-          exitPrice = triggered.price;
-          exitReason = "trailing";
+      if (intraday) {
+        updateMfeMae(position, exit ? clampCandleToExit(mgmtCandle, exit.price) : mgmtCandle);
+        // Margin is judged at the close, so only on what the bar left open.
+        if (exit === null && settleMarginCall(position, candle, i)) {
+          exit = { price: candle.close, reason: "marginCall" };
         }
-      }
-
-      // ATR-based trailing stop (via atrRisk option)
-      if (!shouldExit && currentAtr !== null && atrRisk?.atrTrailingMultiplier !== undefined) {
-        const atrTrailPrice = calcAtrTrailPrice(
-          position,
-          currentAtr,
-          atrRisk.atrTrailingMultiplier,
-        );
-        const triggered = checkStopTriggerDirectional(mgmtCandle, atrTrailPrice, slTpMode, dir);
-        if (triggered) {
-          shouldExit = true;
-          exitPrice = triggered.price;
-          exitReason = "trailing";
-        }
-      }
-
-      // Simple ATR trailing stop (via atrTrailingStop option)
-      if (!shouldExit && atrTrailingStop && barAtr !== null) {
-        const atrTrailPrice = calcAtrTrailPrice(position, barAtr, atrTrailingStop.multiplier);
-        const triggered = checkStopTriggerDirectional(mgmtCandle, atrTrailPrice, slTpMode, dir);
-        if (triggered) {
-          shouldExit = true;
-          exitPrice = triggered.price;
-          exitReason = "trailing";
-        }
+      } else {
+        exit ??=
+          (breakevenStop && position.breakevenActivated
+            ? stopHit(breakevenStopPrice, "breakeven")
+            : null) ?? trailingHit;
       }
 
       // Time-based exit (exit after maxHoldDays)
-      if (!shouldExit && timeExit) {
+      if (exit === null && timeExit) {
         const holdingDays = Math.floor((candle.time - position.entryTime) / MS_PER_DAY);
 
         if (holdingDays >= timeExit.maxHoldDays) {
@@ -1197,21 +1165,17 @@ export function runBacktestCarryingTax(
             const cr = currentReturnPercent(position, candle.close);
             const threshold = timeExit.onlyIfFlat.threshold;
             if (Math.abs(cr) <= threshold) {
-              shouldExit = true;
-              exitPrice = candle.close;
-              exitReason = "timeExit";
+              exit = { price: candle.close, reason: "timeExit" };
             }
           } else {
-            shouldExit = true;
-            exitPrice = candle.close;
-            exitReason = "timeExit";
+            exit = { price: candle.close, reason: "timeExit" };
           }
         }
       }
 
       // Signal-based exit condition
       if (
-        !shouldExit &&
+        exit === null &&
         evaluateCondition(
           exitCondition as ExtendedCondition,
           indicators,
@@ -1221,21 +1185,20 @@ export function runBacktestCarryingTax(
           mtfContext,
         )
       ) {
-        shouldExit = true;
-        exitPrice = candle.close;
-        exitReason = "signal";
+        exit = { price: candle.close, reason: "signal" };
       }
 
-      // Handle exit based on fillMode
-      if (shouldExit) {
-        if (fillMode === "same-bar-close") {
+      // Handle exit based on fillMode. An intraday stop or target fills at its
+      // price on this bar in either mode (see fillsIntrabar).
+      if (exit !== null) {
+        if (fillMode === "same-bar-close" || fillsIntrabar(exit.reason, slTpMode)) {
           const currentSlip = getSlippage(candle, i);
           const interest = deductMarginInterest(position.entryTime, candle.time);
           const result = calculateTradeClose({
             position,
             exitTime: candle.time,
-            exitPrice,
-            exitReason,
+            exitPrice: exit.price,
+            exitReason: exit.reason,
             sharesToClose: position.shares,
             commission,
             commissionRate,
@@ -1253,9 +1216,9 @@ export function runBacktestCarryingTax(
           // next-bar-open mode: queue exit for next bar
           pendingExit = {
             signalTime: candle.time,
-            exitPrice,
-            isSignalBased: exitReason === "signal",
-            exitReason,
+            exitPrice: exit.price,
+            isSignalBased: exit.reason === "signal",
+            exitReason: exit.reason,
           };
         }
       }

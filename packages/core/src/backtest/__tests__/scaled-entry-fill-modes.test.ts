@@ -111,7 +111,7 @@ describe("runBacktestScaled honors slTpMode", () => {
     expect(result.trades[0].exitPrice).toBe(101);
   });
 
-  it("intraday: the wick triggers the stop; the exit fills at the next bar's open", () => {
+  it("intraday: the wick reaches the stop and the exit fills there, on that bar", () => {
     const result = runBacktestScaled(stopWickCandles(), at(1), never, {
       capital: 100_000,
       stopLoss: 5,
@@ -121,9 +121,9 @@ describe("runBacktestScaled honors slTpMode", () => {
 
     expect(result.trades).toHaveLength(1);
     expect(result.trades[0].exitReason).toBe("stopLoss");
-    // Stop triggers at i3; next-bar-open closes at i4's open.
-    expect(result.trades[0].exitTime).toBe(DAY * 5);
-    expect(result.trades[0].exitPrice).toBe(101);
+    // 5% below the 105 entry, on i3
+    expect(result.trades[0].exitTime).toBe(DAY * 4);
+    expect(result.trades[0].exitPrice).toBe(99.75);
   });
 });
 

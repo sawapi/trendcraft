@@ -300,14 +300,17 @@ export type AtrTrailingStopConfig = {
 
 /**
  * Fill mode for order execution timing
- * - "same-bar-close": Execute at signal bar's close (default, legacy behavior - has look-ahead bias)
- * - "next-bar-open": Execute at next bar's open (realistic, no look-ahead bias)
+ * - "same-bar-close": Execute at signal bar's close (legacy behavior - has look-ahead bias)
+ * - "next-bar-open": Execute at next bar's open (default, realistic, no look-ahead bias).
+ *   Stops and targets with `slTpMode: "intraday"` are orders at a known price
+ *   and fill at it on the bar that reaches it instead.
  */
 export type FillMode = "same-bar-close" | "next-bar-open";
 
 /**
  * Stop loss / Take profit evaluation mode
- * - "intraday": Check against high/low within the bar (has look-ahead bias)
+ * - "intraday": Check against high/low within the bar. The order of the two is
+ *   unknown, so a bar that reaches both a stop and a target fills the stop
  * - "close-only": Check only against close price (no look-ahead bias, default)
  */
 export type SlTpMode = "intraday" | "close-only";
@@ -440,12 +443,14 @@ export type BacktestOptions = {
   /**
    * Order fill timing mode (default: "next-bar-open")
    * - "same-bar-close": Fill at signal bar's close (legacy, has look-ahead bias)
-   * - "next-bar-open": Fill at next bar's open (realistic, recommended)
+   * - "next-bar-open": Fill at next bar's open (realistic, recommended). Stops
+   *   and targets with `slTpMode: "intraday"` fill during the bar that reaches them.
    */
   fillMode?: FillMode;
   /**
    * Stop loss / Take profit evaluation mode (default: "close-only")
-   * - "intraday": Check high/low within bar (has look-ahead bias)
+   * - "intraday": Check high/low within bar and fill at the stop or target
+   *   price on that bar, in either fill mode. A bar that reaches both fills the stop
    * - "close-only": Check only close price (conservative, recommended)
    */
   slTpMode?: SlTpMode;

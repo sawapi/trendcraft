@@ -472,7 +472,7 @@ describe("Breakeven Stop", () => {
     it("should work with next-bar-open fill mode", () => {
       // With next-bar-open:
       // - Entry signal at index 1 → entry executes at index 2's open
-      // - Breakeven triggered at index 3 → exit executes at index 4's open
+      // - Breakeven stop reached at index 3 → exit fills there, at its price
       const entryPrice = 100;
       const candles: NormalizedCandle[] = [];
       const baseTime = Date.now() - 10 * MS_PER_DAY;
@@ -509,7 +509,7 @@ describe("Breakeven Stop", () => {
         volume: 1000000,
       });
 
-      // Index 3: Low 99 <= 100 (breakeven stop) → exit triggered, pendingExit set
+      // Index 3: Low 99 <= 100 (breakeven stop) → exit fills at 100
       candles.push({
         time: baseTime + 3 * MS_PER_DAY,
         open: 104,
@@ -519,7 +519,7 @@ describe("Breakeven Stop", () => {
         volume: 1000000,
       });
 
-      // Index 4: Exit executes at this bar's open (102)
+      // Index 4: already flat; the open of 102 must not be the exit price
       candles.push({
         time: baseTime + 4 * MS_PER_DAY,
         open: 102,
@@ -538,9 +538,9 @@ describe("Breakeven Stop", () => {
 
       expect(result.tradeCount).toBe(1);
       const trade = result.trades[0];
-      // Exit happens at index 4's open (102), not at breakeven stop price (100)
-      expect(trade.exitPrice).toBeCloseTo(102, 0);
-      expect(trade.returnPercent).toBeGreaterThan(0); // Small profit due to gap up at open
+      expect(trade.exitPrice).toBe(100);
+      expect(trade.exitTime).toBe(candles[3].time);
+      expect(trade.exitReason).toBe("breakeven");
     });
   });
 });
