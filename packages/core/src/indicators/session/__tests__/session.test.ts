@@ -44,12 +44,15 @@ describe("getIctSessions", () => {
     expect(sessions.map((s) => s.name)).toEqual(["Asia", "London", "NY AM", "NY PM"]);
   });
 
-  it("has correct UTC times for Asia session", () => {
-    const asia = getIctSessions()[0];
-    expect(asia.startHour).toBe(0);
-    expect(asia.startMinute).toBe(0);
-    expect(asia.endHour).toBe(5);
-    expect(asia.endMinute).toBe(0);
+  it("defines the Asia session in New York time", () => {
+    expect(getIctSessions()[0]).toEqual({
+      name: "Asia",
+      startHour: 19,
+      startMinute: 0,
+      endHour: 0,
+      endMinute: 0,
+      timezone: "America/New_York",
+    });
   });
 });
 

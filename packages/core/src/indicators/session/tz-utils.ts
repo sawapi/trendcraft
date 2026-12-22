@@ -43,7 +43,7 @@ export type TzDateTime = {
  * // => { year: 2026, month: 3, day: 1, hour: 9, minute: 0 }
  * ```
  */
-export function getTzDateTime(epochMs: number, timezone = "UTC"): TzDateTime {
+export function getTzDateTime(epochMs: number, timezone = "UTC"): Readonly<TzDateTime> {
   if (!timezone || timezone === "UTC") {
     const d = new Date(epochMs);
     return {
@@ -53,6 +53,12 @@ export function getTzDateTime(epochMs: number, timezone = "UTC"): TzDateTime {
       hour: d.getUTCHours(),
       minute: d.getUTCMinutes(),
     };
+  }
+
+  // A bar is tested against several windows of the same timezone in a row, and
+  // the conversion is the slow part, so the last one is kept.
+  if (lastConversion?.epochMs === epochMs && lastConversion.timezone === timezone) {
+    return lastConversion.local;
   }
 
   const fmt = getCachedFormatter(timezone);
@@ -71,8 +77,12 @@ export function getTzDateTime(epochMs: number, timezone = "UTC"): TzDateTime {
   }
   // Some locales render midnight as "24" — normalize to 0.
   if (hour === 24) hour = 0;
-  return { year, month, day, hour, minute };
+  const local = { year, month, day, hour, minute };
+  lastConversion = { epochMs, timezone, local };
+  return local;
 }
+
+let lastConversion: { epochMs: number; timezone: string; local: Readonly<TzDateTime> } | undefined;
 
 /**
  * Returns the local { hour, minute } for the given UTC epoch milliseconds
