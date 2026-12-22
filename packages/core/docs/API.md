@@ -6712,11 +6712,11 @@ Create an indicator step for use in `pipe()` that converts Series to candles and
 
 ### `applyIndicator(series, indicator, options?)`
 
-Apply an indicator function that expects candles to a `Series<number|null>`. Internally converts via `seriesToCandles`.
+Apply an indicator function that expects candles to a `Series<number|null>`. Bars where the input is `null`, such as the previous indicator's warm-up, are left out of the calculation: the indicator starts at the first value and its own warm-up counts from there. Those bars stay in the output with no value (`null`, or for an indicator with several fields an object whose fields are `null` and whose lists are empty), even where the indicator's own type has no `null`. An indicator that reads only the time, such as `killZones`, is better run on the candles. Positions in the output that count bars, such as `startIndex`, count the bars with a value. An indicator that does not return one entry per bar has its output returned as is.
 
 ### `seriesToCandles(series, options?)`
 
-Convert a `Series<number|null>` to pseudo `NormalizedCandle[]` for use as input to indicators. Non-null values become OHLC (all the same value); `null` values get 0 for all prices. Options: `fillMode` — what to fill open/high/low with: the series value (`"value"`, default) or 0 (`"zero"`); `close` always carries the series value.
+Convert a `Series<number|null>` to pseudo `NormalizedCandle[]` for use as input to indicators. Non-null values become OHLC (all the same value); `null` values get 0 for all prices, which an indicator reads as a real price of 0, so use `applyIndicator()` or `through()` to chain indicators. Options: `fillMode` — what to fill open/high/low with: the series value (`"value"`, default) or 0 (`"zero"`); `close` always carries the series value.
 
 ### `extractField(series, field)`
 

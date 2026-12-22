@@ -493,8 +493,8 @@ const aligned = alignSeries(closedWeeklySma, dailySma);
 - `pipe(source, ...transforms)` — Pipe a value through transform functions
 - `compose(...fns)` — Compose transforms into a single function (right-to-left)
 - `through(indicator, opts?)` — Create indicator step for pipe chains
-- `applyIndicator(series, indicator, opts?)` — Apply candle-based indicator to Series
-- `seriesToCandles(series)` — Convert Series to pseudo-candles
+- `applyIndicator(series, indicator, opts?)` — Apply candle-based indicator to Series; `null` bars are left out and have no value in the output
+- `seriesToCandles(series)` — Convert Series to pseudo-candles (`null` becomes 0)
 - `extractField(series, field)` — Extract numeric field from complex Series
 - `mapValues(series, fn)` — Map series values
 - `combineSeries(a, b, fn)` — Combine two series point-by-point

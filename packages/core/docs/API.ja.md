@@ -6648,11 +6648,11 @@ const result = smoothedRsi(candles);
 
 ### `applyIndicator(series, indicator, options?)`
 
-ローソク足を期待するインジケーター関数を`Series<number|null>`に適用します。内部的に`seriesToCandles`経由で変換します。
+ローソク足を期待するインジケーター関数を`Series<number|null>`に適用します。入力が`null`の足（前のインジケーターのウォームアップなど）は計算に含めません。インジケーターは最初の値から計算を始め、自身のウォームアップもそこから数えます。その足は値のないまま出力に残ります（`null`。複数のフィールドを持つインジケーターでは、各フィールドが`null`、配列が空のオブジェクト）。インジケーターの型に`null`がない場合も同じです。`killZones`のように時刻だけを見るインジケーターは、ローソク足に直接使ってください。出力の中で足の本数を数える値（`startIndex`など）は、値のある足だけを数えます。1本の足に1つの結果を返さないインジケーターの出力は、そのまま返します。
 
 ### `seriesToCandles(series, options?)`
 
-`Series<number|null>`を擬似`NormalizedCandle[]`に変換してインジケーター関数の入力として使用します。非nullの値はOHLC全てに同じ値が入り、`null`は全価格が0になります。オプション: `fillMode` — open/high/lowに何を入れるか: シリーズの値（`"value"`、デフォルト）または0（`"zero"`）。`close`は常にシリーズの値を持ちます。
+`Series<number|null>`を擬似`NormalizedCandle[]`に変換してインジケーター関数の入力として使用します。非nullの値はOHLC全てに同じ値が入り、`null`は全価格が0になります。インジケーターはこれを価格0として読むため、つなげて使うときは`applyIndicator()`か`through()`を使ってください。オプション: `fillMode` — open/high/lowに何を入れるか: シリーズの値（`"value"`、デフォルト）または0（`"zero"`）。`close`は常にシリーズの値を持ちます。
 
 ### `extractField(series, field)`
 
