@@ -18,7 +18,7 @@
   "devDependencies": {
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
-    "vite": "^6.4.5"
+    "vite": "^6.4.6"
   },
   "packageManager": "pnpm@10.34.7"
 }
