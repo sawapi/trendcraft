@@ -386,7 +386,7 @@ export type PositionEvent =
       fill: FillRecord;
       /** The position right after this fill, before the rest of the bar */
       remainingPosition: ManagedPosition;
-      /** The account after the whole bar, a full exit on it included */
+      /** The account after the bar's stops and targets, before an exit signal or force-close */
       account: AccountState;
       candle: NormalizedCandle;
     }
@@ -433,9 +433,9 @@ export type ManagedSession = {
   getTrades(): Trade[];
   /** Manually close the current position */
   closePosition(time: number, price: number): ManagedEvent[];
-  /** Update the stop loss price; the forming bar is tested against it in full when it completes */
+  /** Update the stop loss price; the forming bar is tested against it in full when it completes or a force-close comes */
   updateStopLoss(price: number): void;
-  /** Update the take profit price; the forming bar is tested against it in full when it completes */
+  /** Update the take profit price; the forming bar is tested against it in full when it completes or a force-close comes */
   updateTakeProfit(price: number): void;
   /** RiskGuard instance (null if not configured) */
   riskGuard: import("../guards/types").RiskGuard | null;

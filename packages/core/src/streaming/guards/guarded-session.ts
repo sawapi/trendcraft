@@ -177,14 +177,16 @@ export function createGuardedSession(
   /**
    * Filter and transform events from the inner session:
    * - Block entry events when guards deny trading
-   * - Inject a force-close event when the time guard calls for one
+   * - Inject a force-close event when the time guard calls for one, after the
+   *   candle that completed with it: that candle traded before the close
    * - Pass through all other events unchanged
    */
   function applyGuards(events: SessionEvent[], time: number): SessionEvent[] {
     const result: SessionEvent[] = [];
 
     const forceClose = forceCloseEvent(events, time);
-    if (forceClose) result.push(forceClose);
+    const afterCandle = events.some((e) => e.type === "candle");
+    if (forceClose && !afterCandle) result.push(forceClose);
 
     for (const event of events) {
       if (event.type === "entry") {
@@ -219,6 +221,7 @@ export function createGuardedSession(
       } else {
         // Non-entry events pass through
         result.push(event);
+        if (forceClose && event.type === "candle") result.push(forceClose);
       }
     }
 
