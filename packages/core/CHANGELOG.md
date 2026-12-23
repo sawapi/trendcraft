@@ -2,6 +2,46 @@
 
 ## [Unreleased]
 
+### Breaking — the streaming position tracker fills exits by the backtest's rules
+
+`createPositionTracker()`, and with it `createManagedSession()`, had its own
+rules for the price and order of exits, so a strategy exited differently live
+than in a backtest with `slTpMode: "intraday"`. A bar passed to `updatePrice()`
+now fills by the same rules. For a long from 100:
+
+- A stop the bar gapped through fills at the open. With a 5% stop, a bar that
+  opened at 80 was recorded as sold at 95, a price it never traded at, which
+  understated the loss; it is now 80.
+- A trailing stop is tested against the peak of the earlier bars, and a
+  breakeven stop from the bar after the one that armed it. Both used to assume
+  that a bar's high came before its low.
+- Of several stops, the nearest to the price fills. The fixed stop loss used to
+  win over a trailing or breakeven stop the price had to pass first, and a
+  target won over both of those.
+- A partial take profit on the way to the full target fills first. The whole
+  position used to go at the target.
+- A target or partial level that the open already reached fills ahead of a stop
+  reached later in the bar.
+- `mfe` and `mae` count the closing bar only from its open to the exit.
+
+Migration: pass `updatePrice()` each completed bar once. If you call it with a
+bar that is still forming, change that: the bar would be tested against its own
+earlier high and low. `createManagedSession()` already does this, so nothing
+changes in its code. Exits can differ from those of 0.7.0. A stop moved with
+`updateStopLoss()` above the open of a bar that is still forming fills at that
+open when the bar completes; move it between bars to avoid this.
+
+### Fixed — managed session events when a partial take profit's bar also closes the position
+
+- `createManagedSession()` emitted no `position-partial-close` event when the
+  rest of the position closed on the same bar; it now emits it before
+  `position-closed`. `PartialFillResult` has a new `remainingPosition` field,
+  the position that fill left open. The event's `remainingPosition` is that
+  one too: its peak, trough, `maxProfitPercent` and `maxLossPercent` no longer
+  include the rest of the bar. Use `getPosition()` or `getState()` for those.
+- A partial take profit with `sellPercent: 100` was reported to the risk guard
+  twice, counting its profit and the trade double in the daily limits.
+
 ### Breaking — `slTpMode: "intraday"` fills partial exits and queued tranches in price order
 
 Three cases where a bar's fills came in an order the price cannot take:

@@ -1292,7 +1292,7 @@ const managed = streaming.createManagedSession(
 );
 
 const events = managed.onTrade({ time: Date.now(), price: 100, volume: 10 });
-// Events: all session events + 'position-opened' | 'position-closed' | 'position-update'
+// Events: all session events + 'position-opened' | 'position-partial-close' | 'position-closed' | 'position-update'
 ```
 
 ### Signal Emitter

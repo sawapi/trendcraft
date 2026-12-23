@@ -18,9 +18,19 @@
  */
 
 import {
+  adversePrice,
   applySlippage,
   assertValidPartialExits,
   calculateTradeClose,
+  checkProfitTriggerDirectional,
+  checkStopTriggerDirectional,
+  clampCandleToExit,
+  favorablePrice,
+  firstFullExit,
+  firstStopReached,
+  type PriceExit,
+  partialFillsBefore,
+  trailingAnchor,
 } from "../../backtest/engine-utils";
 import { createTaxLedger } from "../../backtest/tax";
 import type {
@@ -69,6 +79,14 @@ function toExitReason(reason: FillRecord["reason"]): ExitReason {
       return "signal";
   }
 }
+
+/** How a fill record names each exit that fills at a price the bar reached. */
+const PRICE_EXIT_FILLS: Partial<Record<ExitReason, FillRecord["reason"]>> = {
+  stopLoss: "stop-loss",
+  takeProfit: "take-profit",
+  trailing: "trailing-stop",
+  breakeven: "breakeven",
+};
 
 /**
  * Create a new PositionTracker instance
@@ -144,45 +162,27 @@ export function createPositionTracker(
   );
 
   /**
-   * Compute a price level offset from a base price by a percentage.
-   * Positive sign = favorable direction (TP), negative sign = adverse direction (SL).
-   *
-   * Long  favorable: base * (1 + pct/100)   — price rises
-   * Short favorable: base * (1 - pct/100)   — price falls
-   */
-  function favorablePrice(base: number, pct: number): number {
-    return base * (1 + (directionSign * pct) / 100);
-  }
-
-  function adversePrice(base: number, pct: number): number {
-    return base * (1 - (directionSign * pct) / 100);
-  }
-
-  /**
-   * Check if price has reached a favorable target (long: price >= target, short: price <= target)
-   */
-  function hitFavorable(candle: NormalizedCandle, target: number): boolean {
-    return isShort ? candle.low <= target : candle.high >= target;
-  }
-
-  /**
-   * Check if price has reached an adverse target (long: price <= target, short: price >= target)
-   */
-  function hitAdverse(candle: NormalizedCandle, target: number): boolean {
-    return isShort ? candle.high >= target : candle.low <= target;
-  }
-
-  /**
    * Calculate SL/TP price levels from entry price and percentages
    */
   function calculateLevels(entryPrice: number): {
     stopLossPrice: number | null;
     takeProfitPrice: number | null;
   } {
-    const stopLossPrice = stopLossPercent > 0 ? adversePrice(entryPrice, stopLossPercent) : null;
+    const stopLossPrice =
+      stopLossPercent > 0 ? adversePrice(entryPrice, stopLossPercent, direction) : null;
     const takeProfitPrice =
-      takeProfitPercent > 0 ? favorablePrice(entryPrice, takeProfitPercent) : null;
+      takeProfitPercent > 0 ? favorablePrice(entryPrice, takeProfitPercent, direction) : null;
     return { stopLossPrice, takeProfitPrice };
+  }
+
+  /** Fold the part of a bar the position was held for into its MFE/MAE. */
+  function updateExcursion(pos: ManagedPosition, bar: NormalizedCandle): void {
+    const percentFromEntry = (price: number) =>
+      (directionSign * (price - pos.entryPrice) * 100) / pos.entryPrice;
+    const profitPercent = percentFromEntry(isShort ? bar.low : bar.high);
+    const lossPercent = -percentFromEntry(isShort ? bar.high : bar.low);
+    if (profitPercent > pos.maxProfitPercent) pos.maxProfitPercent = profitPercent;
+    if (lossPercent > pos.maxLossPercent) pos.maxLossPercent = lossPercent;
   }
 
   /**
@@ -337,7 +337,7 @@ export function createPositionTracker(
       updateUnrealized(0);
     }
 
-    return { fill, trade: result.trade };
+    return { fill, trade: result.trade, remainingPosition: position && { ...position } };
   }
 
   return {
@@ -397,89 +397,75 @@ export function createPositionTracker(
 
       const partialFills: PartialFillResult[] = [];
 
-      // Update peak and trough prices
-      if (candle.high > position.peakPrice) {
-        position.peakPrice = candle.high;
-      }
-      if (candle.low < position.troughPrice) {
-        position.troughPrice = candle.low;
-      }
+      const { entryPrice, stopLossPrice, takeProfitPrice } = position;
 
-      // Update MFE/MAE: favorable = high for long, low for short
-      const bestPrice = isShort ? candle.low : candle.high;
-      const worstPrice = isShort ? candle.high : candle.low;
-      const profitPercent =
-        (directionSign * (bestPrice - position.entryPrice) * 100) / position.entryPrice;
-      const lossPercent =
-        (directionSign * (position.entryPrice - worstPrice) * 100) / position.entryPrice;
-      if (profitPercent > position.maxProfitPercent) {
-        position.maxProfitPercent = profitPercent;
-      }
-      if (lossPercent > 0 && lossPercent > position.maxLossPercent) {
-        position.maxLossPercent = lossPercent;
-      }
+      const stopHit = (price: number, reason: ExitReason): PriceExit | null => {
+        const hit = checkStopTriggerDirectional(candle, price, "intraday", direction);
+        return hit && { price: hit.price, reason };
+      };
+      const targetHit = (price: number): PriceExit | null => {
+        const hit = checkProfitTriggerDirectional(candle, price, "intraday", direction);
+        return hit && { price: hit.price, reason: "takeProfit" };
+      };
 
-      /** Helper to build a closed-position result */
-      function closedResult(fill: FillRecord): UpdatePriceResult {
-        return { position: null, triggered: fill, partialFills };
-      }
+      // The fill rules are those of a backtest with `slTpMode: "intraday"`.
+      // The order of the bar's high and low is unknown, so the trailing stop
+      // hangs from the peak/trough of the bars before this one, and a
+      // breakeven stop armed by this bar is first tested on the next.
+      const stop = firstStopReached(
+        [
+          stopLossPrice !== null ? stopHit(stopLossPrice, "stopLoss") : null,
+          breakevenStop && position.breakevenActivated
+            ? stopHit(favorablePrice(entryPrice, breakevenStop.buffer ?? 0, direction), "breakeven")
+            : null,
+          trailingStopPercent > 0
+            ? stopHit(
+                adversePrice(trailingAnchor(position, direction), trailingStopPercent, direction),
+                "trailing",
+              )
+            : null,
+        ],
+        direction,
+      );
+      const target = takeProfitPrice !== null ? targetHit(takeProfitPrice) : null;
+      const exit = firstFullExit(stop, target, candle.open, direction);
 
-      // Check stop loss (adverse price hit)
-      if (position.stopLossPrice !== null && hitAdverse(candle, position.stopLossPrice)) {
-        const result = executeClose(position.stopLossPrice, candle.time, "stop-loss");
-        return closedResult(result.fill);
-      }
-
-      // Check take profit (favorable price hit)
-      if (position.takeProfitPrice !== null && hitFavorable(candle, position.takeProfitPrice)) {
-        const result = executeClose(position.takeProfitPrice, candle.time, "take-profit");
-        return closedResult(result.fill);
-      }
-
-      // Partial take profit check
       if (partialTakeProfit && !position.partialTaken) {
-        const thresholdPrice = favorablePrice(position.entryPrice, partialTakeProfit.threshold);
-        if (hitFavorable(candle, thresholdPrice)) {
+        const hit = targetHit(favorablePrice(entryPrice, partialTakeProfit.threshold, direction));
+        if (hit && partialFillsBefore(exit, hit.price, candle.open, direction)) {
+          updateExcursion(position, clampCandleToExit(candle, hit.price));
           const partialFill = executePartialClose(
-            thresholdPrice,
+            hit.price,
             candle.time,
             partialTakeProfit.sellPercent,
           );
           partialFills.push(partialFill);
 
           // `sellPercent: 100` closes the position. Report it the same way as
-          // any other close, rather than falling through to the checks below
-          // and returning a spread of a null position.
+          // any other close.
           if (!position) {
-            return closedResult(partialFill.fill);
+            return { position: null, triggered: partialFill.fill, partialFills };
           }
         }
       }
 
-      // Breakeven stop check
-      if (breakevenStop && position) {
-        const beThresholdPrice = favorablePrice(position.entryPrice, breakevenStop.threshold);
-        const beStopPrice = favorablePrice(position.entryPrice, breakevenStop.buffer ?? 0);
-
-        if (!position.breakevenActivated && hitFavorable(candle, beThresholdPrice)) {
-          position.breakevenActivated = true;
-        }
-
-        if (position.breakevenActivated && hitAdverse(candle, beStopPrice)) {
-          const result = executeClose(beStopPrice, candle.time, "breakeven");
-          return closedResult(result.fill);
-        }
+      if (exit) {
+        updateExcursion(position, clampCandleToExit(candle, exit.price));
+        const reason = PRICE_EXIT_FILLS[exit.reason] ?? "manual";
+        const { fill } = executeClose(exit.price, candle.time, reason);
+        return { position: null, triggered: fill, partialFills };
       }
 
-      // Check trailing stop
-      if (trailingStopPercent > 0 && position) {
-        const anchor = isShort ? position.troughPrice : position.peakPrice;
-        const trailingStopPrice = adversePrice(anchor, trailingStopPercent);
-        if (hitAdverse(candle, trailingStopPrice)) {
-          const result = executeClose(trailingStopPrice, candle.time, "trailing-stop");
-          return closedResult(result.fill);
-        }
+      if (
+        breakevenStop &&
+        targetHit(favorablePrice(entryPrice, breakevenStop.threshold, direction))
+      ) {
+        position.breakevenActivated = true;
       }
+
+      if (candle.high > position.peakPrice) position.peakPrice = candle.high;
+      if (candle.low < position.troughPrice) position.troughPrice = candle.low;
+      updateExcursion(position, candle);
 
       // No trigger — update unrealized
       updateUnrealized(candle.close);
