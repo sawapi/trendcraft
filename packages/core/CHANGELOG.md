@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Fixed — a managed session with no equity left blocks entries instead of throwing
+
+A loss can exceed the equity, for example when a short gaps through its stop.
+The next entry signal of `createManagedSession()` then threw "accountSize must
+be positive" out of `onTrade()` with `fixed-fractional`, `atr-based` and, given
+a `stopLoss`, `risk-based` sizing. Otherwise it emitted an `entry` that opened
+nothing. `onTrade()` now emits `blocked` for every sizing method, also without a
+risk guard.
+
 ### Breaking — the risk guard's daily limits work on daily candles, and `maxPositionPercent` is applied
 
 - **Daily limits.** A guarded or managed session judged an entry by the day of

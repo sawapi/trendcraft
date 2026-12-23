@@ -184,6 +184,10 @@ export function createManagedSession(
     }
 
     const account = tracker.getAccount();
+    if (account.equity <= 0) {
+      const reason = `No equity left to size a position (equity ${account.equity})`;
+      return [{ type: "blocked", reason, candle: event.candle }];
+    }
     const shares = calculateShares(
       sizingConfig,
       event.candle.close,
