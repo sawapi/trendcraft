@@ -81,8 +81,13 @@ export function createRiskGuard(options: RiskGuardOptions, fromState?: RiskGuard
     if (currentDay !== lastResetDay) {
       dailyPnl = 0;
       dailyTradeCount = 0;
-      consecutiveLosses = 0;
-      cooldownUntil = 0;
+      // With a cooldown, a losing streak ends when the cooldown does, whatever
+      // the day. Without one only a new day can end it: a blocked guard sees no
+      // winning trade.
+      if (options.cooldownMs === undefined) {
+        consecutiveLosses = 0;
+        cooldownUntil = 0;
+      }
       lastResetDay = currentDay;
     }
   }
@@ -95,10 +100,16 @@ export function createRiskGuard(options: RiskGuardOptions, fromState?: RiskGuard
     }
   }
 
+  /** Whether `time` is on a day before the one reached. -1: no day seen yet. */
+  function isPastDay(time: number): boolean {
+    return lastResetDay !== -1 && getDayNumber(time, resetTimeOffsetMs) < lastResetDay;
+  }
+
   return {
-    check(time: number) {
+    check(time: number, candleTime?: number) {
       // Auto-reset on day boundary
-      maybeResetDay(time);
+      if (candleTime === undefined) maybeResetDay(time);
+      else if (!isPastDay(candleTime)) maybeResetDay(candleTime);
 
       // Check cooldown
       maybeEndCooldown(time);
@@ -162,13 +173,16 @@ export function createRiskGuard(options: RiskGuardOptions, fromState?: RiskGuard
 
     reportTrade(pnl: number, time: number) {
       // A trade of a day that is already over must not touch the current day's
-      // counters. -1 means that no day has been seen yet.
-      if (lastResetDay !== -1 && getDayNumber(time, resetTimeOffsetMs) < lastResetDay) return;
-      maybeResetDay(time);
+      // counters. A losing streak that a cooldown ends is not one of them.
+      if (!isPastDay(time)) {
+        maybeResetDay(time);
+        dailyPnl += pnl;
+        dailyTradeCount++;
+      } else if (options.cooldownMs === undefined) {
+        return;
+      }
       // Before counting: ended afterwards, it would clear this trade's loss too.
       maybeEndCooldown(time);
-      dailyPnl += pnl;
-      dailyTradeCount++;
       if (pnl < 0) {
         consecutiveLosses++;
       } else {
@@ -195,7 +209,8 @@ export function createRiskGuard(options: RiskGuardOptions, fromState?: RiskGuard
       }
       if (options.maxPositionPercent !== undefined && currentEquity > 0) {
         const positionPercent = (Math.abs(positionValue) / currentEquity) * 100;
-        if (positionPercent > options.maxPositionPercent) {
+        // The margin keeps a position sized exactly at the limit within it.
+        if (positionPercent > options.maxPositionPercent * (1 + 1e-9)) {
           return {
             allowed: false,
             reason: `Position size ${positionPercent.toFixed(1)}% exceeds limit ${options.maxPositionPercent}%`,

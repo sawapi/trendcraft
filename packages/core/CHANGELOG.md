@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+### Breaking — the risk guard's daily limits work on daily candles, and `maxPositionPercent` is applied
+
+- **Daily limits.** A guarded or managed session judged an entry by the day of
+  the trade that completed its candle, while a managed session counts the trades
+  the candle closed toward the day the candle started. On daily candles the two
+  never matched, so `maxDailyLoss` and `maxDailyTrades` blocked nothing. An entry
+  is now judged by the day its candle started, too. On shorter candles this
+  changes only an entry on the last candle of the day.
+  `RiskGuard.check()` takes that time as an optional second argument.
+- **Losing streak.** With `cooldownMs` set, a new day no longer ends a losing
+  streak or a running cooldown; a winning trade or the end of the cooldown does.
+  A cooldown that began late in the day used to end at the reset. The cooldown
+  still starts at the first entry signal after the limit is reached, so after a
+  losing streak that signal is blocked even when it comes days later. Without
+  `cooldownMs` the streak still ends with the day, so on daily candles a
+  `maxConsecutiveLosses` above 1 needs a `cooldownMs`; before, no value of it
+  blocked anything there.
+- **`maxPositionPercent`.** `createManagedSession()` ignored it. It now blocks an
+  entry above the limit, with a `blocked` event that gives the size.
+
+Migration: check your `riskGuard` options, since limits that did nothing can now
+apply. Report trades with the time of your data: the guard does not go back to a
+day before the latest one it has seen for an entry signal, so a replay of old
+candles that reports `Date.now()` stays on today's limits. The default `sizing` uses 100% of the equity, so a lower
+`maxPositionPercent` blocks every entry until you choose a smaller `sizing`.
+
 ### Fixed — an entry on the candle of a stop-out is held to the risk limits
 
 `createManagedSession()` asked the risk guard about all events of a candle
@@ -11,8 +37,8 @@ signal opened a new position. The guard now judges the entry after the exits
 are reported, for `maxDailyLoss`, `maxDailyTrades`, `maxConsecutiveLosses` and
 `maxDrawdownPercent` alike, and the session emits `blocked` instead of `entry`.
 A win likewise counts for an entry on its candle, for example one that ends a
-losing streak. The
-`cooldownMs` after consecutive losses can start one signal earlier.
+losing streak. The `cooldownMs` after consecutive losses can start one signal
+earlier.
 
 The guard also knows the candle's equity by then, so an `entry` signal that
 comes while a position is held can now be reported as `blocked` for
@@ -23,9 +49,11 @@ still judges the entry first; the API docs say how to handle that.
 
 Two fixes in `RiskGuard.reportTrade()`, in every session:
 
-- A trade of a day before the latest one the guard has seen is no longer
-  counted. It used to clear the current day's counters. Pass times in order: if
-  you then check an earlier time again, that trade is missing.
+- A trade of a day before the latest one the guard has seen no longer counts
+  toward the daily limits. It used to clear the current day's counters. With
+  `cooldownMs` set it still counts toward the losing streak, and a win ends it.
+  Pass times in order: if you then check an earlier time again, that trade is
+  missing from the daily limits.
 - A loss reported after a cooldown ran out starts a new losing streak. Without a
   check in between, it used to be cleared together with the old one at the next.
 
