@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Fixed — a signal manager's saved state no longer changes afterwards
+
+The state returned by `createSignalManager().getState()` shared its signals with
+the manager. As the manager ran on, a saved signal could turn from `ACTIVE` to
+`EXPIRED`, and running a manager restored from a state changed that state too.
+Signals are now copied on save and on restore. A state written to JSON right
+away was not affected.
+
 ### Breaking — a stop or target moved while a bar forms applies from then on
 
 `updateStopLoss()` and `updateTakeProfit()` of `createManagedSession()` replaced
