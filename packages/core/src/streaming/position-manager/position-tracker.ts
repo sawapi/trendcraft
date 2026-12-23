@@ -135,9 +135,9 @@ export function createPositionTracker(
 
   assertValidPartialExits({ partialTakeProfit });
 
-  // Mutable state
-  let position: ManagedPosition | null = fromState?.position ?? null;
-  const account = fromState?.account ?? {
+  // Mutable state, copied from a saved one: that belongs to the caller
+  let position: ManagedPosition | null = fromState?.position ? { ...fromState.position } : null;
+  const account = {
     initialCapital: options.capital,
     currentCapital: options.capital,
     unrealizedPnl: 0,
@@ -145,6 +145,7 @@ export function createPositionTracker(
     peakEquity: options.capital,
     maxDrawdownPercent: 0,
     totalRealizedPnl: 0,
+    ...fromState?.account,
   };
   let trades: Trade[] = fromState?.trades ? [...fromState.trades] : [];
   let positionCounter = fromState?.positionCounter ?? 0;

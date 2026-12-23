@@ -65,6 +65,14 @@ a `stopLoss`, `risk-based` sizing. Otherwise it emitted an `entry` that opened
 nothing. `onTrade()` now emits `blocked` for every sizing method, also without a
 risk guard.
 
+### Fixed — a restored session or position tracker no longer changes the saved state
+
+`createManagedSession()` and `createPositionTracker()` kept working on the
+`position` and `account` objects of the state passed to them. Running the
+restored session changed that state, so restoring from it a second time started
+from a different position and equity. Both are now copied. A state that went
+through JSON was not affected.
+
 ### Breaking — the risk guard's daily limits work on daily candles, and `maxPositionPercent` is applied
 
 - **Daily limits.** A guarded or managed session judged an entry by the day of
