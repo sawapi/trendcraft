@@ -412,6 +412,11 @@ export type ManagedEvent = SessionEvent | PositionEvent;
 export type ManagedSessionState = {
   guardedState: import("../guards/types").GuardedSessionState;
   trackerState: PositionTrackerState;
+  /**
+   * The forming bar since `updateStopLoss()` or `updateTakeProfit()` last split
+   * it. Absent when neither did.
+   */
+  levelBar?: { time: number; open: number; high: number; low: number };
 };
 
 /**
@@ -437,10 +442,18 @@ export type ManagedSession = {
    * starts at that time.
    */
   closePosition(time: number, price: number): ManagedEvent[];
-  /** Update the stop loss price; the forming bar is tested against it in full when it completes or a force-close comes */
-  updateStopLoss(price: number): void;
-  /** Update the take profit price; the forming bar is tested against it in full when it completes or a force-close comes */
-  updateTakeProfit(price: number): void;
+  /**
+   * Change the stop loss price from now on. The forming bar so far is tested
+   * against the levels it traded under, and the exits it reached are returned; if
+   * they closed the position, the change is dropped. The price the position
+   * already has changes nothing and returns nothing. A call from an entry or exit
+   * condition takes effect at the end of the running `onTrade()`, which returns
+   * those events instead; until then `getPosition()` and `getState()` show the
+   * old price.
+   */
+  updateStopLoss(price: number): ManagedEvent[];
+  /** Change the take profit price from now on, in the way of `updateStopLoss()` */
+  updateTakeProfit(price: number): ManagedEvent[];
   /** RiskGuard instance (null if not configured) */
   riskGuard: import("../guards/types").RiskGuard | null;
   /** TimeGuard instance (null if not configured) */

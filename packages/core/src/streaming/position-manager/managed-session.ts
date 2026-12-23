@@ -109,6 +109,14 @@ export function createManagedSession(
   let closing = false;
   // When the guards judge the event being handled: the time of the latest trade
   let judgedAt = 0;
+  // The forming bar since a level last changed in it: what the new levels are
+  // tested against
+  let levelBar = fromState?.levelBar ? { ...fromState.levelBar } : null;
+  // False once a trade completed that bar, though it may not be tested yet
+  let levelBarForming = true;
+  // Level changes made while a call is running, by a condition for example
+  let running = 0;
+  let levelChanges: (() => ManagedEvent[])[] = [];
 
   // Each event is handled as the guards let it through, so a trade closed by
   // the candle is reported before the risk guard judges an entry on it.
@@ -278,7 +286,9 @@ export function createManagedSession(
    * it filled
    */
   function fillExits(candle: NormalizedCandle): ManagedEvent[] {
-    const { triggered, partialFills } = tracker.updatePrice(candle);
+    const { triggered, partialFills } = tracker.updatePrice(
+      levelBar?.time === candle.time ? { ...candle, ...levelBar } : candle,
+    );
 
     // Update equity in risk guard for drawdown tracking
     guardedSession.riskGuard?.updateEquity(tracker.getAccount().equity, candle.time);
@@ -347,7 +357,11 @@ export function createManagedSession(
     switch (event.type) {
       case "candle":
         testedCandle = event.candle;
-        return handleCandle(event);
+        try {
+          return handleCandle(event);
+        } finally {
+          if (levelBar?.time === event.candle.time) levelBar = null;
+        }
       case "entry":
         return handleEntry(event);
       case "exit":
@@ -371,16 +385,69 @@ export function createManagedSession(
     batch = own;
     testedCandle = null;
     closing = isClosing;
+    running++;
     try {
       run();
+      if (running === 1) own.push(...applyLevelChanges());
     } finally {
+      running--;
       ({ batch, testedCandle, closing } = outer);
     }
     return own;
   }
 
+  /**
+   * Change a level of the open position. The forming bar so far was traded under
+   * the old levels, so it is tested against those first, and the rest of the bar
+   * against the new ones.
+   *
+   * During a call, a candle may have completed that is not tested yet: the
+   * change waits for the end of the call.
+   */
+  function changeLevel(level: "stopLossPrice" | "takeProfitPrice", price: number): ManagedEvent[] {
+    const id = tracker.getPosition()?.id;
+    const isOpen = () => id !== undefined && tracker.getPosition()?.id === id;
+
+    const change = () => {
+      if (!isOpen() || tracker.getPosition()?.[level] === price) return [];
+      const { sessionState, lastTradeTime } = guardedSession.getState();
+      const agg = sessionState.aggregatorState;
+      const { currentPeriodStart: time, open, high, low, close, volume } = agg;
+      let events: ManagedEvent[] = [];
+      if (time !== null && open !== null && high !== null && low !== null && close !== null) {
+        judgedAt = lastTradeTime ?? time;
+        events = fillExits({ time, open, high, low, close, volume });
+        levelBar = { time, open: close, high: close, low: close };
+        levelBarForming = true;
+      }
+      if (level === "stopLossPrice") tracker.updateStopLoss(price);
+      else tracker.updateTakeProfit(price);
+      return events;
+    };
+
+    levelChanges.push(change);
+    return running === 0 ? applyLevelChanges() : [];
+  }
+
+  function applyLevelChanges(): ManagedEvent[] {
+    const changes = levelChanges;
+    levelChanges = [];
+    return changes.flatMap((change) => change());
+  }
+
+  /** Add a trade to `levelBar`, if the session will take it into that bar. */
+  function extendLevelBar({ time, price, volume }: TickTrade): void {
+    if (!levelBar || !Number.isFinite(price + volume)) return;
+    if (time >= levelBar.time + sessionOptions.intervalMs) levelBarForming = false;
+    if (levelBarForming && time >= levelBar.time) {
+      levelBar.high = Math.max(levelBar.high, price);
+      levelBar.low = Math.min(levelBar.low, price);
+    }
+  }
+
   return {
     onTrade(trade: TickTrade): ManagedEvent[] {
+      extendLevelBar(trade);
       return collect(false, () => {
         guardedSession.onTrade(trade);
       });
@@ -436,12 +503,12 @@ export function createManagedSession(
       ];
     },
 
-    updateStopLoss(price: number): void {
-      tracker.updateStopLoss(price);
+    updateStopLoss(price: number): ManagedEvent[] {
+      return changeLevel("stopLossPrice", price);
     },
 
-    updateTakeProfit(price: number): void {
-      tracker.updateTakeProfit(price);
+    updateTakeProfit(price: number): ManagedEvent[] {
+      return changeLevel("takeProfitPrice", price);
     },
 
     riskGuard: guardedSession.riskGuard,
@@ -451,6 +518,7 @@ export function createManagedSession(
       return {
         guardedState: guardedSession.getState(),
         trackerState: tracker.getState(),
+        ...(levelBar ? { levelBar: { ...levelBar } } : {}),
       };
     },
   };
