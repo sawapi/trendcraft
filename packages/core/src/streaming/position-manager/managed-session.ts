@@ -43,7 +43,7 @@ import { fixedFractionalSize } from "../../position-sizing/fixed-fractional";
 import { riskBasedSize } from "../../position-sizing/risk-based";
 import type { Trade as BacktestTrade, NormalizedCandle } from "../../types";
 import { assertOneOf, keywords } from "../../utils/validate-keyword";
-import { createGuardedSession } from "../guards/guarded-session";
+import { createGuardedSessionWithEvents } from "../guards/guarded-session";
 import type { GuardedSessionOptions } from "../guards/types";
 import type { IndicatorSnapshot, SessionEvent, SessionOptions, Trade as TickTrade } from "../types";
 import { createPositionTracker } from "./position-tracker";
@@ -172,10 +172,18 @@ export function createManagedSession(
   positionOptions: PositionManagerOptions,
   fromState?: ManagedSessionState,
 ): ManagedSession {
-  const guardedSession = createGuardedSession(
+  // Events of the current onTrade() or close() call, and the candle it completed
+  let batch: ManagedEvent[] = [];
+  let testedCandle: NormalizedCandle | null = null;
+  let closing = false;
+
+  // Each event is handled as the guards let it through, so a trade closed by
+  // the candle is reported before the risk guard judges an entry on it.
+  const guardedSession = createGuardedSessionWithEvents(
     sessionOptions,
     guardOptions,
     fromState?.guardedState,
+    (event) => batch.push(...handleEvent(event)),
   );
 
   const sizingConfig: PositionSizingConfig = positionOptions.sizing ?? { method: "full-capital" };
@@ -235,10 +243,7 @@ export function createManagedSession(
   /**
    * Handle an entry event: calculate sizing and open position
    */
-  function handleEntry(
-    event: Extract<SessionEvent, { type: "entry" }>,
-    closing: boolean,
-  ): ManagedEvent[] {
+  function handleEntry(event: Extract<SessionEvent, { type: "entry" }>): ManagedEvent[] {
     // Skip if already holding a position. An entry from the candle close()
     // flushes is reported but not taken: the session ends on that candle,
     // so the position would open and close at the same price, a trade made
@@ -305,12 +310,9 @@ export function createManagedSession(
    * tested yet. The position leaves on it either way, so the stops and targets
    * it reached fill first, as they do on a completed candle.
    */
-  function handleForceClose(
-    event: Extract<SessionEvent, { type: "force-close" }>,
-    candleTested: boolean,
-  ): ManagedEvent[] {
+  function handleForceClose(event: Extract<SessionEvent, { type: "force-close" }>): ManagedEvent[] {
     if (!tracker.getPosition()) return [event];
-    const fills = candleTested ? [] : fillExits(event.candle);
+    const fills = event.candle === testedCandle ? [] : fillExits(event.candle);
     if (tracker.getPosition()) fills.push(closeAt(event.candle, "force-close"));
     return [event, ...fills];
   }
@@ -384,56 +386,58 @@ export function createManagedSession(
     return events;
   }
 
-  /**
-   * Process a batch of session events through position management
-   */
-  function processEvents(events: SessionEvent[], closing = false): ManagedEvent[] {
-    const result: ManagedEvent[] = [];
-    let testedCandle: NormalizedCandle | null = null;
-
-    for (const event of events) {
-      switch (event.type) {
-        case "candle":
-          result.push(...handleCandle(event));
-          testedCandle = event.candle;
-          break;
-        case "entry":
-          result.push(...handleEntry(event, closing));
-          break;
-        case "exit":
-          result.push(...handleExit(event));
-          break;
-        case "force-close":
-          result.push(...handleForceClose(event, event.candle === testedCandle));
-          break;
-        default:
-          // signal, partial, blocked — pass through
-          result.push(event);
-          break;
-      }
+  /** Process one session event through position management */
+  function handleEvent(event: SessionEvent): ManagedEvent[] {
+    switch (event.type) {
+      case "candle":
+        testedCandle = event.candle;
+        return handleCandle(event);
+      case "entry":
+        return handleEntry(event);
+      case "exit":
+        return handleExit(event);
+      case "force-close":
+        return handleForceClose(event);
+      default:
+        // signal, partial, blocked — pass through
+        return [event];
     }
+  }
 
-    return result;
+  /**
+   * Run a call on the guarded session, and collect what its events lead to.
+   * A callback or condition may call the session again meanwhile, so the outer
+   * call's state is put back afterwards.
+   */
+  function collect(isClosing: boolean, run: () => void): ManagedEvent[] {
+    const outer = { batch, testedCandle, closing };
+    const own: ManagedEvent[] = [];
+    batch = own;
+    testedCandle = null;
+    closing = isClosing;
+    try {
+      run();
+    } finally {
+      ({ batch, testedCandle, closing } = outer);
+    }
+    return own;
   }
 
   return {
     onTrade(trade: TickTrade): ManagedEvent[] {
-      const events = guardedSession.onTrade(trade);
-      return processEvents(events);
+      return collect(false, () => {
+        guardedSession.onTrade(trade);
+      });
     },
 
     close(): ManagedEvent[] {
-      const events = guardedSession.close();
-      const result = processEvents(events, true);
-
-      // If position is still open after session close, force-close it
-      if (tracker.getPosition()) {
-        // Use the last candle from events if available
-        const candleEvent = events.find((e) => e.type === "candle");
-        if (candleEvent) result.push(closeAt(candleEvent.candle, "force-close"));
-      }
-
-      return result;
+      return collect(true, () => {
+        guardedSession.close();
+        // Close what the last candle left open at its close
+        if (tracker.getPosition() && testedCandle) {
+          batch.push(closeAt(testedCandle, "force-close"));
+        }
+      });
     },
 
     getPosition() {

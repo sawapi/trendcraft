@@ -5509,7 +5509,7 @@ guard.reportTrade(-200, Date.now());
 | メソッド | 戻り値 | 説明 |
 |--------|---------|-------------|
 | `check(time)` | `{ allowed, reason? }` | 現在取引が許可されているか確認 |
-| `reportTrade(pnl, time)` | `void` | 完了した取引結果を報告 |
+| `reportTrade(pnl, time)` | `void` | 完了した取引結果を報告。時刻は順番どおりに渡す。ガードがすでに見た最新の日より前の日の取引は数えない |
 | `updateEquity(equity, time)` | `void` | 現在の口座評価額を報告（`maxDrawdownPercent` と `maxPositionPercent` が使う） |
 | `checkPositionSize(positionValue)` | `{ allowed, reason? }` | ポジション金額を `maxPositionPercent` と照合 |
 | `reset()` | `void` | すべてのカウンターをリセット |
@@ -5678,6 +5678,8 @@ session.riskGuard?.reportTrade(-200, Date.now());
 | `timeGuard` | `TimeGuard \| null` | TimeGuardインスタンス（未設定時はnull） |
 
 `close()` は形成中の足を確定させ、そのイベントを `onTrade()` と同じようにガードに通します。判定の時刻は足の終わり（`candle.time + intervalMs`）です。次のトレードで確定していれば止められたエントリーは、close() でも止められます。
+
+リスクガードは、イベントを作る時点でエントリーを判定します。そのため、同じ回に返ったイベントを処理して決済した取引は、まだ反映されていません。その取引を報告した後、エントリーに従う前に、渡したトレードの時刻で `riskGuard.check(time)` をもう一度呼んでください。`createManagedSession()` ではこの操作は不要です。ストップ・利確・強制決済がポジションを閉じた足のエントリーは、その結果を含めて判定されます。1 日の限度と連続損失では、損失は足が始まった日に数えます。日次リセットをまたぐ足の損失は、新しい日には数えません。
 
 ---
 

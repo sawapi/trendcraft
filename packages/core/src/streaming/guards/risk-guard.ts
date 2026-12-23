@@ -87,22 +87,26 @@ export function createRiskGuard(options: RiskGuardOptions, fromState?: RiskGuard
     }
   }
 
+  /** End a cooldown that has run out, and the losing streak that started it. */
+  function maybeEndCooldown(time: number): void {
+    if (cooldownUntil > 0 && time >= cooldownUntil) {
+      consecutiveLosses = 0;
+      cooldownUntil = 0;
+    }
+  }
+
   return {
     check(time: number) {
       // Auto-reset on day boundary
       maybeResetDay(time);
 
       // Check cooldown
+      maybeEndCooldown(time);
       if (cooldownUntil > 0) {
-        if (time < cooldownUntil) {
-          return {
-            allowed: false,
-            reason: `Cooldown active until ${new Date(cooldownUntil).toISOString()}`,
-          };
-        }
-        // Cooldown expired — reset consecutive losses and cooldown
-        consecutiveLosses = 0;
-        cooldownUntil = 0;
+        return {
+          allowed: false,
+          reason: `Cooldown active until ${new Date(cooldownUntil).toISOString()}`,
+        };
       }
 
       // Check max drawdown from peak equity. A positive peak means equity has
@@ -157,7 +161,12 @@ export function createRiskGuard(options: RiskGuardOptions, fromState?: RiskGuard
     },
 
     reportTrade(pnl: number, time: number) {
+      // A trade of a day that is already over must not touch the current day's
+      // counters. -1 means that no day has been seen yet.
+      if (lastResetDay !== -1 && getDayNumber(time, resetTimeOffsetMs) < lastResetDay) return;
       maybeResetDay(time);
+      // Before counting: ended afterwards, it would clear this trade's loss too.
+      maybeEndCooldown(time);
       dailyPnl += pnl;
       dailyTradeCount++;
       if (pnl < 0) {
