@@ -79,12 +79,12 @@ describe("an entry on the candle that closed the position", () => {
   });
 
   it("is blocked by a loss on the candle during which a cooldown runs out", () => {
-    const session = createSession({ maxConsecutiveLosses: 1, cooldownMs: 1200 }, {});
+    const session = createSession({ maxConsecutiveLosses: 1, cooldownMs: 1600 }, {});
     feed(session, [
       [100, 100],
       [100, 100],
     ]);
-    // Blocked at 2000 by a loss from elsewhere: the cooldown runs to 3200,
+    // A loss from elsewhere at 1600 starts a cooldown that runs to 3200,
     // inside the candle that starts at 3000 and stops the position out.
     session.riskGuard?.reportTrade(-10, 1600);
     feed(session, [[100, 100]], 2);
@@ -94,7 +94,7 @@ describe("an entry on the candle that closed the position", () => {
     expect(types(last)).toEqual(["candle", "position-closed", "blocked"]);
     expect(session.riskGuard?.getState()).toMatchObject({
       consecutiveLosses: 1,
-      cooldownUntil: 4000 + 1200,
+      cooldownUntil: 4000 + 1600,
     });
   });
 

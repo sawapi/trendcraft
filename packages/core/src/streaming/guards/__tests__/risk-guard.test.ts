@@ -123,7 +123,7 @@ describe("createRiskGuard", () => {
       const result = guard.check(BASE_TIME);
       expect(result.allowed).toBe(false);
       expect(result.reason).toContain("consecutive losses");
-      expect(result.reason).toContain("cooldown");
+      expect(result.reason).toContain("Cooldown active");
 
       // Still blocked during cooldown
       const duringCooldown = guard.check(BASE_TIME + 15 * MINUTE);
@@ -463,12 +463,54 @@ describe("RiskGuard.reportTrade() order", () => {
     expect(guard.check(2 * DAY).allowed).toBe(false);
   });
 
+  it("starts the cooldown with the loss, not with the next check", () => {
+    const guard = createRiskGuard({ maxConsecutiveLosses: 2, cooldownMs: 1000 });
+    guard.reportTrade(-10, 100);
+    expect(guard.getState().cooldownUntil).toBe(0);
+    guard.reportTrade(-10, 200);
+    // A further loss does not extend it.
+    guard.reportTrade(-10, 700);
+    expect(guard.check(1199).allowed).toBe(false);
+    expect(guard.check(1200).allowed).toBe(true);
+    expect(guard.getState()).toMatchObject({ consecutiveLosses: 0, cooldownUntil: 0 });
+  });
+
+  it("counts a trade toward its candle's day, and the cooldown from its time", () => {
+    const guard = createRiskGuard({ maxConsecutiveLosses: 1, cooldownMs: 1000, maxDailyLoss: -5 });
+    guard.reportTrade(-10, 2 * DAY + 50, 2 * DAY - 100);
+    expect(guard.getState()).toMatchObject({ dailyPnl: -10, lastResetDay: 1 });
+    expect(guard.getState().cooldownUntil).toBe(2 * DAY + 1050);
+    expect(guard.check(2 * DAY + 1050, 2 * DAY - 100).reason).toContain("Daily loss limit");
+    expect(guard.check(2 * DAY + 1050, 2 * DAY).allowed).toBe(true);
+  });
+
+  it("leaves a trade of an ended candle day out of today's limits, whatever its time", () => {
+    const guard = createRiskGuard({ maxDailyLoss: -5 });
+    guard.check(2 * DAY);
+    guard.reportTrade(-10, 2 * DAY + 50, 2 * DAY - 100);
+    expect(guard.getState()).toMatchObject({ dailyPnl: 0, dailyTradeCount: 0 });
+  });
+
+  it("does not block with a cooldown of 0", () => {
+    const guard = createRiskGuard({ maxConsecutiveLosses: 1, cooldownMs: 0 });
+    guard.reportTrade(-10, 100);
+    expect(guard.check(100).allowed).toBe(true);
+  });
+
+  it("starts a cooldown at the check for a saved streak that has none", () => {
+    const options = { maxConsecutiveLosses: 2, cooldownMs: 1000 };
+    const state = createRiskGuard(options).getState();
+    const guard = createRiskGuard(options, { ...state, consecutiveLosses: 2, lastResetDay: 0 });
+    expect(guard.check(100).allowed).toBe(false);
+    expect(guard.check(1100).allowed).toBe(true);
+  });
+
   it("counts a loss reported after a cooldown ran out toward a new streak", () => {
     const guard = createRiskGuard({ maxConsecutiveLosses: 1, cooldownMs: 1000 });
     guard.reportTrade(-10, 100);
-    expect(guard.check(200).allowed).toBe(false); // cooldown until 1200
+    expect(guard.check(200).allowed).toBe(false); // cooldown until 1100
     guard.reportTrade(-10, 1300);
     expect(guard.check(1400)).toMatchObject({ allowed: false });
-    expect(guard.getState()).toMatchObject({ consecutiveLosses: 1, cooldownUntil: 2400 });
+    expect(guard.getState()).toMatchObject({ consecutiveLosses: 1, cooldownUntil: 2300 });
   });
 });

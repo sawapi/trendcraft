@@ -116,7 +116,7 @@ export function createRiskGuard(options: RiskGuardOptions, fromState?: RiskGuard
       if (cooldownUntil > 0) {
         return {
           allowed: false,
-          reason: `Cooldown active until ${new Date(cooldownUntil).toISOString()}`,
+          reason: `Cooldown active until ${new Date(cooldownUntil).toISOString()} (${consecutiveLosses} consecutive losses)`,
         };
       }
 
@@ -154,7 +154,8 @@ export function createRiskGuard(options: RiskGuardOptions, fromState?: RiskGuard
         options.maxConsecutiveLosses !== undefined &&
         consecutiveLosses >= options.maxConsecutiveLosses
       ) {
-        // Activate cooldown if configured and not already active
+        // reportTrade() starts the cooldown. This is for a streak it did not
+        // see reach the limit, such as one from an older saved state.
         if (options.cooldownMs !== undefined && cooldownUntil === 0) {
           cooldownUntil = time + options.cooldownMs;
           return {
@@ -171,11 +172,11 @@ export function createRiskGuard(options: RiskGuardOptions, fromState?: RiskGuard
       return { allowed: true };
     },
 
-    reportTrade(pnl: number, time: number) {
+    reportTrade(pnl: number, time: number, candleTime = time) {
       // A trade of a day that is already over must not touch the current day's
       // counters. A losing streak that a cooldown ends is not one of them.
-      if (!isPastDay(time)) {
-        maybeResetDay(time);
+      if (!isPastDay(candleTime)) {
+        maybeResetDay(candleTime);
         dailyPnl += pnl;
         dailyTradeCount++;
       } else if (options.cooldownMs === undefined) {
@@ -185,6 +186,14 @@ export function createRiskGuard(options: RiskGuardOptions, fromState?: RiskGuard
       maybeEndCooldown(time);
       if (pnl < 0) {
         consecutiveLosses++;
+        if (
+          options.cooldownMs !== undefined &&
+          cooldownUntil === 0 &&
+          options.maxConsecutiveLosses !== undefined &&
+          consecutiveLosses >= options.maxConsecutiveLosses
+        ) {
+          cooldownUntil = time + options.cooldownMs;
+        }
       } else {
         consecutiveLosses = 0;
         // Reset cooldown on a winning trade

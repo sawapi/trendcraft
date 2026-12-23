@@ -107,6 +107,8 @@ export function createManagedSession(
   let batch: ManagedEvent[] = [];
   let testedCandle: NormalizedCandle | null = null;
   let closing = false;
+  // When the guards judge the event being handled: the time of the latest trade
+  let judgedAt = 0;
 
   // Each event is handled as the guards let it through, so a trade closed by
   // the candle is reported before the risk guard judges an entry on it.
@@ -114,7 +116,10 @@ export function createManagedSession(
     sessionOptions,
     guardOptions,
     fromState?.guardedState,
-    (event) => batch.push(...handleEvent(event)),
+    (event, time) => {
+      judgedAt = time;
+      batch.push(...handleEvent(event));
+    },
   );
 
   const sizingConfig: PositionSizingConfig = positionOptions.sizing ?? { method: "full-capital" };
@@ -165,9 +170,12 @@ export function createManagedSession(
    * Equity is otherwise refreshed only on candles while a position is open, so
    * without this the guard's drawdown check would read the pre-exit mark while
    * flat.
+   *
+   * A trade a candle closed counts toward that candle's day, but is known, and
+   * starts a cooldown, only when the candle completes at `time`.
    */
-  function reportToRiskGuard(trade: BacktestTrade, time: number): void {
-    guardedSession.riskGuard?.reportTrade(trade.return, time);
+  function reportToRiskGuard(trade: BacktestTrade, candleTime: number, time = judgedAt): void {
+    guardedSession.riskGuard?.reportTrade(trade.return, time, candleTime);
     guardedSession.riskGuard?.updateEquity(tracker.getAccount().equity, time);
   }
 
@@ -405,7 +413,7 @@ export function createManagedSession(
         return [];
       }
       const { trade, fill } = tracker.closePosition(price, time, "manual");
-      reportToRiskGuard(trade, time);
+      reportToRiskGuard(trade, time, time);
 
       // Synthesize a candle for the event
       const candle: NormalizedCandle = {

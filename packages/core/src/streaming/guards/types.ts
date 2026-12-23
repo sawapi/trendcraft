@@ -37,7 +37,11 @@ export type RiskGuardOptions = {
    * the day.
    */
   maxConsecutiveLosses?: number;
-  /** Cooldown period in ms after hitting consecutive loss limit. It starts at the first check after the limit is reached, and carries over into the next day */
+  /**
+   * Cooldown period in ms after hitting consecutive loss limit. It starts with
+   * the loss that reaches the limit, at the time the loss is reported with, and
+   * carries over into the next day.
+   */
   cooldownMs?: number;
   /** Daily reset time as offset from UTC midnight in ms (e.g., JST 9:00 AM = 0) */
   resetTimeOffsetMs?: number;
@@ -81,11 +85,16 @@ export type RiskGuard = {
    */
   check(time: number, candleTime?: number): RiskGuardCheckResult;
   /**
-   * Report a completed trade result. A trade of a day before the latest one the
-   * guard has seen does not count toward the daily limits. Give the time of your data: when you
-   * replay old candles, `Date.now()` is a later day that the guard then stays on.
+   * Report a completed trade result. For a trade that a candle closed, also pass
+   * the candle's start time: the daily limits then count that day, while a
+   * cooldown starts at `time`. Do not pass the candle's start as `time`: a
+   * cooldown no longer than the candle would be over before the candle is.
+   * A trade of a day before the latest one the guard has seen does not count
+   * toward the daily limits. Give the time of your data: when you replay old
+   * candles, `Date.now()` is a later day that the guard then stays on, and a
+   * cooldown from it outlasts the replay.
    */
-  reportTrade(pnl: number, time: number): void;
+  reportTrade(pnl: number, time: number, candleTime?: number): void;
   /** Report current equity for drawdown tracking */
   updateEquity(equity: number, time: number): void;
   /** Check if a position size (as % of equity) exceeds the limit */

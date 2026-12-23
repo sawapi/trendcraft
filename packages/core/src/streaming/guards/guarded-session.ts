@@ -36,7 +36,7 @@
  * }
  *
  * // Report trade results for risk tracking
- * session.riskGuard?.reportTrade(-200, Date.now()); // in a replay, the candle's time
+ * session.riskGuard?.reportTrade(-200, Date.now()); // in a replay, the time in the data
  * ```
  */
 
@@ -93,9 +93,10 @@ export function createGuardedSession(
 }
 
 /**
- * {@link createGuardedSession}, also handing each event to `onEvent` before the
- * next one is judged. Internal: lets a wrapper report the trades an event closes
- * to the risk guard before the guard judges an entry of the same batch.
+ * {@link createGuardedSession}, also handing each event to `onEvent`, with the
+ * time the guards judge it at, before the next one is judged. Internal: lets a
+ * wrapper report the trades an event closes to the risk guard before the guard
+ * judges an entry of the same batch.
  *
  * @internal
  */
@@ -103,7 +104,7 @@ export function createGuardedSessionWithEvents(
   sessionOptions: SessionOptions,
   guardOptions: GuardedSessionOptions,
   fromState?: GuardedSessionState,
-  onEvent?: (event: SessionEvent) => void,
+  onEvent?: (event: SessionEvent, time: number) => void,
 ): GuardedTradingSession {
   const inner = createTradingSession(sessionOptions, fromState?.sessionState);
 
@@ -201,19 +202,10 @@ export function createGuardedSessionWithEvents(
     const result: SessionEvent[] = [];
     const emit = (event: SessionEvent) => {
       result.push(event);
-      onEvent?.(event);
+      onEvent?.(event, time);
     };
 
-    // A cooldown that has run out ends before `onEvent` reports this batch's
-    // trades. They carry the candle's start, which can lie inside the cooldown,
-    // and ending it at the entry's check would clear their losses as well.
     const forceClose = forceCloseEvent(events, time);
-    const tested = events.find((e) => e.type === "candle")?.candle ?? forceClose?.candle;
-    if (onEvent && riskGuard && tested) {
-      const { cooldownUntil } = riskGuard.getState();
-      if (cooldownUntil > 0 && time >= cooldownUntil) riskGuard.check(time, tested.time);
-    }
-
     const afterCandle = events.some((e) => e.type === "candle");
     if (forceClose && !afterCandle) emit(forceClose);
 

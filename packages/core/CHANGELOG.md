@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+### Breaking — the risk guard's cooldown starts with the loss that reaches the limit
+
+`cooldownMs` ran from the first `check()` after `maxConsecutiveLosses` was
+reached, in a session the next entry signal. That signal was always blocked,
+even when it came long after the losses, and the cooldown began only then. It
+now runs from the loss itself: with `cooldownMs` of 30 minutes, a signal an hour
+after the last loss is allowed. When a completed candle closed the position in
+a managed session, that is the time of the trade that completed the candle.
+
+`RiskGuard.reportTrade()` takes the candle's start time as an optional third
+argument, as `check()` takes it as its second, so that a trade counts toward the
+candle's day while the cooldown runs from the time you report. The reason during
+a cooldown is now "Cooldown active until … (3 consecutive losses)", from the
+first blocked entry on, and also when that loss reached a daily limit as well.
+
+Migration: if you call `reportTrade()` or a managed session's `closePosition()`
+yourself, pass the time the trade closed or you learned of it, not the start of
+its candle. The cooldown runs from that time, so from the start of the candle a
+cooldown no longer than the candle is over before it blocks anything. A time
+ahead of your data, such as `Date.now()` in a replay, blocks until the data
+reaches the end of that cooldown. A `cooldownMs` of 0 no longer blocks an entry.
+
 ### Fixed — a managed session with no equity left blocks entries instead of throwing
 
 A loss can exceed the equity, for example when a short gaps through its stop.
@@ -22,9 +44,7 @@ risk guard.
   `RiskGuard.check()` takes that time as an optional second argument.
 - **Losing streak.** With `cooldownMs` set, a new day no longer ends a losing
   streak or a running cooldown; a winning trade or the end of the cooldown does.
-  A cooldown that began late in the day used to end at the reset. The cooldown
-  still starts at the first entry signal after the limit is reached, so after a
-  losing streak that signal is blocked even when it comes days later. Without
+  A cooldown that began late in the day used to end at the reset. Without
   `cooldownMs` the streak still ends with the day, so on daily candles a
   `maxConsecutiveLosses` above 1 needs a `cooldownMs`; before, no value of it
   blocked anything there.
@@ -46,8 +66,7 @@ signal opened a new position. The guard now judges the entry after the exits
 are reported, for `maxDailyLoss`, `maxDailyTrades`, `maxConsecutiveLosses` and
 `maxDrawdownPercent` alike, and the session emits `blocked` instead of `entry`.
 A win likewise counts for an entry on its candle, for example one that ends a
-losing streak. The `cooldownMs` after consecutive losses can start one signal
-earlier.
+losing streak.
 
 The guard also knows the candle's equity by then, so an `entry` signal that
 comes while a position is held can now be reported as `blocked` for
