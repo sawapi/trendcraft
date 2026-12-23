@@ -5785,13 +5785,15 @@ console.log("P&L:", trade.return);
 | `lossCarryforwardYears` | `number` | `Infinity` | Later tax years a net loss can offset |
 | `slippage` | `number` | `0` | Slippage in percent |
 | `maxTradeHistory` | `number` | `1000` | Maximum number of closed trades to keep in memory |
+| `partialTakeProfit` | `{ threshold, sellPercent }` | — | Sell `sellPercent`% of the position once, at +`threshold`% |
+| `breakevenStop` | `{ threshold, buffer? }` | — | After +`threshold`%, stop at the entry price plus `buffer`% (default `0`) |
 
 **Methods:**
 
 | Method | Returns | Description |
 |--------|---------|-------------|
 | `openPosition(price, shares, time, opts?)` | `ManagedPosition` | Open a new position (optional SL/TP override via `opts`) |
-| `updatePrice(candle)` | `{ position, triggered }` | Update price and check SL/TP/trailing triggers |
+| `updatePrice(candle)` | `{ position, triggered, partialFills }` | Check a completed bar against the stops and targets, and fill the ones it reached |
 | `closePosition(price, time, reason)` | `{ trade, fill }` | Close the current position |
 | `getPosition()` | `ManagedPosition \| null` | Get the current open position |
 | `getAccount()` | `AccountState` | Get current account state |
@@ -5799,6 +5801,19 @@ console.log("P&L:", trade.return);
 | `updateStopLoss(price)` | `void` | Update stop loss price for current position |
 | `updateTakeProfit(price)` | `void` | Update take profit price for current position |
 | `getState()` | `PositionTrackerState` | Serialize internal state. With a `taxRate` it includes `taxState`, the current tax year and carried losses; a state without it loads and starts a fresh tax year |
+
+**Fill rules:** `updatePrice()` and `createManagedSession()` fill stops, targets
+and partial take profits by the same rules as a backtest with
+[`slTpMode: 'intraday'`](#look-ahead-bias-prevention): a stop the bar gapped
+through fills at the open, and a trailing or breakeven stop moved by a bar is
+first tested on the next one. Pass each completed bar once; a bar still forming
+would be tested against its own earlier high and low.
+
+Two cases follow from testing whole bars. A level set with `updateStopLoss()` or
+`updateTakeProfit()` while a bar is forming is tested against all of that bar,
+also the part before the change. And on a bar that completes in a force-close
+zone or a blackout, a managed session closes the position at the close without
+testing its stops and targets.
 
 ---
 
@@ -5879,6 +5894,8 @@ ws.on("trade", (data) => {
 | `lossCarryforwardYears` | `number` | `Infinity` | Later tax years a net loss can offset |
 | `slippage` | `number` | `0` | Slippage in percent |
 | `maxTradeHistory` | `number` | `1000` | Maximum trade history to keep |
+| `partialTakeProfit` | `{ threshold, sellPercent }` | — | Sell `sellPercent`% of the position once, at +`threshold`% |
+| `breakevenStop` | `{ threshold, buffer? }` | — | After +`threshold`%, stop at the entry price plus `buffer`% (default `0`) |
 
 **`PositionSizingConfig` variants:**
 
@@ -5894,6 +5911,7 @@ ws.on("trade", (data) => {
 | Type | Description | Key Fields |
 |------|-------------|------------|
 | `position-opened` | A position was opened | `position`, `fill`, `candle` |
+| `position-partial-close` | A partial take profit filled | `trade`, `fill`, `remainingPosition` (right after the fill), `account` (after the bar), `candle` |
 | `position-closed` | A position was closed | `trade`, `fill`, `account`, `candle` |
 | `position-update` | Position P&L update | `unrealizedPnl`, `equity`, `candle` |
 

@@ -323,19 +323,18 @@ export function createManagedSession(
     const events: ManagedEvent[] = [event];
 
     // Emit partial fill events
-    for (const pf of partialFills) {
-      reportToRiskGuard(pf.trade, event.candle.time);
-      const remaining = tracker.getPosition();
-      if (remaining) {
-        events.push({
-          type: "position-partial-close",
-          trade: pf.trade,
-          fill: pf.fill,
-          remainingPosition: remaining,
-          account: tracker.getAccount(),
-          candle: event.candle,
-        });
-      }
+    for (const { trade, fill, remainingPosition } of partialFills) {
+      // One that sold the whole position is the close reported below.
+      if (!remainingPosition) continue;
+      reportToRiskGuard(trade, event.candle.time);
+      events.push({
+        type: "position-partial-close",
+        trade,
+        fill,
+        remainingPosition,
+        account: tracker.getAccount(),
+        candle: event.candle,
+      });
     }
 
     if (triggered) {

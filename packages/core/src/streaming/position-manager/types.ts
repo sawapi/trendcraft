@@ -245,6 +245,8 @@ export type OpenPositionOptions = {
 export type PartialFillResult = {
   fill: FillRecord;
   trade: Trade;
+  /** The position this fill left open, or `null` when it sold all of it. */
+  remainingPosition: ManagedPosition | null;
 };
 
 /**
@@ -295,7 +297,12 @@ export type PositionTracker = {
     time: number,
     opts?: OpenPositionOptions,
   ): ManagedPosition;
-  /** Update price and check SL/TP/trailing triggers */
+  /**
+   * Check a bar against the stops and targets, and fill the ones it reached.
+   * Fills follow the rules of a backtest with `slTpMode: "intraday"`. Pass each
+   * completed bar once: a bar still forming would be tested against its own
+   * earlier high and low.
+   */
   updatePrice(candle: NormalizedCandle): UpdatePriceResult;
   /** Close the current position */
   closePosition(price: number, time: number, reason: FillRecord["reason"]): ClosedTradeResult;
@@ -305,9 +312,9 @@ export type PositionTracker = {
   getAccount(): AccountState;
   /** Get all closed trade records */
   getTrades(): Trade[];
-  /** Update stop loss price for the current position */
+  /** Update stop loss price for the current position; the next bar passed is tested against it in full */
   updateStopLoss(price: number): void;
-  /** Update take profit price for the current position */
+  /** Update take profit price for the current position; the next bar passed is tested against it in full */
   updateTakeProfit(price: number): void;
   /** Serialize internal state for persistence */
   getState(): PositionTrackerState;
@@ -377,7 +384,9 @@ export type PositionEvent =
       type: "position-partial-close";
       trade: Trade;
       fill: FillRecord;
+      /** The position right after this fill, before the rest of the bar */
       remainingPosition: ManagedPosition;
+      /** The account after the whole bar, a full exit on it included */
       account: AccountState;
       candle: NormalizedCandle;
     }
@@ -424,9 +433,9 @@ export type ManagedSession = {
   getTrades(): Trade[];
   /** Manually close the current position */
   closePosition(time: number, price: number): ManagedEvent[];
-  /** Update the stop loss price for the current position */
+  /** Update the stop loss price; the forming bar is tested against it in full when it completes */
   updateStopLoss(price: number): void;
-  /** Update the take profit price for the current position */
+  /** Update the take profit price; the forming bar is tested against it in full when it completes */
   updateTakeProfit(price: number): void;
   /** RiskGuard instance (null if not configured) */
   riskGuard: import("../guards/types").RiskGuard | null;

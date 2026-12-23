@@ -181,7 +181,9 @@ describe("Breakeven Stop", () => {
     expect(tracker.getPosition()!.breakevenActivated).toBe(true);
 
     // Price drops back to entry → breakeven triggered
-    const r2 = tracker.updatePrice(makeCandle({ close: 99, high: 103, low: 99, time: 3000 }));
+    const r2 = tracker.updatePrice(
+      makeCandle({ open: 102, close: 99, high: 103, low: 99, time: 3000 }),
+    );
     expect(r2.triggered).not.toBeNull();
     expect(r2.triggered!.reason).toBe("breakeven");
     expect(tracker.getPosition()).toBeNull();
@@ -205,7 +207,9 @@ describe("Breakeven Stop", () => {
     expect(tracker.getPosition()!.breakevenActivated).toBe(true);
 
     // BE stop at 101 (entry + 1% buffer), low hits 100.5 → triggered
-    const r2 = tracker.updatePrice(makeCandle({ close: 100, high: 103, low: 100, time: 3000 }));
+    const r2 = tracker.updatePrice(
+      makeCandle({ open: 102, close: 100, high: 103, low: 100, time: 3000 }),
+    );
     expect(r2.triggered).not.toBeNull();
     expect(r2.triggered!.reason).toBe("breakeven");
 
@@ -243,7 +247,9 @@ describe("Breakeven Stop", () => {
     expect(tracker.getPosition()!.breakevenActivated).toBe(true);
 
     // Price rises back to entry → breakeven triggered (short: high >= breakeven price)
-    const r2 = tracker.updatePrice(makeCandle({ close: 101, high: 101, low: 98, time: 3000 }));
+    const r2 = tracker.updatePrice(
+      makeCandle({ open: 98, close: 101, high: 101, low: 98, time: 3000 }),
+    );
     expect(r2.triggered).not.toBeNull();
     expect(r2.triggered!.reason).toBe("breakeven");
 
@@ -272,7 +278,9 @@ describe("Partial TP + Breakeven Interaction", () => {
     expect(tracker.getPosition()!.shares).toBe(50);
 
     // Price drops to entry → breakeven stop
-    const r2 = tracker.updatePrice(makeCandle({ close: 99, high: 103, low: 99, time: 3000 }));
+    const r2 = tracker.updatePrice(
+      makeCandle({ open: 102, close: 99, high: 103, low: 99, time: 3000 }),
+    );
     expect(r2.triggered).not.toBeNull();
     expect(r2.triggered!.reason).toBe("breakeven");
     expect(tracker.getPosition()).toBeNull();
@@ -291,13 +299,13 @@ describe("Partial TP + Breakeven Interaction", () => {
     });
     tracker.openPosition(100, 100, 1000);
 
-    // Candle where high hits both partial TP (103) and full TP (105)
-    // SL/TP check happens first (at 105), so full TP fires before partial
-    const result = tracker.updatePrice(makeCandle({ close: 106, high: 106, low: 100, time: 2000 }));
+    // The high passes the partial level (103) on its way to the full target (105)
+    const result = tracker.updatePrice(
+      makeCandle({ open: 101, close: 106, high: 106, low: 100, time: 2000 }),
+    );
 
-    // Full TP fires first (checked before partial), position closed
-    expect(result.triggered).not.toBeNull();
-    expect(result.triggered!.reason).toBe("take-profit");
+    expect(result.partialFills.map((p) => [p.fill.price, p.fill.shares])).toEqual([[103, 50]]);
+    expect(result.triggered).toMatchObject({ reason: "take-profit", price: 105, shares: 50 });
     expect(tracker.getPosition()).toBeNull();
   });
 });
@@ -332,7 +340,9 @@ describe("State Persistence with Partial/Breakeven", () => {
     expect(pos.shares).toBe(50);
 
     // Breakeven stop should still work after restore
-    const result = tracker2.updatePrice(makeCandle({ close: 99, high: 103, low: 99, time: 3000 }));
+    const result = tracker2.updatePrice(
+      makeCandle({ open: 102, close: 99, high: 103, low: 99, time: 3000 }),
+    );
     expect(result.triggered).not.toBeNull();
     expect(result.triggered!.reason).toBe("breakeven");
   });

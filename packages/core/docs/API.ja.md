@@ -5728,13 +5728,15 @@ console.log("P&L:", trade.return);
 | `lossCarryforwardYears` | `number` | `Infinity` | 純損失を繰り越せる年数 |
 | `slippage` | `number` | `0` | スリッページ（%） |
 | `maxTradeHistory` | `number` | `1000` | メモリに保持する最大取引履歴数 |
+| `partialTakeProfit` | `{ threshold, sellPercent }` | — | +`threshold`% で、ポジションの `sellPercent`% を 1 回だけ決済 |
+| `breakevenStop` | `{ threshold, buffer? }` | — | +`threshold`% に届いた後、建値 +`buffer`%（デフォルト `0`）にストップを置く |
 
 **メソッド:**
 
 | メソッド | 戻り値 | 説明 |
 |--------|---------|-------------|
 | `openPosition(price, shares, time, opts?)` | `ManagedPosition` | 新しいポジションを建てる（`opts` でSL/TPを個別指定可） |
-| `updatePrice(candle)` | `{ position, triggered }` | 価格を更新しSL/TP/トレーリングのトリガーをチェック |
+| `updatePrice(candle)` | `{ position, triggered, partialFills }` | 確定した足をストップと利確に照らし、届いたものを約定させる |
 | `closePosition(price, time, reason)` | `{ trade, fill }` | 現在のポジションを決済 |
 | `getPosition()` | `ManagedPosition \| null` | 現在のオープンポジションを取得 |
 | `getAccount()` | `AccountState` | 現在のアカウント状態を取得 |
@@ -5742,6 +5744,18 @@ console.log("P&L:", trade.return);
 | `updateStopLoss(price)` | `void` | 現在のポジションのストップロス価格を更新 |
 | `updateTakeProfit(price)` | `void` | 現在のポジションのテイクプロフィット価格を更新 |
 | `getState()` | `PositionTrackerState` | 内部状態をシリアライズ。`taxRate` 指定時は課税年度と繰越損失の状態 `taxState` を含む。これを含まない状態も読み込め、その場合は新しい課税年度から始める |
+
+**約定ルール:** `updatePrice()` と `createManagedSession()` は、ストップ・利確・
+部分利確を、バックテストの [`slTpMode: 'intraday'`](#先読みバイアス対策) と同じルールで約定
+させます。窓開けで越えたストップは始値で約定し、ある足で動いたトレーリングや
+ブレークイーブンのストップは、次の足から判定します。確定した足を 1 回ずつ渡して
+ください。形成中の足を渡すと、その足自身のそれまでの高値・安値で判定されて
+しまいます。
+
+足全体で判定するため、次の 2 つに注意してください。足の形成中に
+`updateStopLoss()` や `updateTakeProfit()` で変えた価格は、変更前の値動きも含めた
+その足全体で判定されます。また、強制決済の時間帯やブラックアウト中に確定した足では、
+マネージドセッションはストップと利確を判定せず、終値で決済します。
 
 ---
 
@@ -5822,6 +5836,8 @@ ws.on("trade", (data) => {
 | `lossCarryforwardYears` | `number` | `Infinity` | 純損失を繰り越せる年数 |
 | `slippage` | `number` | `0` | スリッページ（%） |
 | `maxTradeHistory` | `number` | `1000` | 保持する最大取引履歴数 |
+| `partialTakeProfit` | `{ threshold, sellPercent }` | — | +`threshold`% で、ポジションの `sellPercent`% を 1 回だけ決済 |
+| `breakevenStop` | `{ threshold, buffer? }` | — | +`threshold`% に届いた後、建値 +`buffer`%（デフォルト `0`）にストップを置く |
 
 **`PositionSizingConfig` バリアント:**
 
@@ -5837,6 +5853,7 @@ ws.on("trade", (data) => {
 | タイプ | 説明 | 主要フィールド |
 |------|-------------|------------|
 | `position-opened` | ポジションが建てられた | `position`, `fill`, `candle` |
+| `position-partial-close` | 部分利確が約定した | `trade`, `fill`, `remainingPosition`（約定直後）, `account`（足の処理後）, `candle` |
 | `position-closed` | ポジションが決済された | `trade`, `fill`, `account`, `candle` |
 | `position-update` | ポジションのP&L更新 | `unrealizedPnl`, `equity`, `candle` |
 
