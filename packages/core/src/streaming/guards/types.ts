@@ -228,7 +228,8 @@ export type BlockedEvent = {
  * Force-close event — emitted when positions should be closed (e.g., near window end).
  * Comes with each candle completed in a force-close zone or blackout, and on
  * the first trade after a zone or blackout begins even when no candle
- * completes there; `candle` is then the forming candle.
+ * completes there; `candle` is then the forming candle. With a completed
+ * candle, it follows that candle's `candle` event.
  */
 export type ForceCloseEvent = {
   type: "force-close";

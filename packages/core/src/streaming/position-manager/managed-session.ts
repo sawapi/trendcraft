@@ -283,27 +283,81 @@ export function createManagedSession(
   }
 
   /**
-   * Handle an exit or force-close event: close position if open
+   * Close the open position at a candle's close
    */
-  function handleExit(event: SessionEvent, reason: FillRecord["reason"]): ManagedEvent[] {
-    if (!tracker.getPosition()) {
-      return [event];
-    }
-
-    const candle = event.candle;
+  function closeAt(candle: NormalizedCandle, reason: FillRecord["reason"]): ManagedEvent {
     const { trade, fill } = tracker.closePosition(candle.close, candle.time, reason);
     reportToRiskGuard(trade, candle.time);
+    return { type: "position-closed", trade, fill, account: tracker.getAccount(), candle };
+  }
 
-    return [
-      event,
-      {
-        type: "position-closed",
+  /**
+   * Handle an exit event: close position if open
+   */
+  function handleExit(event: Extract<SessionEvent, { type: "exit" }>): ManagedEvent[] {
+    return tracker.getPosition() ? [event, closeAt(event.candle, "exit-signal")] : [event];
+  }
+
+  /**
+   * Handle a force-close event: close position if open.
+   *
+   * One raised between candles carries the forming candle, which has not been
+   * tested yet. The position leaves on it either way, so the stops and targets
+   * it reached fill first, as they do on a completed candle.
+   */
+  function handleForceClose(
+    event: Extract<SessionEvent, { type: "force-close" }>,
+    candleTested: boolean,
+  ): ManagedEvent[] {
+    if (!tracker.getPosition()) return [event];
+    const fills = candleTested ? [] : fillExits(event.candle);
+    if (tracker.getPosition()) fills.push(closeAt(event.candle, "force-close"));
+    return [event, ...fills];
+  }
+
+  /**
+   * Test the open position against a candle, and return an event for each exit
+   * it filled
+   */
+  function fillExits(candle: NormalizedCandle): ManagedEvent[] {
+    const { triggered, partialFills } = tracker.updatePrice(candle);
+
+    // Update equity in risk guard for drawdown tracking
+    guardedSession.riskGuard?.updateEquity(tracker.getAccount().equity, candle.time);
+
+    const events: ManagedEvent[] = [];
+
+    // Emit partial fill events
+    for (const { trade, fill, remainingPosition } of partialFills) {
+      // One that sold the whole position is the close reported below.
+      if (!remainingPosition) continue;
+      reportToRiskGuard(trade, candle.time);
+      events.push({
+        type: "position-partial-close",
         trade,
         fill,
+        remainingPosition,
         account: tracker.getAccount(),
         candle,
-      },
-    ];
+      });
+    }
+
+    if (triggered) {
+      // SL/TP/trailing/breakeven was hit
+      const trades = tracker.getTrades();
+      const trade = trades[trades.length - 1];
+      reportToRiskGuard(trade, candle.time);
+
+      events.push({
+        type: "position-closed",
+        trade,
+        fill: triggered,
+        account: tracker.getAccount(),
+        candle,
+      });
+    }
+
+    return events;
   }
 
   /**
@@ -314,54 +368,18 @@ export function createManagedSession(
       return [event];
     }
 
-    const { triggered, partialFills } = tracker.updatePrice(event.candle);
-
-    // Update equity in risk guard for drawdown tracking
-    const accountAfterUpdate = tracker.getAccount();
-    guardedSession.riskGuard?.updateEquity(accountAfterUpdate.equity, event.candle.time);
-
-    const events: ManagedEvent[] = [event];
-
-    // Emit partial fill events
-    for (const { trade, fill, remainingPosition } of partialFills) {
-      // One that sold the whole position is the close reported below.
-      if (!remainingPosition) continue;
-      reportToRiskGuard(trade, event.candle.time);
-      events.push({
-        type: "position-partial-close",
-        trade,
-        fill,
-        remainingPosition,
-        account: tracker.getAccount(),
-        candle: event.candle,
-      });
-    }
-
-    if (triggered) {
-      // SL/TP/trailing/breakeven was hit
-      const trades = tracker.getTrades();
-      const trade = trades[trades.length - 1];
-      reportToRiskGuard(trade, event.candle.time);
-
-      events.push({
-        type: "position-closed",
-        trade,
-        fill: triggered,
-        account: tracker.getAccount(),
-        candle: event.candle,
-      });
-
-      return events;
-    }
+    const events: ManagedEvent[] = [event, ...fillExits(event.candle)];
 
     // Position still open — emit update
-    const account = tracker.getAccount();
-    events.push({
-      type: "position-update",
-      unrealizedPnl: account.unrealizedPnl,
-      equity: account.equity,
-      candle: event.candle,
-    });
+    if (tracker.getPosition()) {
+      const account = tracker.getAccount();
+      events.push({
+        type: "position-update",
+        unrealizedPnl: account.unrealizedPnl,
+        equity: account.equity,
+        candle: event.candle,
+      });
+    }
 
     return events;
   }
@@ -371,20 +389,22 @@ export function createManagedSession(
    */
   function processEvents(events: SessionEvent[], closing = false): ManagedEvent[] {
     const result: ManagedEvent[] = [];
+    let testedCandle: NormalizedCandle | null = null;
 
     for (const event of events) {
       switch (event.type) {
         case "candle":
           result.push(...handleCandle(event));
+          testedCandle = event.candle;
           break;
         case "entry":
           result.push(...handleEntry(event, closing));
           break;
         case "exit":
-          result.push(...handleExit(event, "exit-signal"));
+          result.push(...handleExit(event));
           break;
         case "force-close":
-          result.push(...handleExit(event, "force-close"));
+          result.push(...handleForceClose(event, event.candle === testedCandle));
           break;
         default:
           // signal, partial, blocked — pass through
@@ -408,26 +428,9 @@ export function createManagedSession(
 
       // If position is still open after session close, force-close it
       if (tracker.getPosition()) {
-        const _trades = tracker.getTrades();
         // Use the last candle from events if available
-        const candleEvent = events.find((e) => e.type === "candle") as
-          | Extract<SessionEvent, { type: "candle" }>
-          | undefined;
-        if (candleEvent) {
-          const { trade, fill } = tracker.closePosition(
-            candleEvent.candle.close,
-            candleEvent.candle.time,
-            "force-close",
-          );
-          reportToRiskGuard(trade, candleEvent.candle.time);
-          result.push({
-            type: "position-closed",
-            trade,
-            fill,
-            account: tracker.getAccount(),
-            candle: candleEvent.candle,
-          });
-        }
+        const candleEvent = events.find((e) => e.type === "candle");
+        if (candleEvent) result.push(closeAt(candleEvent.candle, "force-close"));
       }
 
       return result;

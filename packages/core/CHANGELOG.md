@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+### Breaking — a forced exit no longer skips the stops its candle reached
+
+When a time guard's force-close zone or a blackout closed a position,
+`createManagedSession()` closed it at the candle's close without testing that
+candle against the stops and targets. With a 5% stop on a long from 100, a
+candle that fell to 90 and closed at 104 was recorded as a 4% profit; it is now
+stopped out at 95. Stops, targets and partial take profits the candle reached
+fill first, and what is left closes at the close. This holds for a candle that
+completes in the zone and for one still forming when the zone begins.
+
+The `force-close` event now comes after the `candle` event of the candle that
+completed with it, in `createGuardedSession()` too; it used to come before. A
+managed session therefore also emits that candle's `position-update` before a
+forced exit, and the exit's `mfe` and `mae` include the candle. So do the peak
+equity and drawdown of the account and the risk guard: the position is marked
+at the candle's close before the exit pays its costs and tax, as it already was
+for an exit signal. With a high `taxRate`, `maxDrawdownPercent` can block
+entries it used to allow.
+
+Migration: nothing to change in code, unless it relies on `force-close` coming
+before `candle`. Forced exits can differ from those of 0.7.0.
+
 ### Breaking — the streaming position tracker fills exits by the backtest's rules
 
 `createPositionTracker()`, and with it `createManagedSession()`, had its own
@@ -29,7 +51,8 @@ bar that is still forming, change that: the bar would be tested against its own
 earlier high and low. `createManagedSession()` already does this, so nothing
 changes in its code. Exits can differ from those of 0.7.0. A stop moved with
 `updateStopLoss()` above the open of a bar that is still forming fills at that
-open when the bar completes; move it between bars to avoid this.
+open when the bar completes, or when a force-close comes before that; move it
+between bars to avoid this.
 
 ### Fixed — managed session events when a partial take profit's bar also closes the position
 
