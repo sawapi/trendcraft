@@ -85,8 +85,10 @@ export function createSignalManager(
   const expiry: ExpiryConfig | undefined = options.expiry;
   const signalKey: SignalKeyFn = options.signalKey ?? defaultSignalKey;
 
-  // Mutable state
-  const signals: ManagedSignal[] = fromState?.signals ? [...fromState.signals] : [];
+  // Mutable state. Each signal is updated in place, so a saved state, whether
+  // passed in or handed out, holds copies.
+  const copy = (list: ManagedSignal[]) => list.map((ms) => ({ ...ms }));
+  const signals = copy(fromState?.signals ?? []);
   let barCount = fromState?.barCount ?? 0;
   let lastTime = fromState?.lastTime ?? 0;
   const cooldownMap: Map<string, { bar: number; time: number }> = new Map(
@@ -267,7 +269,7 @@ export function createSignalManager(
       }
 
       return {
-        signals: [...signals],
+        signals: copy(signals),
         barCount,
         lastTime,
         cooldownMap: cooldownObj,

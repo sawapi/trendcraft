@@ -183,6 +183,41 @@ describe("createSignalManager", () => {
       const r2 = restored.onBar([makeSignal(2000)], 2000);
       expect(r2.length).toBe(0); // Still in cooldown
     });
+
+    /** A debounced BUY that became active on bar 2, and a pending SELL. */
+    function savedMidway() {
+      const options = { debounce: { bars: 2 }, expiry: { bars: 2 } };
+      const manager = createSignalManager(options);
+      const buy = makeSignal(1000, "BUY");
+      const sell = makeSignal(2000, "SELL");
+      manager.onBar([buy], 1000);
+      manager.onBar([buy, sell], 2000);
+      const saved = manager.getState();
+      expect(saved.signals.map((s) => s.state)).toEqual(["ACTIVE", "PENDING"]);
+      return { options, manager, buy, sell, saved, before: structuredClone(saved) };
+    }
+
+    it("keeps a saved state as it was while the manager runs on", () => {
+      const { manager, buy, sell, saved, before } = savedMidway();
+      manager.onBar([sell], 3000);
+      manager.fill(buy.id);
+      manager.cancel(sell.id);
+      expect(manager.getSignals().map((s) => s.state)).toEqual(["FILLED", "CANCELLED"]);
+      expect(saved).toEqual(before);
+    });
+
+    it("gives the same result each time one state is restored", () => {
+      const { options, sell, saved, before } = savedMidway();
+      const run = () => {
+        const restored = createSignalManager(options, saved);
+        const activated = [3000, 4000].map((time) => restored.onBar([sell], time).length);
+        return { activated, states: restored.getSignals().map((s) => s.state) };
+      };
+      const first = run();
+      expect(first).toEqual({ activated: [1, 0], states: ["EXPIRED", "ACTIVE", "PENDING"] });
+      expect(saved).toEqual(before);
+      expect(run()).toEqual(first);
+    });
   });
 });
 
