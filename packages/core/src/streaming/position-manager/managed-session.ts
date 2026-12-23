@@ -38,14 +38,12 @@
  */
 
 import { applySlippage, orderSides } from "../../backtest/engine-utils";
-import { atrBasedSize } from "../../position-sizing/atr-based";
-import { fixedFractionalSize } from "../../position-sizing/fixed-fractional";
-import { riskBasedSize } from "../../position-sizing/risk-based";
 import type { Trade as BacktestTrade, NormalizedCandle } from "../../types";
-import { assertOneOf, keywords } from "../../utils/validate-keyword";
+import { assertOneOf } from "../../utils/validate-keyword";
 import { createGuardedSessionWithEvents } from "../guards/guarded-session";
 import type { GuardedSessionOptions } from "../guards/types";
-import type { IndicatorSnapshot, SessionEvent, SessionOptions, Trade as TickTrade } from "../types";
+import type { SessionEvent, SessionOptions, Trade as TickTrade } from "../types";
+import { calculateShares, SIZING_METHODS } from "./entry-sizing";
 import { createPositionTracker } from "./position-tracker";
 import type {
   FillRecord,
@@ -55,73 +53,6 @@ import type {
   PositionManagerOptions,
   PositionSizingConfig,
 } from "./types";
-
-/** Every sizing method a managed session accepts. */
-const SIZING_METHODS = keywords<PositionSizingConfig["method"]>()([
-  "fixed-fractional",
-  "risk-based",
-  "atr-based",
-  "full-capital",
-]);
-
-/**
- * Calculate number of shares based on sizing config
- */
-function calculateShares(
-  config: PositionSizingConfig,
-  entryPrice: number,
-  equity: number,
-  stopLossPercent: number,
-  slippage: number,
-  snapshot: IndicatorSnapshot,
-): number {
-  const entryPriceWithSlippage = applySlippage(entryPrice, slippage, "buy");
-
-  switch (config.method) {
-    case "full-capital": {
-      return Math.floor(equity / entryPriceWithSlippage);
-    }
-    case "fixed-fractional": {
-      const result = fixedFractionalSize({
-        accountSize: equity,
-        entryPrice: entryPriceWithSlippage,
-        fractionPercent: config.fractionPercent,
-      });
-      return result.shares;
-    }
-    case "risk-based": {
-      if (stopLossPercent <= 0) {
-        // No stop loss set; fall back to full-capital
-        return Math.floor(equity / entryPriceWithSlippage);
-      }
-      const stopLossPrice = entryPriceWithSlippage * (1 - stopLossPercent / 100);
-      const result = riskBasedSize({
-        accountSize: equity,
-        entryPrice: entryPriceWithSlippage,
-        riskPercent: config.riskPercent,
-        stopLossPrice,
-      });
-      return result.shares;
-    }
-    case "atr-based": {
-      const atrValue = snapshot[config.atrKey] as number | undefined;
-      if (!atrValue || atrValue <= 0) {
-        // ATR not ready; skip this entry
-        return 0;
-      }
-      const result = atrBasedSize({
-        accountSize: equity,
-        entryPrice: entryPriceWithSlippage,
-        riskPercent: config.riskPercent,
-        atrValue,
-        atrMultiplier: config.atrMultiplier ?? 2,
-      });
-      return result.shares;
-    }
-    default:
-      return 0;
-  }
-}
 
 /**
  * Create a ManagedSession with integrated position management
@@ -176,6 +107,8 @@ export function createManagedSession(
   let batch: ManagedEvent[] = [];
   let testedCandle: NormalizedCandle | null = null;
   let closing = false;
+  // When the guards judge the event being handled: the time of the latest trade
+  let judgedAt = 0;
 
   // Each event is handled as the guards let it through, so a trade closed by
   // the candle is reported before the risk guard judges an entry on it.
@@ -183,7 +116,10 @@ export function createManagedSession(
     sessionOptions,
     guardOptions,
     fromState?.guardedState,
-    (event) => batch.push(...handleEvent(event)),
+    (event, time) => {
+      judgedAt = time;
+      batch.push(...handleEvent(event));
+    },
   );
 
   const sizingConfig: PositionSizingConfig = positionOptions.sizing ?? { method: "full-capital" };
@@ -234,9 +170,12 @@ export function createManagedSession(
    * Equity is otherwise refreshed only on candles while a position is open, so
    * without this the guard's drawdown check would read the pre-exit mark while
    * flat.
+   *
+   * A trade a candle closed counts toward that candle's day, but is known, and
+   * starts a cooldown, only when the candle completes at `time`.
    */
-  function reportToRiskGuard(trade: BacktestTrade, time: number): void {
-    guardedSession.riskGuard?.reportTrade(trade.return, time);
+  function reportToRiskGuard(trade: BacktestTrade, candleTime: number, time = judgedAt): void {
+    guardedSession.riskGuard?.reportTrade(trade.return, time, candleTime);
     guardedSession.riskGuard?.updateEquity(tracker.getAccount().equity, time);
   }
 
@@ -253,6 +192,10 @@ export function createManagedSession(
     }
 
     const account = tracker.getAccount();
+    if (account.equity <= 0) {
+      const reason = `No equity left to size a position (equity ${account.equity})`;
+      return [{ type: "blocked", reason, candle: event.candle }];
+    }
     const shares = calculateShares(
       sizingConfig,
       event.candle.close,
@@ -470,7 +413,7 @@ export function createManagedSession(
         return [];
       }
       const { trade, fill } = tracker.closePosition(price, time, "manual");
-      reportToRiskGuard(trade, time);
+      reportToRiskGuard(trade, time, time);
 
       // Synthesize a candle for the event
       const candle: NormalizedCandle = {

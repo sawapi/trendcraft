@@ -126,6 +126,56 @@ describe("the daily reset on one-minute candles", () => {
   });
 });
 
+describe("cooldownMs in a managed session", () => {
+  it("holds for an entry on the losing candle when it is shorter than a candle", () => {
+    const { opened } = run({
+      intervalMs: HOUR,
+      riskGuard: { maxConsecutiveLosses: 1, cooldownMs: 30 * MINUTE },
+      candles: 5,
+    });
+    // Each loss blocks its own candle; the cooldown is over at the next.
+    expect(opened.map((time) => (time - START) / HOUR)).toEqual([0, 2]);
+  });
+
+  it("starts at the time given to closePosition()", () => {
+    const session = createManagedSession(
+      sessionOptions(MINUTE),
+      { riskGuard: { maxConsecutiveLosses: 1, cooldownMs: 30 * MINUTE } },
+      { capital: 100_000 },
+    );
+    session.onTrade({ time: START, price: 100, volume: 1 });
+    session.onTrade({ time: START + MINUTE, price: 100, volume: 1 });
+    session.closePosition(START + 1.5 * MINUTE, 90);
+    expect(session.riskGuard?.getState().cooldownUntil).toBe(START + 31.5 * MINUTE);
+  });
+
+  it("does not block a signal that comes long after the losses", () => {
+    let signal = true;
+    const session = createManagedSession(
+      {
+        intervalMs: MINUTE,
+        pipeline: {
+          indicators: [],
+          entry: { type: "preset" as const, name: "on demand", evaluate: () => signal },
+          exit: never,
+        },
+      },
+      { riskGuard: { maxConsecutiveLosses: 1, cooldownMs: 30 * MINUTE } },
+      { capital: 100_000, stopLoss: 5 },
+    );
+    const at = (minute: number, price: number) =>
+      session.onTrade({ time: START + minute * MINUTE, price, volume: 1 }).map((e) => e.type);
+    at(0, 100);
+    at(1, 100);
+    signal = false;
+    at(1.5, 90);
+    expect(at(2, 100)).toEqual(["candle", "position-closed"]);
+    signal = true;
+    expect(at(31, 100)).toEqual(["candle", "blocked"]);
+    expect(at(32, 100)).toEqual(["candle", "entry", "position-opened"]);
+  });
+});
+
 describe("maxPositionPercent in a managed session", () => {
   it("blocks an entry above the limit and reports its size", () => {
     const { opened, blocked } = run({
@@ -203,11 +253,11 @@ describe("maxPositionPercent details", () => {
 
 describe("RiskGuard days", () => {
   it("keeps the last candle's loss when a cooldown ends as that candle completes", () => {
-    // Two losses start a cooldown that is over at 00:00, as the 23:59 candle
+    // Two losses at 23:57 start a cooldown that is over at 00:00, as the 23:59 candle
     // completes with a loss that passes the daily limit of its own day.
     const session = createManagedSession(
       sessionOptions(MINUTE),
-      { riskGuard: { maxConsecutiveLosses: 2, cooldownMs: 2 * MINUTE, maxDailyLoss: -300 } },
+      { riskGuard: { maxConsecutiveLosses: 2, cooldownMs: 3 * MINUTE, maxDailyLoss: -300 } },
       { capital: 100_000, stopLoss: 5 },
     );
     const at = (minute: number, price: number) =>
@@ -216,7 +266,7 @@ describe("RiskGuard days", () => {
     at(-3, 100); // opens on the 23:56 candle
     session.riskGuard?.reportTrade(-1, START - 3 * MINUTE);
     session.riskGuard?.reportTrade(-1, START - 3 * MINUTE);
-    at(-2, 100); // the signal of the 23:57 candle starts the cooldown, to 00:00
+    at(-2, 100);
     at(-1, 100);
     at(-0.5, 90);
     expect(at(0, 100).map((e) => e.type)).toEqual(["candle", "position-closed", "blocked"]);

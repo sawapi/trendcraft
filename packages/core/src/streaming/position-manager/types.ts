@@ -431,7 +431,11 @@ export type ManagedSession = {
   getAccount(): AccountState;
   /** Get all closed trade records */
   getTrades(): Trade[];
-  /** Manually close the current position */
+  /**
+   * Manually close the current position. `time` is when it closed, not the start
+   * of a candle: the risk guard counts the trade on that day, and a cooldown
+   * starts at that time.
+   */
   closePosition(time: number, price: number): ManagedEvent[];
   /** Update the stop loss price; the forming bar is tested against it in full when it completes or a force-close comes */
   updateStopLoss(price: number): void;

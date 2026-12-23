@@ -5548,7 +5548,7 @@ const { allowed, reason } = guard.check(Date.now());
 if (!allowed) console.log("Blocked:", reason);
 
 // Report trade results
-guard.reportTrade(-200, Date.now()); // in a replay, the candle's time
+guard.reportTrade(-200, Date.now()); // in a replay, the time in the data
 ```
 
 | Option | Type | Default | Description |
@@ -5556,7 +5556,7 @@ guard.reportTrade(-200, Date.now()); // in a replay, the candle's time
 | `maxDailyLoss` | `number` | — | Maximum daily loss (e.g., `-50000`). Trading blocked when `dailyPnl <= this` |
 | `maxDailyTrades` | `number` | — | Maximum number of trades per day |
 | `maxConsecutiveLosses` | `number` | — | Maximum consecutive losing trades before blocking. The streak ends with a winning trade, and with the cooldown if `cooldownMs` is set, otherwise with the day: on daily candles a limit above 1 needs `cooldownMs` |
-| `cooldownMs` | `number` | — | Cooldown period in ms after hitting consecutive loss limit. It starts at the first check after the limit is reached (in a session, the next entry signal, however late), and carries over into the next day |
+| `cooldownMs` | `number` | — | Cooldown period in ms after hitting consecutive loss limit. It starts with the loss that reaches the limit (in a managed session, when the candle that closed the position completes), and carries over into the next day |
 | `resetTimeOffsetMs` | `number` | `0` | Daily reset time as offset from UTC midnight in ms |
 | `maxDrawdownPercent` | `number` | — | Block new trades once equity is this % below its peak. Applies only after `updateEquity` has reported equity, and at any equity from then on (a wiped-out account reads 100% or more) |
 | `maxPositionPercent` | `number` | — | Max single position size as % of equity, checked by `checkPositionSize`. `createManagedSession()` blocks an entry above it; its default `full-capital` sizing uses 100%, so a lower limit needs a smaller `sizing`. Applies only after `updateEquity` has reported equity; with none left, every position is refused |
@@ -5566,7 +5566,7 @@ guard.reportTrade(-200, Date.now()); // in a replay, the candle's time
 | Method | Returns | Description |
 |--------|---------|-------------|
 | `check(time, candleTime?)` | `{ allowed, reason? }` | Check if trading is currently allowed. For an entry signal, also pass the start time of its candle: the daily limits then count that candle's day |
-| `reportTrade(pnl, time)` | `void` | Report a completed trade result. Pass times in order: a trade of a day before the latest one the guard has seen does not count toward the daily limits. Give the time of your data: when you replay old candles, `Date.now()` is a later day that the guard then stays on |
+| `reportTrade(pnl, time, candleTime?)` | `void` | Report a completed trade result. For a trade that a candle closed, also pass the candle's start time: the daily limits then count that day, while a cooldown starts at `time`. Do not pass the candle's start as `time`: a cooldown no longer than the candle would be over before the candle is. Pass times in order: a trade of a day before the latest one the guard has seen does not count toward the daily limits. Give the time of your data: when you replay old candles, `Date.now()` is a later day that the guard then stays on, and a cooldown from it outlasts the replay |
 | `updateEquity(equity, time)` | `void` | Report current account equity (feeds `maxDrawdownPercent` and `maxPositionPercent`) |
 | `checkPositionSize(positionValue)` | `{ allowed, reason? }` | Check a position's value against `maxPositionPercent` |
 | `reset()` | `void` | Reset all counters |
@@ -5717,7 +5717,7 @@ for (const e of events) {
 }
 
 // Report trade results for risk tracking
-session.riskGuard?.reportTrade(-200, Date.now()); // in a replay, the candle's time
+session.riskGuard?.reportTrade(-200, Date.now()); // in a replay, the time in the data
 ```
 
 | Parameter | Type | Description |
@@ -5736,7 +5736,7 @@ session.riskGuard?.reportTrade(-200, Date.now()); // in a replay, the candle's t
 
 `close()` flushes the forming candle and passes its events through the guards as `onTrade()` does, judged at the candle's end (`candle.time + intervalMs`): an entry there that a later trade would have had blocked is blocked.
 
-The risk guard judges an entry when the event is created, so it does not know of a trade you close while handling the same batch of events. After reporting that trade, call `riskGuard.check(time, event.candle.time)` again, with the time of the trade you passed in, before you act on the entry. `createManagedSession()` does this for you: when a stop, target or forced exit closed the position on a candle, an entry on that candle is judged with the result. The daily limits count a candle's trades toward the day the candle started, and judge an entry on that candle by the same day, so they also work on daily candles. With `createGuardedSession()`, report your trades with the candle's time so that the daily limits count them the same way.
+The risk guard judges an entry when the event is created, so it does not know of a trade you close while handling the same batch of events. After reporting that trade, call `riskGuard.check(time, event.candle.time)` again, with the time of the trade you passed in, before you act on the entry. `createManagedSession()` does this for you: when a stop, target or forced exit closed the position on a candle, an entry on that candle is judged with the result. The daily limits count a candle's trades toward the day the candle started, and judge an entry on that candle by the same day, so they also work on daily candles. With `createGuardedSession()`, call `riskGuard.reportTrade(pnl, time, event.candle.time)` so that the daily limits count your trades the same way.
 
 ---
 
@@ -5926,7 +5926,7 @@ ws.on("trade", (data) => {
 | `getPosition()` | `ManagedPosition \| null` | Get current open position |
 | `getAccount()` | `AccountState` | Get current account state |
 | `getTrades()` | `Trade[]` | Get all closed trade records |
-| `closePosition(time, price)` | `ManagedEvent[]` | Manually close current position |
+| `closePosition(time, price)` | `ManagedEvent[]` | Manually close current position. `time` is when it closed, not the start of a candle: a cooldown starts at that time |
 | `updateStopLoss(price)` | `void` | Update stop loss price |
 | `updateTakeProfit(price)` | `void` | Update take profit price |
 
