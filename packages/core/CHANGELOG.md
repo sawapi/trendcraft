@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+### Fixed — an entry on the candle of a stop-out is held to the risk limits
+
+`createManagedSession()` asked the risk guard about all events of a candle
+before it reported the trades that candle closed. With `maxDailyLoss: -3000`, a
+candle that stopped out a position for a loss of 5,000 and also gave an entry
+signal opened a new position. The guard now judges the entry after the exits
+are reported, for `maxDailyLoss`, `maxDailyTrades`, `maxConsecutiveLosses` and
+`maxDrawdownPercent` alike, and the session emits `blocked` instead of `entry`.
+A win likewise counts for an entry on its candle, for example one that ends a
+losing streak. The
+`cooldownMs` after consecutive losses can start one signal earlier.
+
+The guard also knows the candle's equity by then, so an `entry` signal that
+comes while a position is held can now be reported as `blocked` for
+`maxDrawdownPercent`, or the reverse. Neither opens a position.
+
+`createGuardedSession()` does not know your trades until you report them, so it
+still judges the entry first; the API docs say how to handle that.
+
+Two fixes in `RiskGuard.reportTrade()`, in every session:
+
+- A trade of a day before the latest one the guard has seen is no longer
+  counted. It used to clear the current day's counters. Pass times in order: if
+  you then check an earlier time again, that trade is missing.
+- A loss reported after a cooldown ran out starts a new losing streak. Without a
+  check in between, it used to be cleared together with the old one at the next.
+
 ### Breaking — a forced exit no longer skips the stops its candle reached
 
 When a time guard's force-close zone or a blackout closed a position,

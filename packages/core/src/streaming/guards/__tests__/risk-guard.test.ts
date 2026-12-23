@@ -451,3 +451,24 @@ describe("createRiskGuard once equity is gone", () => {
     expect(guard.checkPositionSize(5_000).allowed).toBe(true);
   });
 });
+
+describe("RiskGuard.reportTrade() order", () => {
+  const DAY = 86_400_000;
+
+  it("leaves the current day alone when a trade of an earlier day is reported", () => {
+    const guard = createRiskGuard({ maxDailyLoss: -1000 });
+    guard.reportTrade(-1000, 2 * DAY);
+    guard.reportTrade(-50, 2 * DAY - 1);
+    expect(guard.getState()).toMatchObject({ dailyPnl: -1000, dailyTradeCount: 1 });
+    expect(guard.check(2 * DAY).allowed).toBe(false);
+  });
+
+  it("counts a loss reported after a cooldown ran out toward a new streak", () => {
+    const guard = createRiskGuard({ maxConsecutiveLosses: 1, cooldownMs: 1000 });
+    guard.reportTrade(-10, 100);
+    expect(guard.check(200).allowed).toBe(false); // cooldown until 1200
+    guard.reportTrade(-10, 1300);
+    expect(guard.check(1400)).toMatchObject({ allowed: false });
+    expect(guard.getState()).toMatchObject({ consecutiveLosses: 1, cooldownUntil: 2400 });
+  });
+});

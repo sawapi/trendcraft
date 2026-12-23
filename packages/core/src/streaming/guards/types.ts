@@ -71,7 +71,10 @@ export type RiskGuardCheckResult = {
 export type RiskGuard = {
   /** Check if trading is currently allowed */
   check(time: number): RiskGuardCheckResult;
-  /** Report a completed trade result */
+  /**
+   * Report a completed trade result. A trade of a day before the latest one the
+   * guard has seen is not counted.
+   */
   reportTrade(pnl: number, time: number): void;
   /** Report current equity for drawdown tracking */
   updateEquity(equity: number, time: number): void;

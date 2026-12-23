@@ -89,6 +89,22 @@ export function createGuardedSession(
   guardOptions: GuardedSessionOptions,
   fromState?: GuardedSessionState,
 ): GuardedTradingSession {
+  return createGuardedSessionWithEvents(sessionOptions, guardOptions, fromState);
+}
+
+/**
+ * {@link createGuardedSession}, also handing each event to `onEvent` before the
+ * next one is judged. Internal: lets a wrapper report the trades an event closes
+ * to the risk guard before the guard judges an entry of the same batch.
+ *
+ * @internal
+ */
+export function createGuardedSessionWithEvents(
+  sessionOptions: SessionOptions,
+  guardOptions: GuardedSessionOptions,
+  fromState?: GuardedSessionState,
+  onEvent?: (event: SessionEvent) => void,
+): GuardedTradingSession {
   const inner = createTradingSession(sessionOptions, fromState?.sessionState);
 
   const riskGuard: RiskGuard | null = guardOptions.riskGuard
@@ -183,10 +199,22 @@ export function createGuardedSession(
    */
   function applyGuards(events: SessionEvent[], time: number): SessionEvent[] {
     const result: SessionEvent[] = [];
+    const emit = (event: SessionEvent) => {
+      result.push(event);
+      onEvent?.(event);
+    };
+
+    // A cooldown that has run out ends before `onEvent` reports this batch's
+    // trades. They carry the candle's start, which can lie inside the cooldown,
+    // and ending it at the entry's check would clear their losses as well.
+    if (onEvent && riskGuard) {
+      const { cooldownUntil } = riskGuard.getState();
+      if (cooldownUntil > 0 && time >= cooldownUntil) riskGuard.check(time);
+    }
 
     const forceClose = forceCloseEvent(events, time);
     const afterCandle = events.some((e) => e.type === "candle");
-    if (forceClose && !afterCandle) result.push(forceClose);
+    if (forceClose && !afterCandle) emit(forceClose);
 
     for (const event of events) {
       if (event.type === "entry") {
@@ -194,7 +222,7 @@ export function createGuardedSession(
         if (timeGuard) {
           const timeCheck = timeGuard.check(time);
           if (!timeCheck.allowed) {
-            result.push({
+            emit({
               type: "blocked",
               reason: timeCheck.reason ?? "Outside trading window",
               candle: event.candle,
@@ -207,7 +235,7 @@ export function createGuardedSession(
         if (riskGuard) {
           const riskCheck = riskGuard.check(time);
           if (!riskCheck.allowed) {
-            result.push({
+            emit({
               type: "blocked",
               reason: riskCheck.reason ?? "Risk limit reached",
               candle: event.candle,
@@ -217,11 +245,11 @@ export function createGuardedSession(
         }
 
         // Entry allowed
-        result.push(event);
+        emit(event);
       } else {
         // Non-entry events pass through
-        result.push(event);
-        if (forceClose && event.type === "candle") result.push(forceClose);
+        emit(event);
+        if (forceClose && event.type === "candle") emit(forceClose);
       }
     }
 
@@ -234,9 +262,12 @@ export function createGuardedSession(
       // A late trade is judged at the latest trade time: the guards have
       // already been applied up to then, and a time from the past would
       // reopen a zone that has ended (or one already acted on).
-      const result = applyGuards(events, Math.max(trade.time, lastTradeTime ?? trade.time));
-      lastTradeTime = Math.max(lastTradeTime ?? trade.time, trade.time);
-      return result;
+      const time = Math.max(trade.time, lastTradeTime ?? trade.time);
+      try {
+        return applyGuards(events, time);
+      } finally {
+        lastTradeTime = time;
+      }
     },
 
     close(): SessionEvent[] {

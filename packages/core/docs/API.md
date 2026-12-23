@@ -5566,7 +5566,7 @@ guard.reportTrade(-200, Date.now());
 | Method | Returns | Description |
 |--------|---------|-------------|
 | `check(time)` | `{ allowed, reason? }` | Check if trading is currently allowed |
-| `reportTrade(pnl, time)` | `void` | Report a completed trade result |
+| `reportTrade(pnl, time)` | `void` | Report a completed trade result. Pass times in order: a trade of a day before the latest one the guard has seen is not counted |
 | `updateEquity(equity, time)` | `void` | Report current account equity (feeds `maxDrawdownPercent` and `maxPositionPercent`) |
 | `checkPositionSize(positionValue)` | `{ allowed, reason? }` | Check a position's value against `maxPositionPercent` |
 | `reset()` | `void` | Reset all counters |
@@ -5735,6 +5735,8 @@ session.riskGuard?.reportTrade(-200, Date.now());
 | `timeGuard` | `TimeGuard \| null` | TimeGuard instance (null if not configured) |
 
 `close()` flushes the forming candle and passes its events through the guards as `onTrade()` does, judged at the candle's end (`candle.time + intervalMs`): an entry there that a later trade would have had blocked is blocked.
+
+The risk guard judges an entry when the event is created, so it does not know of a trade you close while handling the same batch of events. After reporting that trade, call `riskGuard.check(time)` again with the time of the trade you passed in before you act on the entry. `createManagedSession()` does this for you: when a stop, target or forced exit closed the position on a candle, an entry on that candle is judged with the result. The daily limits and the losing streak count a loss toward the day its candle started, so a loss on a candle that spans the daily reset does not count toward the new day.
 
 ---
 
