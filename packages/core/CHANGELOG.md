@@ -2,6 +2,38 @@
 
 ## [Unreleased]
 
+### Breaking — a stop or target moved while a bar forms applies from then on
+
+`updateStopLoss()` and `updateTakeProfit()` of `createManagedSession()` replaced
+the level for the whole forming bar, also for the part traded before the call.
+That went wrong both ways:
+
+- A new level filled at a price from before it was set. A long from 100 that
+  dipped to 98 and was back at 101 when its stop was raised from 95 to 99 was
+  stopped out at 99.
+- An exit already reached was forgotten. A long whose stop at 95 had been passed
+  at 94 stayed open when the stop was then lowered to 90.
+
+The bar so far is now tested against the old levels when you change one, and the
+rest of the bar against the new ones.
+
+Migration: both methods now return events, as `closePosition()` does, instead of
+nothing. Handle them: an exit the bar had already reached, partial or full, comes
+from this call and not from `onTrade()`. If it closed the position, the new level
+is dropped. The bar before the change counts as an earlier bar, so a
+`trailingStop` hangs from its high (for a short, its low) and a `breakevenStop`
+it armed is active for the rest of the bar. The equity is marked at the latest
+price when you change a level, which can raise the peak that
+`maxDrawdownPercent` is measured from. A call from an entry or exit condition
+waits for the end of the running `onTrade()`; it used to apply to the completed
+bar at once. A session on which you never call the two methods gives the same
+results as before. One that calls them on each `candle` event does not always: a
+bar completes with the first trade of the next one, so the change splits that
+next bar after its first trade.
+
+The state of a session saved in such a bar has a new optional field, `levelBar`.
+States saved before load as they did.
+
 ### Breaking — the risk guard's cooldown starts with the loss that reaches the limit
 
 `cooldownMs` ran from the first `check()` after `maxConsecutiveLosses` was
@@ -132,10 +164,7 @@ now fills by the same rules. For a long from 100:
 Migration: pass `updatePrice()` each completed bar once. If you call it with a
 bar that is still forming, change that: the bar would be tested against its own
 earlier high and low. `createManagedSession()` already does this, so nothing
-changes in its code. Exits can differ from those of 0.7.0. A stop moved with
-`updateStopLoss()` above the open of a bar that is still forming fills at that
-open when the bar completes, or when a force-close comes before that; move it
-between bars to avoid this.
+changes in its code. Exits can differ from those of 0.7.0.
 
 ### Fixed — managed session events when a partial take profit's bar also closes the position
 

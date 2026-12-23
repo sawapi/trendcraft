@@ -5815,8 +5815,18 @@ On a `force-close` event a managed session first fills the stops and targets tha
 the event's candle reached, also when that candle is still forming, and closes
 what is left at the candle's close.
 
-A level set with `updateStopLoss()` or `updateTakeProfit()` while a bar is forming
-is tested against all of that bar, also the part before the change.
+On a managed session, `updateStopLoss()` and `updateTakeProfit()` change a level from
+now on. The forming bar so far is tested against the levels it traded under, and the
+rest of it against the new ones. The call returns the exits the bar had already
+reached, so handle its events like those of `onTrade()`; if they closed the position,
+the change is dropped. A bar completes with the first trade of the next one, so a
+change made on a `candle` event already splits that next bar. The call also marks the
+equity at the latest price, which counts toward `maxDrawdownPercent`. The high and low before the change count as those
+of an earlier bar: a trailing stop then hangs from that high (for a short, that low),
+and a breakeven stop it armed is active. A call from an entry or exit condition takes
+effect at the end of the running `onTrade()`, which returns the events instead. A
+position tracker used on its own only sees whole bars, and tests each one against the
+levels set when `updatePrice()` is called.
 `closePosition()` closes at the price it is given and tests nothing.
 
 ---
@@ -5927,8 +5937,8 @@ ws.on("trade", (data) => {
 | `getAccount()` | `AccountState` | Get current account state |
 | `getTrades()` | `Trade[]` | Get all closed trade records |
 | `closePosition(time, price)` | `ManagedEvent[]` | Manually close current position. `time` is when it closed, not the start of a candle: a cooldown starts at that time |
-| `updateStopLoss(price)` | `void` | Update stop loss price |
-| `updateTakeProfit(price)` | `void` | Update take profit price |
+| `updateStopLoss(price)` | `ManagedEvent[]` | Change the stop loss price from now on. Returns the exits the forming bar had already reached (see the fill rules above) |
+| `updateTakeProfit(price)` | `ManagedEvent[]` | Change the take profit price from now on, in the same way |
 
 `close()` flushes the forming candle and closes a position still open at that candle's close (`force-close`). An `entry` event from that last candle is returned but opens no position, since it would open and close on the same candle.
 
