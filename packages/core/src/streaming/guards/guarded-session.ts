@@ -36,7 +36,7 @@
  * }
  *
  * // Report trade results for risk tracking
- * session.riskGuard?.reportTrade(-200, Date.now());
+ * session.riskGuard?.reportTrade(-200, Date.now()); // in a replay, the candle's time
  * ```
  */
 
@@ -207,12 +207,13 @@ export function createGuardedSessionWithEvents(
     // A cooldown that has run out ends before `onEvent` reports this batch's
     // trades. They carry the candle's start, which can lie inside the cooldown,
     // and ending it at the entry's check would clear their losses as well.
-    if (onEvent && riskGuard) {
+    const forceClose = forceCloseEvent(events, time);
+    const tested = events.find((e) => e.type === "candle")?.candle ?? forceClose?.candle;
+    if (onEvent && riskGuard && tested) {
       const { cooldownUntil } = riskGuard.getState();
-      if (cooldownUntil > 0 && time >= cooldownUntil) riskGuard.check(time);
+      if (cooldownUntil > 0 && time >= cooldownUntil) riskGuard.check(time, tested.time);
     }
 
-    const forceClose = forceCloseEvent(events, time);
     const afterCandle = events.some((e) => e.type === "candle");
     if (forceClose && !afterCandle) emit(forceClose);
 
@@ -231,9 +232,10 @@ export function createGuardedSessionWithEvents(
           }
         }
 
-        // Check risk guard
+        // Check risk guard, on the day of the candle that gave the signal: the
+        // trades that candle closed count toward that day too
         if (riskGuard) {
-          const riskCheck = riskGuard.check(time);
+          const riskCheck = riskGuard.check(time, event.candle.time);
           if (!riskCheck.allowed) {
             emit({
               type: "blocked",

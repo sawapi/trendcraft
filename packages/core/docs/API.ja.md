@@ -5491,25 +5491,25 @@ const { allowed, reason } = guard.check(Date.now());
 if (!allowed) console.log("ブロック:", reason);
 
 // 取引結果を報告
-guard.reportTrade(-200, Date.now());
+guard.reportTrade(-200, Date.now()); // 過去の足の再生では足の時刻
 ```
 
 | オプション | 型 | デフォルト | 説明 |
 |-----------|------|---------|-------------|
 | `maxDailyLoss` | `number` | — | 日次最大損失額（例: `-50000`）。`dailyPnl <= この値` で取引ブロック |
 | `maxDailyTrades` | `number` | — | 1日あたりの最大取引回数 |
-| `maxConsecutiveLosses` | `number` | — | 連続負けの最大回数 |
-| `cooldownMs` | `number` | — | 連続負け制限後のクールダウン期間（ミリ秒） |
+| `maxConsecutiveLosses` | `number` | — | 連続負けの最大回数。勝ちで 0 に戻る。`cooldownMs` を指定したときはクールダウンの終わりでも、指定しないときは日付が変わっても 0 に戻るので、日足で 2 以上にするには `cooldownMs` が必要 |
+| `cooldownMs` | `number` | — | 連続負け制限後のクールダウン期間（ミリ秒）。制限に達した後の最初の判定（セッションでは次のエントリーシグナル。間が空いていても同じ）から始まり、日付が変わっても続く |
 | `resetTimeOffsetMs` | `number` | `0` | UTC深夜からの日次リセット時刻オフセット（ミリ秒） |
 | `maxDrawdownPercent` | `number` | — | 評価額がピークからこの%以上下がったら新規取引をブロック。`updateEquity` で評価額が報告された後にだけ働き、以後は評価額がいくつでも判定する（資金が尽きた口座は100%以上） |
-| `maxPositionPercent` | `number` | — | 1ポジションの最大サイズ（評価額に対する%）。`checkPositionSize` で判定。`updateEquity` で評価額が報告された後にだけ働き、評価額が残っていなければすべて拒否 |
+| `maxPositionPercent` | `number` | — | 1ポジションの最大サイズ（評価額に対する%）。`checkPositionSize` で判定。`createManagedSession()` は、超えるエントリーをブロックする。既定の `full-capital` は 100% を使うので、これより低くするときは `sizing` も小さくする。`updateEquity` で評価額が報告された後にだけ働き、評価額が残っていなければすべて拒否 |
 
 **メソッド:**
 
 | メソッド | 戻り値 | 説明 |
 |--------|---------|-------------|
-| `check(time)` | `{ allowed, reason? }` | 現在取引が許可されているか確認 |
-| `reportTrade(pnl, time)` | `void` | 完了した取引結果を報告。時刻は順番どおりに渡す。ガードがすでに見た最新の日より前の日の取引は数えない |
+| `check(time, candleTime?)` | `{ allowed, reason? }` | 現在取引が許可されているか確認。エントリーシグナルでは、その足の開始時刻も渡すと、1 日の限度をその足の日で判定する |
+| `reportTrade(pnl, time)` | `void` | 完了した取引結果を報告。時刻は順番どおりに渡す。ガードがすでに見た最新の日より前の日の取引は、1 日の限度に数えない。時刻はデータの時刻を渡す。過去の足を再生するときに `Date.now()` を渡すと、ガードは先の日に進んだまま戻らない |
 | `updateEquity(equity, time)` | `void` | 現在の口座評価額を報告（`maxDrawdownPercent` と `maxPositionPercent` が使う） |
 | `checkPositionSize(positionValue)` | `{ allowed, reason? }` | ポジション金額を `maxPositionPercent` と照合 |
 | `reset()` | `void` | すべてのカウンターをリセット |
@@ -5660,7 +5660,7 @@ for (const e of events) {
 }
 
 // リスク追跡のために取引結果を報告
-session.riskGuard?.reportTrade(-200, Date.now());
+session.riskGuard?.reportTrade(-200, Date.now()); // 過去の足の再生では足の時刻
 ```
 
 | パラメータ | 型 | 説明 |
@@ -5679,7 +5679,7 @@ session.riskGuard?.reportTrade(-200, Date.now());
 
 `close()` は形成中の足を確定させ、そのイベントを `onTrade()` と同じようにガードに通します。判定の時刻は足の終わり（`candle.time + intervalMs`）です。次のトレードで確定していれば止められたエントリーは、close() でも止められます。
 
-リスクガードは、イベントを作る時点でエントリーを判定します。そのため、同じ回に返ったイベントを処理して決済した取引は、まだ反映されていません。その取引を報告した後、エントリーに従う前に、渡したトレードの時刻で `riskGuard.check(time)` をもう一度呼んでください。`createManagedSession()` ではこの操作は不要です。ストップ・利確・強制決済がポジションを閉じた足のエントリーは、その結果を含めて判定されます。1 日の限度と連続損失では、損失は足が始まった日に数えます。日次リセットをまたぐ足の損失は、新しい日には数えません。
+リスクガードは、イベントを作る時点でエントリーを判定します。そのため、同じ回に返ったイベントを処理して決済した取引は、まだ反映されていません。その取引を報告した後、エントリーに従う前に、渡したトレードの時刻で `riskGuard.check(time, event.candle.time)` をもう一度呼んでください。`createManagedSession()` ではこの操作は不要です。ストップ・利確・強制決済がポジションを閉じた足のエントリーは、その結果を含めて判定されます。1 日の限度では、足の取引を足が始まった日に数え、その足のエントリーも同じ日で判定するので、日足でも働きます。`createGuardedSession()` では、取引を足の時刻で報告すると、1 日の限度に同じように数えられます。
 
 ---
 

@@ -31,15 +31,19 @@ export type RiskGuardOptions = {
   maxDailyLoss?: number;
   /** Maximum number of trades per day */
   maxDailyTrades?: number;
-  /** Maximum consecutive losing trades before blocking */
+  /**
+   * Maximum consecutive losing trades before blocking. The streak ends with a
+   * winning trade, and with the cooldown if `cooldownMs` is set, otherwise with
+   * the day.
+   */
   maxConsecutiveLosses?: number;
-  /** Cooldown period in ms after hitting consecutive loss limit */
+  /** Cooldown period in ms after hitting consecutive loss limit. It starts at the first check after the limit is reached, and carries over into the next day */
   cooldownMs?: number;
   /** Daily reset time as offset from UTC midnight in ms (e.g., JST 9:00 AM = 0) */
   resetTimeOffsetMs?: number;
   /** Max drawdown % from peak equity. When exceeded, blocks all new trades */
   maxDrawdownPercent?: number;
-  /** Max single position size as % of equity */
+  /** Max single position size as % of equity. A managed session blocks an entry above it */
   maxPositionPercent?: number;
 };
 
@@ -69,11 +73,17 @@ export type RiskGuardCheckResult = {
  * and consecutive loss cooldowns
  */
 export type RiskGuard = {
-  /** Check if trading is currently allowed */
-  check(time: number): RiskGuardCheckResult;
+  /**
+   * Check if trading is currently allowed. For an entry signal, also pass the
+   * start time of the candle that gave it: the daily limits then count the
+   * candle's day, not the day of the trade that completed it. A day before the
+   * latest one the guard has seen is not gone back to.
+   */
+  check(time: number, candleTime?: number): RiskGuardCheckResult;
   /**
    * Report a completed trade result. A trade of a day before the latest one the
-   * guard has seen is not counted.
+   * guard has seen does not count toward the daily limits. Give the time of your data: when you
+   * replay old candles, `Date.now()` is a later day that the guard then stays on.
    */
   reportTrade(pnl: number, time: number): void;
   /** Report current equity for drawdown tracking */

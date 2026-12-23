@@ -37,7 +37,7 @@
  * ```
  */
 
-import { applySlippage } from "../../backtest/engine-utils";
+import { applySlippage, orderSides } from "../../backtest/engine-utils";
 import { atrBasedSize } from "../../position-sizing/atr-based";
 import { fixedFractionalSize } from "../../position-sizing/fixed-fractional";
 import { riskBasedSize } from "../../position-sizing/risk-based";
@@ -264,6 +264,19 @@ export function createManagedSession(
 
     if (shares <= 0) {
       return [event];
+    }
+
+    const entryPrice = applySlippage(
+      event.candle.close,
+      slippage,
+      orderSides(positionOptions.direction ?? "long").entry,
+    );
+    // The guard forgets the equity on `riskGuard.reset()`.
+    guardedSession.riskGuard?.updateEquity(account.equity, event.candle.time);
+    const sizeCheck = guardedSession.riskGuard?.checkPositionSize(shares * entryPrice);
+    if (sizeCheck && !sizeCheck.allowed) {
+      const reason = sizeCheck.reason ?? "Position size limit reached";
+      return [{ type: "blocked", reason, candle: event.candle }];
     }
 
     const position = tracker.openPosition(event.candle.close, shares, event.candle.time);
