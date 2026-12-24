@@ -41,8 +41,9 @@ take it as `mtfSession`. Results without it change only as described below.
 shorthand stay the same.
 
 Migration: rebuild saved streaming state for the periods above. Otherwise the
-candle that was half built when saved keeps its old start and runs to the next
-new boundary, so it can be up to twice as long.
+candle that was half built when saved keeps its old start and ends at the next
+new boundary, so it is shorter than usual, and the candle after it can miss what
+came before the save.
 
 ### Breaking — ICT kill zones and the Asia session use the more common hours
 
