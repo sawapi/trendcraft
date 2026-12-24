@@ -489,6 +489,91 @@ describe("wyckoffPhases – test after the spring", () => {
 });
 
 // ======================================================================
+// Test after the UTAD
+// ======================================================================
+describe("wyckoffPhases – test after the UTAD", () => {
+  /** Distribution whose UTAD (bar 27: H=117 L=111 V=900) is followed by a decline and `retest`. */
+  function withRetest(retest: [number, number, number, number, number]): NormalizedCandle[] {
+    const c = distribCandles();
+    c.splice(
+      28,
+      2,
+      mc(28, 112, 113, 109, 110, 700), // closes below the UTAD bar's low
+      mc(29, ...retest),
+      // More volume than the UTAD, so neither can be the test
+      mc(30, 111, 112, 110, 111, 950),
+      mc(31, 110, 111, 109, 110, 950),
+    );
+    return c.map((bar, k) => ({ ...bar, time: mc(k, 0, 0, 0, 0, 0).time }));
+  }
+  const testBars = (c: NormalizedCandle[]) =>
+    wyckoffPhases(c, OPTS).flatMap((r, k) => (r.value.event === "test" ? [k] : []));
+
+  it("a lower high near the range high on less volume is the test", () => {
+    const c = withRetest([111, 114.5, 110, 112, 500]);
+    const result = wyckoffPhases(c, OPTS);
+    expect(result[27].value.event).toBe("UTAD");
+    expect(testBars(c)).toEqual([29]);
+    expect(result[29].value.phase).toBe("distribution");
+    expect(result[29].value.subPhase).toBe("phase_C");
+    // The events that follow are found as before
+    const last = result[result.length - 1].value;
+    expect(last.phase).toBe("markdown");
+    expect(last.eventsDetected.slice(-4)).toEqual(["UTAD", "test", "SOW", "LPSY"]);
+    expect(last.confidence).toBe(100);
+  });
+
+  it("no test before price has closed below the UTAD bar's low", () => {
+    const c = distribCandles();
+    c[28] = mc(28, 112, 114, 111, 112, 500); // closes at 112, above the low of 111
+    c[29] = mc(29, 112, 114, 109, 110, 500); // the decline itself
+    expect(wyckoffPhases(c, OPTS)[27].value.event).toBe("UTAD");
+    expect(testBars(c)).toEqual([]);
+  });
+
+  it("no test when the retest reaches the UTAD high", () => {
+    expect(testBars(withRetest([111, 117, 110, 112, 500]))).toEqual([]);
+  });
+
+  it("no test when the retest comes on as much volume as the UTAD", () => {
+    expect(testBars(withRetest([111, 114.5, 110, 112, 900]))).toEqual([]);
+  });
+
+  it("no test when the rally ends far below the range high", () => {
+    expect(testBars(withRetest([102, 103, 101, 102, 500]))).toEqual([]);
+  });
+
+  it("only the first of two retests is the test", () => {
+    const c = withRetest([111, 114.5, 110, 112, 500]);
+    c[30] = { ...c[30], high: 114, volume: 400 };
+    expect(testBars(c)).toEqual([29]);
+  });
+
+  it("a UTAD does not carry over to the next distribution", () => {
+    const c = withRetest([113, 116, 112, 115, 950]).slice(0, 30); // closes above the range
+    c.push(
+      mc(30, 115, 116, 114, 115, 950), // the second such close ends the range
+      mc(31, 114, 115, 111, 112, 950),
+      mc(32, 112, 116.5, 111, 111.5, 9000), // PSY of a new range, below the old UTAD high
+      mc(33, 112, 113, 111, 112, 500), // no UTAD in this range, so not a test
+      mc(34, 112, 114, 111, 112, 500),
+    );
+    const result = wyckoffPhases(c, { ...OPTS, rangeBreakBars: 2 });
+    expect(result[27].value.event).toBe("UTAD");
+    expect(result[30].value.phase).toBe("unknown");
+    expect(result[32].value.event).toBe("PSY");
+    expect(result.slice(33).map((r) => r.value.event)).toEqual([null, null]);
+  });
+
+  it("a bar that breaks support is the SOW, even if it started near the range high", () => {
+    const c = withRetest([111, 114.5, 96, 97, 500]);
+    const result = wyckoffPhases(c, OPTS);
+    expect(result[29].value.event).toBe("SOW");
+    expect(testBars(c)).toEqual([]);
+  });
+});
+
+// ======================================================================
 // Price staying outside the range ends the phase
 // ======================================================================
 describe("wyckoffPhases – range abandoned", () => {

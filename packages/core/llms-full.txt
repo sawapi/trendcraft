@@ -455,7 +455,7 @@ Returns `Series<{ phase: WyckoffPhase, subPhase, event: WyckoffEvent | null, con
 
 Events: `PS` (Preliminary Supply/Support), `SC` (Selling Climax), `AR` (Automatic Rally), `ST` (Secondary Test), `spring`, `test`, `SOS` (Sign of Strength), `LPS` (Last Point of Support), `BU` (Back-Up), `PSY` (Preliminary Supply), `BC` (Buying Climax), `SOW` (Sign of Weakness), `LPSY`, `UT` (Upthrust), `UTAD`.
 
-A `test` can follow a `spring` once price has rallied off it (a close above the spring bar's high): a later return toward the range low with a higher low than the spring, on less volume. A spring comes back into the range quickly; when price instead closes below an accumulation range (or above a distribution range) for `rangeBreakBars` bars in a row (default 5), the range has broken and the phase returns to `unknown`.
+A `test` can follow a `spring` once price has rallied off it (a close above the spring bar's high): a later return toward the range low with a higher low than the spring, on less volume. A `test` can follow a `UTAD` too, after a close below the UTAD bar's low: a later return toward the range high with a lower high than the UTAD, on less volume. A spring comes back into the range quickly; when price instead closes below an accumulation range (or above a distribution range) for `rangeBreakBars` bars in a row (default 5), the range has broken and the phase returns to `unknown`.
 
 ## Indicators — Other
 

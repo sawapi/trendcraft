@@ -200,6 +200,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The Wyckoff `test` label sits above the bar in a distribution range.**
+  There the test is of resistance, after a UTAD; the label was always below.
 - **The remaining overlays and series updates place data by time.**
   Several places still drew data by array position, which is right only
   when the data was computed on exactly the chart's candles. With data

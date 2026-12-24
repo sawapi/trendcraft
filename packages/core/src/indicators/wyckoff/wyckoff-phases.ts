@@ -120,6 +120,9 @@ type DetectorState = {
   // Price has closed above the spring bar's high since the spring
   springRallied: boolean;
   springTested: boolean;
+  // UTAD bar, for the Phase C test that follows it. `declined`: price has
+  // closed below the bar's low since.
+  utad: { high: number; low: number; volume: number; declined: boolean } | null;
   // Consecutive closes outside the range on the side the phase must hold
   // (below an accumulation range, above a distribution range)
   closesOutside: number;
@@ -143,6 +146,7 @@ function createInitialState(): DetectorState {
     springVolume: 0,
     springRallied: false,
     springTested: false,
+    utad: null,
     closesOutside: 0,
   };
 }
@@ -225,10 +229,12 @@ function isRangeAbandoned(state: DetectorState, closedOutside: boolean, limit: n
  * A spring can be followed by a test: once price has rallied off the spring
  * (a close above the spring bar's high), a later return toward the range low
  * that holds above the spring low on less volume than the spring is reported
- * as `test`. When price closes below an accumulation range (or above a
- * distribution range) for `rangeBreakBars` bars in a row (default 5), the
- * range has broken rather than sprung back, and the phase returns to
- * `"unknown"`.
+ * as `test`. A UTAD is followed by a test in the same way, mirrored: a decline
+ * off it (a close below its bar's low), then a return toward the range high
+ * that stays below the UTAD high on less volume. When price closes below an
+ * accumulation range (or above a distribution range) for `rangeBreakBars` bars
+ * in a row (default 5), the range has broken rather than sprung back, and the
+ * phase returns to `"unknown"`.
  *
  * @param candles - Array of candles (raw or normalized)
  * @param options - Detection options
@@ -538,6 +544,11 @@ function detectDistributionEvent(
   bosVal: { bullishBos: boolean; bearishBos: boolean } | undefined,
   tolerance: number,
 ): WyckoffEvent | null {
+  // Whether price had declined off the UTAD before this bar; see the spring.
+  const utad = state.utad;
+  const declinedOffUtad = utad?.declined ?? false;
+  if (utad && c.close < utad.low) utad.declined = true;
+
   // BC: Buying Climax — swing high above PSY with climactic volume
   if (
     !hasEvent(state, "BC") &&
@@ -595,6 +606,7 @@ function detectDistributionEvent(
     c.high > state.rangeHigh &&
     c.close < state.rangeHigh
   ) {
+    state.utad = { high: c.high, low: c.low, volume: c.volume, declined: false };
     addEvent(state, "UTAD");
     return "UTAD";
   }
@@ -609,6 +621,23 @@ function detectDistributionEvent(
   ) {
     addEvent(state, "SOW");
     return "SOW";
+  }
+
+  // Test of the UTAD (Phase C): after price has declined off the UTAD, it
+  // returns toward resistance but stays below the UTAD high, on less volume.
+  // Checked after the SOW, so a bar that is both is reported as the SOW.
+  if (
+    utad &&
+    declinedOffUtad &&
+    !hasEvent(state, "test") &&
+    !hasEvent(state, "SOW") &&
+    state.rangeHigh != null &&
+    c.high < utad.high &&
+    c.volume < utad.volume &&
+    isNearLevel(c.high, state.rangeHigh, tolerance)
+  ) {
+    addEvent(state, "test");
+    return "test";
   }
 
   // LPSY: Last Point of Supply — rally that fails to reach range high
@@ -676,5 +705,6 @@ function resetState(
   state.springVolume = 0;
   state.springRallied = false;
   state.springTested = false;
+  state.utad = null;
   state.closesOutside = 0;
 }

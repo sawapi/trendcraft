@@ -117,6 +117,19 @@ describe("createWyckoffPhase", () => {
     expect(calls.some((c) => c[0] === "SC")).toBe(true);
   });
 
+  it("puts the test label above the bar in distribution, below it in accumulation", () => {
+    const labelY = (phase: string) => {
+      const value = { phase, event: "test", rangeHigh: 110, rangeLow: 100 };
+      const plugin = createWyckoffPhase([{ time: 1000, value }]);
+      const ctx = mockCtx();
+      plugin.render(makeCtx(ctx, mockTs(0, 1)), plugin.defaultState);
+      const calls = (ctx.fillText as unknown as ReturnType<typeof vi.fn>).mock.calls;
+      return calls.find((call) => call[0] === "test")?.[2];
+    };
+    expect(labelY("distribution")).toBe(400 - 110 * 2 - 4);
+    expect(labelY("accumulation")).toBe(400 - 100 * 2 + 12);
+  });
+
   it("renders the corner phase badge with current phase text", () => {
     const phases = [
       { time: 1000, value: { phase: "distribution", confidence: 72, subPhase: "phase_B" } },
