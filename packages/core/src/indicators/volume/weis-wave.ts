@@ -8,6 +8,7 @@
 import { ensureNormalized } from "../../core/normalize";
 import { tagSeries } from "../../core/tag-series";
 import type { Candle, NormalizedCandle, Series } from "../../types";
+import { isRoundingTie } from "../../utils/rounding-tie";
 import { assertOneOf, keywords } from "../../utils/validate-keyword";
 import { assertNonNegative } from "../../utils/validate-number";
 
@@ -102,7 +103,8 @@ export function weisWave(
 }
 
 /**
- * Get directional price change between two candles
+ * Get directional price change between two candles. Midpoints that differ only
+ * by floating-point rounding have not moved.
  */
 function getDirectionChange(
   prev: NormalizedCandle,
@@ -112,7 +114,7 @@ function getDirectionChange(
   if (method === "highlow") {
     const midPrev = (prev.high + prev.low) / 2;
     const midCurr = (curr.high + curr.low) / 2;
-    return midCurr - midPrev;
+    return isRoundingTie(midCurr, midPrev) ? 0 : midCurr - midPrev;
   }
   return curr.close - prev.close;
 }

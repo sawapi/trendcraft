@@ -435,6 +435,15 @@ when they differ by at most 1e-14 of their sum, so a 0.01 move still counts at
 a price of 1e11. Series whose high and low have opposite signs, such as
 spreads, can still exceed that when the prices nearly cancel out.
 
+### Fixed — `klinger()` and `weisWave()` read floating-point rounding as a price move
+
+Two bars can have the same high + low + close, or the same midpoint, and still
+compute to values one rounding step apart. `klinger()`, which counts an unchanged
+bar as down, could count such a bar as up. `weisWave()` with `method: "highlow"`
+could start a new wave on it. Both now treat the prices as equal, and so do
+`createKlinger()` and `createWeisWave()`. The tolerance and its limits are those of
+`mfi()` above. The default `method: "close"` compares input prices and is unchanged.
+
 ### Breaking — `taxRate` nets gains and losses within a tax year
 
 `taxRate` charged tax on each winning trade's profit before commissions and

@@ -8,6 +8,7 @@
 import { ensureNormalized } from "../../core/normalize";
 import { tagSeries, withLabelParams } from "../../core/tag-series";
 import type { Candle, NormalizedCandle, Series } from "../../types";
+import { isRoundingTie } from "../../utils/rounding-tie";
 import { assertPeriod } from "../../utils/validate-period";
 import { KLINGER_META } from "../indicator-meta";
 
@@ -42,7 +43,8 @@ export type KlingerOptions = {
  * article). The default (34, 55, 13) parameters are Klinger's own.
  *
  * 1. Key Price = High + Low + Close
- * 2. Trend (T) = +1 if Key Price > prev Key Price, else -1
+ * 2. Trend (T) = +1 if Key Price > prev Key Price, else -1. Key Prices that
+ *    differ only by floating-point rounding are equal, so T = -1
  * 3. DM = High - Low (daily range)
  * 4. CM (cumulative measurement):
  *    - same trend: CM = prev CM + DM
@@ -96,7 +98,7 @@ export function klinger(
   for (let i = 1; i < len; i++) {
     const c = normalized[i];
     const hlc = c.high + c.low + c.close;
-    const trend = hlc > prevHlc ? 1 : -1;
+    const trend = hlc > prevHlc && !isRoundingTie(hlc, prevHlc) ? 1 : -1;
     const dm = c.high - c.low;
 
     if (trend === prevTrend) {

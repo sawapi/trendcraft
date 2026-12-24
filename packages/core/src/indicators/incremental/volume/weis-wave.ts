@@ -14,6 +14,7 @@
 
 import { assertFiniteCandle } from "../../../core/normalize";
 import type { NormalizedCandle } from "../../../types";
+import { isRoundingTie } from "../../../utils/rounding-tie";
 import {
   type IndicatorSnapshot,
   makeSnapshot,
@@ -113,7 +114,10 @@ export function createWeisWave(
   function getMove(candle: NormalizedCandle): number {
     if (prevCandle === null) return 0;
     if (method === "highlow") {
-      return (candle.high + candle.low) / 2 - (prevCandle.high + prevCandle.low) / 2;
+      const mid = (candle.high + candle.low) / 2;
+      const prevMid = (prevCandle.high + prevCandle.low) / 2;
+      // Midpoints that differ only by floating-point rounding have not moved
+      return isRoundingTie(mid, prevMid) ? 0 : mid - prevMid;
     }
     return candle.close - prevCandle.close;
   }

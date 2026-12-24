@@ -13,6 +13,7 @@
 
 import { assertFiniteCandle } from "../../../core/normalize";
 import type { NormalizedCandle } from "../../../types";
+import { isRoundingTie } from "../../../utils/rounding-tie";
 import {
   type IndicatorSnapshot,
   makeSnapshot,
@@ -182,7 +183,7 @@ export function createKlinger(
       return { vf: 0, newHlc: hlc, newTrend: 1, newCm: dm };
     }
 
-    const trend = hlc > prevHlc ? 1 : -1;
+    const trend = hlc > prevHlc && !isRoundingTie(hlc, prevHlc) ? 1 : -1;
     const newCm = trend === prevTrend ? cm + dm : dm;
     const cmRatio = newCm === 0 ? 0 : Math.abs(2 * (dm / newCm) - 1);
     const vf = candle.volume * cmRatio * trend * 100;
