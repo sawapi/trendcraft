@@ -80,6 +80,17 @@ const sessions = getIctSessions().map((s) =>
 detectSessions(candles, sessions);
 ```
 
+### Added — Wyckoff: the test after a UTAD
+
+`wyckoffPhases()` reported the test that follows a spring, but not the one that
+follows a UTAD in a distribution range. Once price has declined off the UTAD (a
+close below the UTAD bar's low), a later bar that comes back toward the range
+high, stays below the UTAD high and trades less volume than the UTAD is now
+reported as `test`. It is reported once, before the `SOW`.
+
+`event` and `eventsDetected` can now hold `test` in a distribution. `phase`,
+`subPhase`, `confidence` and the other events stay the same.
+
 ### Fixed — a signal manager's saved state no longer changes afterwards
 
 The state returned by `createSignalManager().getState()` shared its signals with

@@ -7849,7 +7849,7 @@ const phases = wyckoffPhases(candles, {
 
 **Events:** `PS` (Preliminary Supply/Support), `SC` (Selling Climax), `AR` (Automatic Rally), `ST` (Secondary Test), `spring`, `test`, `SOS` (Sign of Strength), `LPS` (Last Point of Support), `BU` (Back-Up), `PSY` (Preliminary Supply), `BC` (Buying Climax), `SOW` (Sign of Weakness), `LPSY`, `UT` (Upthrust), `UTAD`.
 
-A `test` can come after a `spring`: once price has rallied off the spring (a close above the spring bar's high), a later bar that returns toward the range low, holds above the spring low and trades less volume than the spring. A spring comes back into the range quickly; when price instead closes below an accumulation range (or above a distribution range) for `rangeBreakBars` bars in a row, the range is treated as broken and the phase returns to `unknown`.
+A `test` can come after a `spring`: once price has rallied off the spring (a close above the spring bar's high), a later bar that returns toward the range low, holds above the spring low and trades less volume than the spring. A `UTAD` can be followed by a `test` in the same way: once price has declined off it (a close below the UTAD bar's low), a later bar that returns toward the range high, stays below the UTAD high and trades less volume than the UTAD. A spring comes back into the range quickly; when price instead closes below an accumulation range (or above a distribution range) for `rangeBreakBars` bars in a row, the range is treated as broken and the phase returns to `unknown`.
 
 Returns `Series<WyckoffValue>`.
 
