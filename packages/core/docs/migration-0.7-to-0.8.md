@@ -36,7 +36,7 @@ reasons and the details, and each section links to its entries.
 | `analyzePair()`, `analyzeMeanReversion()` | [Pairs statistics](#pairs-statistics), steps [1](#1-analyzepair-pass-hedgeratiowindow-to-get-signals) and [2](#2-values-that-can-now-be-null) |
 | `analyzeAlphaDecay()` | [Alpha decay](#alpha-decay), step [2](#2-values-that-can-now-be-null) |
 | `runScreening()`, `screenStock()`, the `trendcraft-screen` command | [Deprecated](#deprecated), [Screening CSV](#screening-csv-files) |
-| Candlestick, chart-pattern, divergence or Wyckoff detection, `mfi()`, `cci()` | [Fixes that also move numbers](#fixes-that-also-move-numbers) |
+| Candlestick, chart-pattern, divergence or Wyckoff detection, `mfi()`, `cci()`, `klinger()`, `weisWave()` with `method: "highlow"` | [Fixes that also move numbers](#fixes-that-also-move-numbers) |
 | Hand-built results or mocks in TypeScript tests | step [8](#8-objects-you-build-by-hand) |
 
 Backtests with the default `slTpMode: "close-only"` and none of the options in the first
@@ -526,6 +526,8 @@ The old names still work, with the same values, and will be removed in a future 
 
 - `mfi()` and `cci()` no longer read floating-point rounding as a price move
   ([CHANGELOG](../CHANGELOG.md#fixed--mfi-and-cci-read-floating-point-rounding-as-a-price-move)).
+- Neither do `klinger()` and `weisWave()` with `method: "highlow"`
+  ([CHANGELOG](../CHANGELOG.md#fixed--klinger-and-weiswave-read-floating-point-rounding-as-a-price-move)).
 - `candlestickPatterns()` finds far more engulfings on markets that trade around the
   clock ([CHANGELOG](../CHANGELOG.md#changed--an-engulfing-body-may-share-one-end-with-the-previous-body)).
 - `detectTriangle()`, `detectWedge()` and `detectChannel()` search the whole series, not
