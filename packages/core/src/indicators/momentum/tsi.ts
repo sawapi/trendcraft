@@ -8,6 +8,7 @@
 import { ensureNormalized, getPrice } from "../../core/normalize";
 import { tagSeries, withLabelParams } from "../../core/tag-series";
 import type { Candle, NormalizedCandle, PriceSource, Series } from "../../types";
+import { priceMove } from "../../utils/rounding-tie";
 import { assertPeriod } from "../../utils/validate-period";
 import { assertPriceSource } from "../../utils/validate-price-source";
 import { TSI_META } from "../indicator-meta";
@@ -113,7 +114,7 @@ export function tsi(
   const absMomentum: (number | null)[] = [null];
 
   for (let i = 1; i < prices.length; i++) {
-    const diff = prices[i] - prices[i - 1];
+    const diff = priceMove(prices[i], prices[i - 1]);
     momentum.push(diff);
     absMomentum.push(Math.abs(diff));
   }

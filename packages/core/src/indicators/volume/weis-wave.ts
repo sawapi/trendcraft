@@ -8,7 +8,7 @@
 import { ensureNormalized } from "../../core/normalize";
 import { tagSeries } from "../../core/tag-series";
 import type { Candle, NormalizedCandle, Series } from "../../types";
-import { isRoundingTie } from "../../utils/rounding-tie";
+import { priceMove, ROUNDING_TOLERANCE } from "../../utils/rounding-tie";
 import { assertOneOf, keywords } from "../../utils/validate-keyword";
 import { assertNonNegative } from "../../utils/validate-number";
 
@@ -69,7 +69,10 @@ export function weisWave(
 
   // Initialize direction from first two bars if available
   if (normalized.length >= 2) {
-    const priceChange = getDirectionChange(normalized[0], normalized[1], method);
+    const priceChange = priceMove(
+      directionPrice(normalized[1], method),
+      directionPrice(normalized[0], method),
+    );
     currentDirection = priceChange >= 0 ? "up" : "down";
   }
 
@@ -79,12 +82,14 @@ export function weisWave(
   });
 
   for (let i = 1; i < normalized.length; i++) {
-    const priceChange = getDirectionChange(normalized[i - 1], normalized[i], method);
-    const absChange = Math.abs(priceChange);
+    const price = directionPrice(normalized[i], method);
+    const prevPrice = directionPrice(normalized[i - 1], method);
+    const priceChange = priceMove(price, prevPrice);
 
     // Check if direction reverses
     const newDirection: "up" | "down" = priceChange >= 0 ? "up" : "down";
-    const reversed = newDirection !== currentDirection && absChange > threshold;
+    const reversed =
+      newDirection !== currentDirection && exceedsThreshold(price, prevPrice, threshold);
 
     if (reversed) {
       currentDirection = newDirection;
@@ -102,19 +107,16 @@ export function weisWave(
   return tagSeries(result, { kind: "weisWave", overlay: false, label: "Weis Wave" });
 }
 
-/**
- * Get directional price change between two candles. Midpoints that differ only
- * by floating-point rounding have not moved.
- */
-function getDirectionChange(
-  prev: NormalizedCandle,
-  curr: NormalizedCandle,
+/** The price whose moves set the wave direction. */
+export function directionPrice(
+  candle: { high: number; low: number; close: number },
   method: "close" | "highlow",
 ): number {
-  if (method === "highlow") {
-    const midPrev = (prev.high + prev.low) / 2;
-    const midCurr = (curr.high + curr.low) / 2;
-    return isRoundingTie(midCurr, midPrev) ? 0 : midCurr - midPrev;
-  }
-  return curr.close - prev.close;
+  return method === "highlow" ? (candle.high + candle.low) / 2 : candle.close;
+}
+
+/** Whether a move is larger than the threshold by more than rounding. */
+export function exceedsThreshold(price: number, prevPrice: number, threshold: number): boolean {
+  const rounding = ROUNDING_TOLERANCE * (Math.abs(price) + Math.abs(prevPrice));
+  return Math.abs(price - prevPrice) - threshold > rounding;
 }

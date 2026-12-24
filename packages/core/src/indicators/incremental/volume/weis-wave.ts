@@ -14,7 +14,8 @@
 
 import { assertFiniteCandle } from "../../../core/normalize";
 import type { NormalizedCandle } from "../../../types";
-import { isRoundingTie } from "../../../utils/rounding-tie";
+import { priceMove } from "../../../utils/rounding-tie";
+import { directionPrice, exceedsThreshold } from "../../volume/weis-wave";
 import {
   type IndicatorSnapshot,
   makeSnapshot,
@@ -111,17 +112,6 @@ export function createWeisWave(
     count = 0;
   }
 
-  function getMove(candle: NormalizedCandle): number {
-    if (prevCandle === null) return 0;
-    if (method === "highlow") {
-      const mid = (candle.high + candle.low) / 2;
-      const prevMid = (prevCandle.high + prevCandle.low) / 2;
-      // Midpoints that differ only by floating-point rounding have not moved
-      return isRoundingTie(mid, prevMid) ? 0 : mid - prevMid;
-    }
-    return candle.close - prevCandle.close;
-  }
-
   function processCandle(candle: NormalizedCandle): WeisWaveValue {
     if (prevCandle === null) {
       // First bar. The batch indicator seeds bar-0 direction from the
@@ -133,8 +123,9 @@ export function createWeisWave(
       return { waveVolume, direction };
     }
 
-    const move = getMove(candle);
-    const newDir: "up" | "down" = move >= 0 ? "up" : "down";
+    const price = directionPrice(candle, method);
+    const prevPrice = directionPrice(prevCandle, method);
+    const newDir: "up" | "down" = priceMove(price, prevPrice) >= 0 ? "up" : "down";
 
     if (count === 2) {
       // Second bar: the first observed move defines the initial wave
@@ -144,7 +135,7 @@ export function createWeisWave(
       // resetting here dropped bar 0 from the entire first wave.
       direction = newDir;
       waveVolume += candle.volume;
-    } else if (newDir !== direction && Math.abs(move) > threshold) {
+    } else if (newDir !== direction && exceedsThreshold(price, prevPrice, threshold)) {
       // Direction reversal - start new wave
       direction = newDir;
       waveVolume = candle.volume;

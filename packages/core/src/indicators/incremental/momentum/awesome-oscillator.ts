@@ -12,6 +12,7 @@
 
 import { assertFiniteCandle } from "../../../core/normalize";
 import type { NormalizedCandle } from "../../../types";
+import { priceMove } from "../../../utils/rounding-tie";
 import { createSma, type SmaState } from "../moving-average/sma";
 import {
   type IndicatorSnapshot,
@@ -100,7 +101,7 @@ export function createAwesomeOscillator(
       return { time: candle.time, value: null };
     }
 
-    return { time: candle.time, value: fastVal - slowVal };
+    return { time: candle.time, value: priceMove(fastVal, slowVal) };
   }
 
   const indicator: IncrementalIndicator<

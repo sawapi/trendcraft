@@ -8,6 +8,7 @@
 import { ensureNormalized } from "../../core/normalize";
 import { tagSeries, withLabelParams } from "../../core/tag-series";
 import type { Candle, NormalizedCandle, Series } from "../../types";
+import { priceMove } from "../../utils/rounding-tie";
 import { assertPeriod } from "../../utils/validate-period";
 import { AO_META } from "../indicator-meta";
 
@@ -80,7 +81,7 @@ export function awesomeOscillator(
     }
     const slowSma = slowSum / slowPeriod;
 
-    result.push({ time: normalized[i].time, value: fastSma - slowSma });
+    result.push({ time: normalized[i].time, value: priceMove(fastSma, slowSma) });
   }
 
   return tagSeries(result, withLabelParams(AO_META, [fastPeriod, slowPeriod]));

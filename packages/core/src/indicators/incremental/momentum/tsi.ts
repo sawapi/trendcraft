@@ -16,6 +16,7 @@
 
 import { assertFiniteCandle } from "../../../core/normalize";
 import type { NormalizedCandle, PriceSource } from "../../../types";
+import { priceMove } from "../../../utils/rounding-tie";
 import { assertPriceSource } from "../../../utils/validate-price-source";
 import type { EmaState } from "../moving-average/ema";
 import { createEma } from "../moving-average/ema";
@@ -131,7 +132,7 @@ export function createTsi(
       return { time: candle.time, value: null };
     }
 
-    const momentum = price - prevPrice;
+    const momentum = priceMove(price, prevPrice);
     const absMomentum = Math.abs(momentum);
     const momCandle = makeCandle(candle.time, momentum);
     const absCandle = makeCandle(candle.time, absMomentum);

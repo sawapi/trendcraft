@@ -20,6 +20,7 @@
 
 import { assertFiniteCandle } from "../../../core/normalize";
 import type { NormalizedCandle, PriceSource } from "../../../types";
+import { priceMove } from "../../../utils/rounding-tie";
 import { assertPriceSource } from "../../../utils/validate-price-source";
 import { CircularBuffer } from "../circular-buffer";
 import {
@@ -178,7 +179,7 @@ export function createStochRsi(
       return null;
     }
 
-    const change = close - prevClose;
+    const change = priceMove(close, prevClose);
     prevClose = close;
     const gain = change > 0 ? change : 0;
     const loss = change < 0 ? -change : 0;
