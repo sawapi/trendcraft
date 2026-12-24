@@ -3795,7 +3795,7 @@ const typical = getPriceSeries(normalized, 'hlc3');
 
 ### リサンプリング
 
-#### `resample(candles, timeframe)`
+#### `resample(candles, timeframe, options?)`
 
 ローソク足を異なるタイムフレームにリサンプリング。
 
@@ -3810,6 +3810,30 @@ const monthly = resample(dailyCandles, 'monthly');
 - ショートハンド: `'1m'` / `'5m'` / `'15m'` / `'30m'` / `'1h'` / `'4h'` / `'1d'`（`'daily'`）/ `'1w'`（`'weekly'`）/ `'1M'`（`'monthly'`）
 - または `{ value, unit }` 形式の `Timeframe` オブジェクト（unit: `'minute' | 'hour' | 'day' | 'week' | 'month'`）
 - 例: `resample(hourlyCandles, '4h')` で1時間足 → 4時間足
+
+`session` を指定しない場合、区切りは UTC です。1日より短い足は毎日0時から数え、週単位の足は月曜に始まります。そのほかの1日より長い足は1970年の決まった日から数えるため、年をまたぎます。月は暦の月です。
+
+**オプション:**
+
+| オプション | 型 | デフォルト | 説明 |
+|-----------|------|-----------|------|
+| `session` | `SessionDefinition` | - | 足を区切る取引時間（そのタイムゾーンで判定） |
+
+`session` を指定した場合:
+
+- 1日より短い足は取引開始から数え、休憩があればその終わりから数え直します。
+- 1日以上の足は取引日でまとめます。0時の前後に足がある取引時間は、終わる日の取引日とします。
+- 取引時間外と休憩中の足は含めません。
+
+```typescript
+import { defineSession, resample } from 'trendcraft';
+
+// 米国株の4時間足は、一年中ニューヨークの 9:30 と 13:30 に始まる
+const nyse = { ...defineSession('NYSE', 9, 30, 16, 0), timezone: 'America/New_York' };
+const fourHour = resample(candles, '4h', { session: nyse }); // 30分足から
+```
+
+元の足は取引時間に合うものを使ってください。9:00 の1時間足は 9:30 の取引開始より前に始まるため、含まれません。0時の時刻が付いた日足も同じですが、日足に `session` は要りません。`TrendCraft.resample()`、`createMtfContext()`、`createCandleResampler()`、`createStreamingMtf()` の各時間足にも同じ `session` を指定できます。バックテストでは、`mtfTimeframes` 用に `mtfSession` で指定します。
 
 ---
 
@@ -5033,7 +5057,8 @@ for (const candle1m of stream) {
 
 | オプション | 型 | デフォルト | 説明 |
 |-----------|------|---------|-------------|
-| `targetIntervalMs` | `number` | — (必須) | ターゲットの上位時間足間隔（ミリ秒） |
+| `targetIntervalMs` | `number` | — (必須) | ターゲットの上位時間足間隔（ミリ秒）。区切りは `resample()` と同じで、7日は月曜に始まる |
+| `session` | `SessionDefinition` | - | 足を区切る取引時間。`resample()` と同じ。取引時間の最後の足は、次の取引時間の最初のキャンドルで完成する |
 
 **メソッド:**
 
@@ -5415,10 +5440,11 @@ for (const candle of stream) {
 
 | フィールド | 型 | 説明 |
 |-----------|------|-------------|
-| `intervalMs` | `number` | 時間足の間隔（ミリ秒） |
+| `intervalMs` | `number` | 時間足の間隔（ミリ秒）。時間足ごとに違う値にする |
+| `session` | `SessionDefinition` | 足を区切る取引時間（任意）。`resample()` と同じ |
 | `indicators` | `PipelineIndicatorConfig[]` | この時間足のインジケーター定義 |
 
-**`MtfSnapshot` の戻り値:** 自動生成されたタイムフレームラベル（例: `"5m"`、`"15m"`、`"1h"`）をキーとするオブジェクト。各値は `IndicatorSnapshot` です。
+**`MtfSnapshot` の戻り値:** 自動生成されたタイムフレームラベル（例: `"5m"`、`"15m"`、`"1h"`）をキーとするオブジェクト。各値は `IndicatorSnapshot` です。時間足の最初のキャンドルが来るまで、値は `null` です。`session` を指定した場合は、取引時間内の最初のキャンドルまでです。
 
 ---
 

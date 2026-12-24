@@ -3827,7 +3827,7 @@ For the streaming/incremental side, the equivalent helper is `incremental.getSou
 
 ### Resampling
 
-#### `resample(candles, timeframe)`
+#### `resample(candles, timeframe, options?)`
 
 Resample candles to different timeframe.
 
@@ -3839,6 +3839,30 @@ const monthly = resample(dailyCandles, 'monthly');
 ```
 
 **Supported timeframes:** `'1m'`, `'5m'`, `'15m'`, `'30m'`, `'1h'`, `'4h'`, `'1d'`/`'daily'`, `'1w'`/`'weekly'`, `'1M'`/`'monthly'` — or a `{ value, unit }` Timeframe object.
+
+Without a `session`, periods are cut in UTC: periods under a day count from each midnight, whole weeks start on Monday, and other periods over a day count from a fixed date in 1970, so they run across the turn of the year. Months are calendar months.
+
+**Options:**
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `session` | `SessionDefinition` | - | Trading session to cut the periods by, in its own timezone |
+
+With a `session`:
+
+- Periods under a day count from its open, and again from the end of each break.
+- Longer periods group trading days. A session with bars on both sides of midnight belongs to the day it ends on.
+- Bars outside the session or in a break are left out.
+
+```typescript
+import { defineSession, resample } from 'trendcraft';
+
+// 4-hour bars of US stocks start at 9:30 and 13:30 in New York, all year
+const nyse = { ...defineSession('NYSE', 9, 30, 16, 0), timezone: 'America/New_York' };
+const fourHour = resample(candles, '4h', { session: nyse }); // from 30-minute candles
+```
+
+Use source bars that fit the session: an hourly bar stamped 9:00 starts before a 9:30 open and is left out. So are daily bars stamped at midnight; those need no `session`. `TrendCraft.resample()`, `createMtfContext()`, `createCandleResampler()` and each timeframe of `createStreamingMtf()` take the same `session`; a backtest takes it as `mtfSession`, for its `mtfTimeframes`.
 
 ---
 
@@ -5090,7 +5114,8 @@ for (const candle1m of stream) {
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `targetIntervalMs` | `number` | — (required) | Target higher-timeframe interval in milliseconds |
+| `targetIntervalMs` | `number` | — (required) | Target higher-timeframe interval in milliseconds. Periods are cut as in `resample()`; 7 days start on Monday |
+| `session` | `SessionDefinition` | - | Trading session to cut the periods by, as in `resample()`. A session's last period completes with the first candle of the next session |
 
 **Methods:**
 
@@ -5472,10 +5497,11 @@ Each `StreamingMtfTimeframeConfig`:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `intervalMs` | `number` | Timeframe interval in milliseconds |
+| `intervalMs` | `number` | Timeframe interval in milliseconds, different for each timeframe |
+| `session` | `SessionDefinition` | Trading session to cut the periods by, as in `resample()` (optional) |
 | `indicators` | `PipelineIndicatorConfig[]` | Indicator definitions for this timeframe |
 
-**Returns `MtfSnapshot`:** Object keyed by auto-generated timeframe label (e.g., `"5m"`, `"15m"`, `"1h"`), each containing an `IndicatorSnapshot`.
+**Returns `MtfSnapshot`:** Object keyed by auto-generated timeframe label (e.g., `"5m"`, `"15m"`, `"1h"`), each containing an `IndicatorSnapshot`. A value is `null` until the timeframe has its first candle, which with a `session` is the first candle inside it.
 
 ---
 

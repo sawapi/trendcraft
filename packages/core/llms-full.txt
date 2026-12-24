@@ -1441,7 +1441,7 @@ runBacktest(candles, entry, exit, {
 - `getPrice(candle, source)` / `getPriceSeries(candles, source)` — Extract price by source
 
 ### Resampling
-- `resample(candles, 'weekly' | 'monthly' | '1w' | '1M')` — Timeframe resampling
+- `resample(candles, 'weekly' | 'monthly' | '1w' | '1M', { session? })` — Timeframe resampling; `session` cuts the periods by a trading session (e.g. 4-hour bars from the 9:30 open) instead of UTC
 
 ### Validation
 ```typescript

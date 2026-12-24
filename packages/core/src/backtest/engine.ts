@@ -8,6 +8,7 @@ import { createFundamentalsMap } from "../core/fundamentals";
 import { createCachedIndicators, type IndicatorCache } from "../core/indicator-cache";
 import { buildMtfSetup, updateMtfIndices } from "../core/mtf-context";
 import { ensureInTimeOrder } from "../core/normalize";
+import type { SessionDefinition } from "../indicators/session/session-definition";
 import { atr } from "../indicators/volatility/atr";
 import type {
   AtrRiskOptions,
@@ -91,6 +92,8 @@ const ENGINE_RUN_LOCAL_KEYS: ReadonlySet<string> = new Set([...RUN_LOCAL_CACHE_K
 export type MtfBacktestOptions = BacktestOptions & {
   /** Timeframes to include for MTF conditions */
   mtfTimeframes?: TimeframeShorthand[];
+  /** Trading session to cut `mtfTimeframes` by, as in `resample()` */
+  mtfSession?: SessionDefinition;
   /** ATR-based risk management options */
   atrRisk?: AtrRiskOptions;
   /** Fundamental metrics (PER/PBR) for condition evaluation */
@@ -265,7 +268,11 @@ export function runBacktestCarryingTax(
   seedBenchmark(indicators, options.benchmark);
 
   // Setup MTF context if timeframes are specified
-  const mtfSetup = buildMtfSetup(candles, mtfTimeframes);
+  const mtfSetup = buildMtfSetup(
+    candles,
+    mtfTimeframes,
+    (options as MtfBacktestOptions).mtfSession,
+  );
   const mtfContext = mtfSetup?.context;
   const mtfIndexMap = mtfSetup?.indexMap;
 

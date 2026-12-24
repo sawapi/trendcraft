@@ -33,7 +33,7 @@ import type {
 } from "../types";
 import type { IndicatorPlugin } from "../types/plugin";
 import { ensureNormalized } from "./normalize";
-import { resample } from "./resample";
+import { type ResampleOptions, resample } from "./resample";
 import { MtfStrategyBuilder, StrategyBuilder } from "./strategy-builder";
 
 /**
@@ -166,8 +166,8 @@ export class TrendCraft<TIndicators extends Record<string, unknown> = {}> {
    * Resample candles to a different timeframe
    * Returns a new TrendCraft instance with resampled data
    */
-  resample(timeframe: TimeframeShorthand | Timeframe): TrendCraft {
-    const resampled = resample(this._candles, timeframe);
+  resample(timeframe: TimeframeShorthand | Timeframe, options?: ResampleOptions): TrendCraft {
+    const resampled = resample(this._candles, timeframe, options);
     return new TrendCraft(resampled);
   }
 

@@ -38,7 +38,7 @@
 
 import { assertFiniteCandle } from "../core/normalize";
 import type { NormalizedCandle } from "../types";
-import { createCandleResampler } from "./candle-resampler";
+import { createCandleResampler, periodAt } from "./candle-resampler";
 import type {
   CandleResampler,
   IndicatorSnapshot,
@@ -50,6 +50,7 @@ import type {
 
 type MtfTimeframeInstance = {
   intervalMs: number;
+  session: StreamingMtfTimeframeConfig["session"];
   key: string;
   resampler: CandleResampler;
   indicators: {
@@ -63,7 +64,6 @@ type MtfTimeframeInstance = {
       getState(): unknown;
     };
   }[];
-  lastCompletedCandle: NormalizedCandle | null;
 };
 
 /**
@@ -104,6 +104,11 @@ export function createStreamingMtf(
   options: StreamingMtfOptions,
   fromState?: StreamingMtfState,
 ): StreamingMtf {
+  // Snapshots and saved states are keyed by the interval.
+  if (new Set(options.timeframes.map((tf) => tf.intervalMs)).size < options.timeframes.length) {
+    throw new Error("createStreamingMtf: each timeframe needs its own intervalMs");
+  }
+
   // Build a map keyed by intervalMs for state restoration (order-independent)
   const stateMap = new Map<number, StreamingMtfState["timeframes"][0]>();
   if (fromState) {
@@ -125,9 +130,10 @@ export function createStreamingMtf(
 
     return {
       intervalMs: tf.intervalMs,
+      session: tf.session,
       key: intervalToKey(tf.intervalMs),
       resampler: createCandleResampler(
-        { targetIntervalMs: tf.intervalMs },
+        { targetIntervalMs: tf.intervalMs, session: tf.session },
         savedTf?.resamplerState,
       ),
       indicators: tf.indicators.map((config) => ({
@@ -135,7 +141,6 @@ export function createStreamingMtf(
         create: config.create,
         indicator: config.create(indStateMap.get(config.name)),
       })),
-      lastCompletedCandle: null,
     };
   });
 
@@ -147,7 +152,6 @@ export function createStreamingMtf(
     if (method === "next") {
       const completed = inst.resampler.addCandle(candle);
       if (completed) {
-        inst.lastCompletedCandle = completed;
         for (const ind of inst.indicators) {
           ind.indicator.next(completed);
         }
@@ -169,12 +173,19 @@ export function createStreamingMtf(
    *   new period's candle without the completed one.
    * - With no partial candle yet, the candle is the first of its period.
    */
-  function peekTimeframe(inst: MtfTimeframeInstance, candle: NormalizedCandle): IndicatorSnapshot {
+  function peekTimeframe(
+    inst: MtfTimeframeInstance,
+    candle: NormalizedCandle,
+  ): IndicatorSnapshot | null {
     const snapshot: IndicatorSnapshot = {};
-    const periodStart = Math.floor(candle.time / inst.intervalMs) * inst.intervalMs;
+    const options = { targetIntervalMs: inst.intervalMs, session: inst.session };
+    const period = periodAt(candle.time, options);
     const current = inst.resampler.getCurrentCandle();
+    // Outside the session the candle is skipped, as `next()` does.
+    if (!period) return null;
 
-    if (current && current.time === periodStart) {
+    const last = inst.resampler.getState().lastCandleTime;
+    if (current && last != null && periodAt(last, options)?.key === period.key) {
       const merged: NormalizedCandle = {
         time: current.time,
         open: current.open,
@@ -189,7 +200,7 @@ export function createStreamingMtf(
       return snapshot;
     }
 
-    const opening: NormalizedCandle = { ...candle, time: periodStart };
+    const opening: NormalizedCandle = { ...candle, time: period.start };
     for (const ind of inst.indicators) {
       const scratch = current ? restoredCopy(ind) : null;
       if (current && scratch) {
@@ -217,23 +228,14 @@ export function createStreamingMtf(
     for (const inst of instances) {
       const tfSnapshot: IndicatorSnapshot = {};
 
-      if (method === "peek" && peekCandle) {
-        Object.assign(tfSnapshot, peekTimeframe(inst, peekCandle));
+      const peeked = method === "peek" && peekCandle ? peekTimeframe(inst, peekCandle) : null;
+      if (peeked) {
+        Object.assign(tfSnapshot, peeked);
       } else {
-        // Use the current partial candle or last completed for next snapshot
+        // Null until the timeframe has a candle, which a session can delay.
         const currentCandle = inst.resampler.getCurrentCandle();
         for (const ind of inst.indicators) {
-          tfSnapshot[ind.name] = ind.indicator.peek(
-            currentCandle ??
-              inst.lastCompletedCandle ?? {
-                time: 0,
-                open: 0,
-                high: 0,
-                low: 0,
-                close: 0,
-                volume: 0,
-              },
-          ).value;
+          tfSnapshot[ind.name] = currentCandle ? ind.indicator.peek(currentCandle).value : null;
         }
       }
       snapshot[inst.key] = tfSnapshot;

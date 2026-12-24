@@ -28,6 +28,7 @@ const IMPLEMENTED_OPTIONS = [
   "slTpMode",
   "benchmark",
   "mtfTimeframes",
+  "mtfSession",
   "atrRisk",
   "direction",
 ] as const satisfies readonly (keyof MtfBacktestOptions)[];

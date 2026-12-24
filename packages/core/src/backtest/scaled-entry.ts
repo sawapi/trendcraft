@@ -324,7 +324,7 @@ export function runBacktestScaled(
   seedBenchmark(indicators, options.benchmark);
 
   // Setup MTF context if timeframes are specified
-  const mtfSetup = buildMtfSetup(candles, mtfTimeframes);
+  const mtfSetup = buildMtfSetup(candles, mtfTimeframes, options.mtfSession);
   const mtfContext = mtfSetup?.context;
   const mtfIndexMap = mtfSetup?.indexMap;
 
