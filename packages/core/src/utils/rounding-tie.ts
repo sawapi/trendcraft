@@ -3,7 +3,7 @@
  */
 
 /** Largest rounding difference between equal prices, as a share of |a| + |b|. */
-const ROUNDING_TOLERANCE = 1e-14;
+export const ROUNDING_TOLERANCE = 1e-14;
 
 /**
  * Whether two values are equal once floating-point rounding is ignored.
@@ -30,4 +30,23 @@ const ROUNDING_TOLERANCE = 1e-14;
  */
 export function isRoundingTie(a: number, b: number): boolean {
   return Math.abs(a - b) <= ROUNDING_TOLERANCE * (Math.abs(a) + Math.abs(b));
+}
+
+/**
+ * `a - b`, or exactly 0 when the two differ only by rounding (see
+ * {@link isRoundingTie}), for indicators that branch on the sign of a move or
+ * divide by a sum of moves.
+ *
+ * @param a - current value
+ * @param b - value to compare it with
+ * @returns the difference, 0 for a rounding tie
+ *
+ * @example
+ * ```ts
+ * priceMove(0.1 + 0.2, 0.3); // 0
+ * priceMove(66.5, 66.25); // 0.25
+ * ```
+ */
+export function priceMove(a: number, b: number): number {
+  return isRoundingTie(a, b) ? 0 : a - b;
 }

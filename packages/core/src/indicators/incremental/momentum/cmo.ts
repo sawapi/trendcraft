@@ -13,6 +13,7 @@
 
 import { assertFiniteCandle } from "../../../core/normalize";
 import type { NormalizedCandle, PriceSource } from "../../../types";
+import { priceMove } from "../../../utils/rounding-tie";
 import { assertPriceSource } from "../../../utils/validate-price-source";
 import {
   type IndicatorSnapshot,
@@ -115,7 +116,7 @@ export function createCmo(
         return { time: candle.time, value: null };
       }
 
-      const diff = price - prevClose;
+      const diff = priceMove(price, prevClose);
       const up = diff > 0 ? diff : 0;
       const down = diff < 0 ? -diff : 0;
       prevClose = price;
@@ -152,7 +153,7 @@ export function createCmo(
         return { time: candle.time, value: null };
       }
 
-      const diff = price - prevClose;
+      const diff = priceMove(price, prevClose);
       const up = diff > 0 ? diff : 0;
       const down = diff < 0 ? -diff : 0;
 

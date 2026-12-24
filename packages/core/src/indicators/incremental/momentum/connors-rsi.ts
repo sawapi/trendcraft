@@ -16,6 +16,7 @@
 
 import { assertFiniteCandle } from "../../../core/normalize";
 import type { NormalizedCandle, PriceSource } from "../../../types";
+import { priceMove } from "../../../utils/rounding-tie";
 import { assertPriceSource } from "../../../utils/validate-price-source";
 import { CircularBuffer } from "../circular-buffer";
 import {
@@ -128,9 +129,10 @@ export function createConnorsRsi(
 
       // Component 2: Streak + RSI of streak
       if (prevClose !== null) {
-        if (price > prevClose) {
+        const move = priceMove(price, prevClose);
+        if (move > 0) {
           streak = streak > 0 ? streak + 1 : 1;
-        } else if (price < prevClose) {
+        } else if (move < 0) {
           streak = streak < 0 ? streak - 1 : -1;
         } else {
           streak = 0;
@@ -143,7 +145,7 @@ export function createConnorsRsi(
       // Component 3: Percent rank of 1-period ROC
       let rocPercentile: number | null = null;
       if (prevClose !== null && prevClose !== 0) {
-        const roc1 = ((price - prevClose) / prevClose) * 100;
+        const roc1 = (priceMove(price, prevClose) / prevClose) * 100;
 
         // Calculate percent rank from buffer
         if (rocBuffer.length > 0) {
@@ -181,9 +183,10 @@ export function createConnorsRsi(
       // Peek streak
       let peekStreak = streak;
       if (prevClose !== null) {
-        if (price > prevClose) {
+        const move = priceMove(price, prevClose);
+        if (move > 0) {
           peekStreak = streak > 0 ? streak + 1 : 1;
-        } else if (price < prevClose) {
+        } else if (move < 0) {
           peekStreak = streak < 0 ? streak - 1 : -1;
         } else {
           peekStreak = 0;
@@ -193,7 +196,7 @@ export function createConnorsRsi(
 
       let rocPercentile: number | null = null;
       if (prevClose !== null && prevClose !== 0) {
-        const roc1 = ((price - prevClose) / prevClose) * 100;
+        const roc1 = (priceMove(price, prevClose) / prevClose) * 100;
         if (rocBuffer.length > 0) {
           let lessOrEqual = 0;
           for (let i = 0; i < rocBuffer.length; i++) {

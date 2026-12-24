@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isRoundingTie } from "../rounding-tie";
+import { isRoundingTie, priceMove } from "../rounding-tie";
 
 describe("isRoundingTie", () => {
   it("ties equal prices computed one rounding step apart", () => {
@@ -20,5 +20,13 @@ describe("isRoundingTie", () => {
     expect(isRoundingTie(0, 0)).toBe(true);
     expect(isRoundingTie(0, 1e-8)).toBe(false);
     expect(isRoundingTie(-1, 1)).toBe(false);
+  });
+});
+
+describe("priceMove", () => {
+  it("is exactly 0 for a rounding tie and the difference otherwise", () => {
+    expect(priceMove(0.1 + 0.2, 0.3)).toBe(0);
+    expect(priceMove(66.5, 66.25)).toBe(0.25);
+    expect(priceMove(66.25, 66.5)).toBe(-0.25);
   });
 });
