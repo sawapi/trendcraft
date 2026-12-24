@@ -2,6 +2,42 @@
 
 ## [Unreleased]
 
+### Breaking — ICT kill zones and the Asia session use the more common hours
+
+In New York time:
+
+| Window | Before | Now |
+|---|---|---|
+| Asian KZ, Asia session | 19:00-00:00 | 20:00-00:00 |
+| London Open KZ | 02:00-04:00 | 02:00-05:00 |
+| NY Open KZ | 07:00-09:00 | 07:00-10:00 |
+
+London Close KZ and the other sessions are unchanged. No kill zone covered
+09:00-10:00, which includes the open of the US stock market at 09:30. London
+Open ended an hour before most descriptions of it, and the Asian window is most
+often given as 20:00 to midnight.
+
+This changes the defaults of `killZones()`, `detectSessions()`,
+`sessionStats()` and `sessionBreakout()`. Sources differ on these hours, so the
+API docs now show how to pass your own.
+
+Migration: to keep the old hours, change the presets and pass them in:
+
+```ts
+const zones = getIctKillZones().map((z) => {
+  if (z.name === "Asian KZ") return { ...z, startHour: 19 };
+  if (z.name === "London Open KZ") return { ...z, endHour: 4 };
+  if (z.name === "NY Open KZ") return { ...z, endHour: 9 };
+  return z;
+});
+killZones(candles, zones);
+
+const sessions = getIctSessions().map((s) =>
+  s.name === "Asia" ? { ...s, startHour: 19 } : s,
+);
+detectSessions(candles, sessions);
+```
+
 ### Fixed — a signal manager's saved state no longer changes afterwards
 
 The state returned by `createSignalManager().getState()` shared its signals with

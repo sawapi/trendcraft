@@ -47,7 +47,7 @@ describe("getIctSessions", () => {
   it("defines the Asia session in New York time", () => {
     expect(getIctSessions()[0]).toEqual({
       name: "Asia",
-      startHour: 19,
+      startHour: 20,
       startMinute: 0,
       endHour: 0,
       endMinute: 0,
@@ -190,10 +190,10 @@ describe("killZones", () => {
 
   it("detects when in/out of kill zone", () => {
     const candles = [
-      makeCandle(2, 0, 100, 101, 99, 100.5), // Asian KZ (00:00-05:00)
+      makeCandle(2, 0, 100, 101, 99, 100.5), // Asian KZ (01:00-05:00)
       makeCandle(6, 0, 100, 101, 99, 100.5), // Outside all KZs
-      makeCandle(7, 30, 100, 101, 99, 100.5), // London Open KZ (07:00-09:00)
-      makeCandle(13, 0, 100, 101, 99, 100.5), // NY Open KZ (12:00-14:00)
+      makeCandle(7, 30, 100, 101, 99, 100.5), // London Open KZ (07:00-10:00)
+      makeCandle(13, 0, 100, 101, 99, 100.5), // NY Open KZ (12:00-15:00)
       makeCandle(16, 0, 100, 101, 99, 100.5), // London Close KZ (15:00-17:00)
       makeCandle(22, 0, 100, 101, 99, 100.5), // Outside all KZs
     ];
@@ -229,10 +229,10 @@ describe("killZones", () => {
   });
 
   it("boundary: bar at exact end time is outside", () => {
-    // London Open KZ ends at 09:00 — a bar at 09:00 should be outside
+    // London Open KZ ends at 10:00 UTC — a bar at 10:00 should be outside
     const candles = [
-      makeCandle(8, 59, 100, 101, 99, 100.5), // Last minute inside
-      makeCandle(9, 0, 100, 101, 99, 100.5), // Exact end — outside
+      makeCandle(9, 59, 100, 101, 99, 100.5), // Last minute inside
+      makeCandle(10, 0, 100, 101, 99, 100.5), // Exact end — outside
     ];
 
     const result = killZones(candles);
