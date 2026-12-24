@@ -2161,13 +2161,13 @@ Returns the 4 standard ICT sessions, in New York time (`timezone: "America/New_Y
 
 ```typescript
 const sessions = getIctSessions();
-// [{ name: 'Asia', startHour: 19, startMinute: 0, endHour: 0, endMinute: 0, timezone: 'America/New_York' },
+// [{ name: 'Asia', startHour: 20, startMinute: 0, endHour: 0, endMinute: 0, timezone: 'America/New_York' },
 //  { name: 'London', startHour: 2, ... }, { name: 'NY AM', ... }, { name: 'NY PM', ... }]
 ```
 
 | Session | New York Time | UTC, winter | UTC, summer | Characteristics |
 |---------|---------------|-------------|-------------|----------------|
-| Asia | 19:00-00:00 | 00:00-05:00 | 23:00-04:00 | Low liquidity, range formation |
+| Asia | 20:00-00:00 | 01:00-05:00 | 00:00-04:00 | Low liquidity, range formation |
 | London | 02:00-05:00 | 07:00-10:00 | 06:00-09:00 | European entry, fakeouts |
 | NY AM | 08:30-11:00 | 13:30-16:00 | 12:30-15:00 | Maximum liquidity |
 | NY PM | 13:30-16:00 | 18:30-21:00 | 17:30-20:00 | Reversals common |
@@ -2254,10 +2254,19 @@ const zones = getIctKillZones();
 
 | Kill Zone | New York Time | UTC, winter | UTC, summer | Characteristic |
 |-----------|---------------|-------------|-------------|---------------|
-| Asian KZ | 19:00-00:00 | 00:00-05:00 | 23:00-04:00 | Range formation, accumulation |
-| London Open KZ | 02:00-04:00 | 07:00-09:00 | 06:00-08:00 | Fakeouts, stop hunts, initial move |
-| NY Open KZ | 07:00-09:00 | 12:00-14:00 | 11:00-13:00 | Maximum liquidity, strongest moves |
+| Asian KZ | 20:00-00:00 | 01:00-05:00 | 00:00-04:00 | Range formation, accumulation |
+| London Open KZ | 02:00-05:00 | 07:00-10:00 | 06:00-09:00 | Fakeouts, stop hunts, initial move |
+| NY Open KZ | 07:00-10:00 | 12:00-15:00 | 11:00-14:00 | Maximum liquidity, strongest moves |
 | London Close KZ | 10:00-12:00 | 15:00-17:00 | 14:00-16:00 | Reversals, profit taking |
+
+Sources differ on these hours by an hour or so, most of all on where the Asian zone starts and the NY Open zone ends. To use other hours, pass your own zones:
+
+```typescript
+const zones = getIctKillZones().map((z) =>
+  z.name === 'NY Open KZ' ? { ...z, endHour: 9 } : z,
+);
+const kz = killZones(candles, zones);
+```
 
 ---
 

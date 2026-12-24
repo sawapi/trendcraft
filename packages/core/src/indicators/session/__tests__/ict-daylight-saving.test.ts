@@ -44,7 +44,7 @@ const JULY = bars(Date.UTC(2024, 6, 16, 22), Date.UTC(2024, 6, 17, 22));
 describe("ICT windows in UTC", () => {
   it("sessions, standard time", () => {
     expect(sessions(JANUARY)).toEqual([
-      "Asia 00:00-05:00",
+      "Asia 01:00-05:00",
       "London 07:00-10:00",
       "NY AM 13:30-16:00",
       "NY PM 18:30-21:00",
@@ -53,7 +53,7 @@ describe("ICT windows in UTC", () => {
 
   it("sessions, daylight saving time", () => {
     expect(sessions(JULY)).toEqual([
-      "Asia 23:00-04:00",
+      "Asia 00:00-04:00",
       "London 06:00-09:00",
       "NY AM 12:30-15:00",
       "NY PM 17:30-20:00",
@@ -62,20 +62,27 @@ describe("ICT windows in UTC", () => {
 
   it("kill zones, standard time", () => {
     expect(zones(JANUARY)).toEqual([
-      "Asian KZ 00:00-05:00",
-      "London Open KZ 07:00-09:00",
-      "NY Open KZ 12:00-14:00",
+      "Asian KZ 01:00-05:00",
+      "London Open KZ 07:00-10:00",
+      "NY Open KZ 12:00-15:00",
       "London Close KZ 15:00-17:00",
     ]);
   });
 
   it("kill zones, daylight saving time", () => {
     expect(zones(JULY)).toEqual([
-      "Asian KZ 23:00-04:00",
-      "London Open KZ 06:00-08:00",
-      "NY Open KZ 11:00-13:00",
+      "Asian KZ 00:00-04:00",
+      "London Open KZ 06:00-09:00",
+      "NY Open KZ 11:00-14:00",
       "London Close KZ 14:00-16:00",
     ]);
+  });
+
+  it("the US stock market opens in the NY Open kill zone", () => {
+    const zoneAt = (time: number) => killZones(bars(time, time + 1))[0].value.zone;
+    // 09:30 in New York
+    expect(zoneAt(Date.UTC(2024, 0, 17, 14, 30))).toBe("NY Open KZ");
+    expect(zoneAt(Date.UTC(2024, 6, 17, 13, 30))).toBe("NY Open KZ");
   });
 
   it("switch on the day New York changes its clock", () => {
@@ -90,7 +97,7 @@ describe("ICT windows in UTC", () => {
 
   it("the Asia session is one occurrence up to New York midnight", () => {
     const asia = detectSessions(JULY).filter((p) => p.value.session === "Asia");
-    expect(asia.map((p) => p.value.barIndex)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    expect(asia[0].time).toBe(Date.UTC(2024, 6, 16, 23));
+    expect(asia.map((p) => p.value.barIndex)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(asia[0].time).toBe(Date.UTC(2024, 6, 17, 0));
   });
 });

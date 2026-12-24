@@ -51,21 +51,25 @@ export type KillZoneValue = {
 /**
  * Returns the standard ICT Kill Zones, in New York time.
  *
- * - Asian KZ: 19:00-00:00 — Range formation, accumulation
- * - London Open KZ: 02:00-04:00 — Fakeouts, stop hunts, initial move
- * - NY Open KZ: 07:00-09:00 — Maximum liquidity, strongest moves
+ * - Asian KZ: 20:00-00:00 — Range formation, accumulation
+ * - London Open KZ: 02:00-05:00 — Fakeouts, stop hunts, initial move
+ * - NY Open KZ: 07:00-10:00 — Maximum liquidity, strongest moves
  * - London Close KZ: 10:00-12:00 — Reversals, profit taking
  *
  * The windows are defined on the New York clock (`timezone:
  * "America/New_York"`), so they move by an hour in UTC with daylight saving
- * time: NY Open is 12:00-14:00 UTC in winter and 11:00-13:00 UTC in summer.
+ * time: NY Open is 12:00-15:00 UTC in winter and 11:00-14:00 UTC in summer.
+ *
+ * There is no single official set of hours: sources differ by an hour or so,
+ * most of all on where the Asian zone starts and the NY Open zone ends. Pass
+ * your own definitions to {@link killZones} to use other hours.
  *
  * @returns Array of ICT kill zone definitions
  *
  * @example
  * ```ts
  * const zones = getIctKillZones();
- * // [{ name: "Asian KZ", startHour: 19, ..., timezone: "America/New_York" }, ...]
+ * // [{ name: "Asian KZ", startHour: 20, ..., timezone: "America/New_York" }, ...]
  * ```
  */
 export function getIctKillZones(): KillZoneDefinition[] {
@@ -73,7 +77,7 @@ export function getIctKillZones(): KillZoneDefinition[] {
   return [
     {
       name: "Asian KZ",
-      startHour: 19,
+      startHour: 20,
       startMinute: 0,
       endHour: 0,
       endMinute: 0,
@@ -84,7 +88,7 @@ export function getIctKillZones(): KillZoneDefinition[] {
       name: "London Open KZ",
       startHour: 2,
       startMinute: 0,
-      endHour: 4,
+      endHour: 5,
       endMinute: 0,
       characteristic: "Fakeouts, stop hunts, initial move",
       timezone,
@@ -93,7 +97,7 @@ export function getIctKillZones(): KillZoneDefinition[] {
       name: "NY Open KZ",
       startHour: 7,
       startMinute: 0,
-      endHour: 9,
+      endHour: 10,
       endMinute: 0,
       characteristic: "Maximum liquidity, strongest moves",
       timezone,

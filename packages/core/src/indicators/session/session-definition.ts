@@ -71,7 +71,7 @@ export type SessionInfo = {
 /**
  * Returns the standard ICT sessions, in New York time.
  *
- * - Asia: 19:00-00:00
+ * - Asia: 20:00-00:00
  * - London: 02:00-05:00
  * - NY AM: 08:30-11:00
  * - NY PM: 13:30-16:00
@@ -85,13 +85,13 @@ export type SessionInfo = {
  * @example
  * ```ts
  * const sessions = getIctSessions();
- * // [{ name: "Asia", startHour: 19, ..., timezone: "America/New_York" }, ...]
+ * // [{ name: "Asia", startHour: 20, ..., timezone: "America/New_York" }, ...]
  * ```
  */
 export function getIctSessions(): SessionDefinition[] {
   const timezone = "America/New_York";
   return [
-    { name: "Asia", startHour: 19, startMinute: 0, endHour: 0, endMinute: 0, timezone },
+    { name: "Asia", startHour: 20, startMinute: 0, endHour: 0, endMinute: 0, timezone },
     { name: "London", startHour: 2, startMinute: 0, endHour: 5, endMinute: 0, timezone },
     { name: "NY AM", startHour: 8, startMinute: 30, endHour: 11, endMinute: 0, timezone },
     { name: "NY PM", startHour: 13, startMinute: 30, endHour: 16, endMinute: 0, timezone },
