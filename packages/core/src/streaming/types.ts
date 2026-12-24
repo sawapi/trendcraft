@@ -5,6 +5,7 @@
  * and streaming pipeline infrastructure.
  */
 
+import type { SessionDefinition } from "../indicators/session/session-definition";
 import type { NormalizedCandle } from "../types";
 
 // ============================================
@@ -123,6 +124,12 @@ export type CandleResamplerState = {
 export type CandleResamplerOptions = {
   /** Target (higher) timeframe interval in milliseconds */
   targetIntervalMs: number;
+  /**
+   * Trading session to cut the periods by, as in `resample()`. Candles outside
+   * it are skipped, so a session's last period completes with the first candle
+   * of the next session.
+   */
+  session?: SessionDefinition;
 };
 
 /**
@@ -397,8 +404,10 @@ export type StreamingPipeline = {
  * Streaming MTF timeframe configuration
  */
 export type StreamingMtfTimeframeConfig = {
-  /** Timeframe interval in milliseconds */
+  /** Timeframe interval in milliseconds, different for each timeframe */
   intervalMs: number;
+  /** Trading session to cut the periods by, as in `resample()` */
+  session?: SessionDefinition;
   /** Indicator definitions for this timeframe */
   indicators: PipelineIndicatorConfig[];
 };

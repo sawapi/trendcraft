@@ -28,6 +28,7 @@
  */
 
 import { assertFiniteCandle } from "../core/normalize";
+import { utcPeriodStart } from "../core/period";
 import type { NormalizedCandle } from "../types";
 import { createCandleAggregator } from "./candle-aggregator";
 import type {
@@ -235,10 +236,13 @@ export function createLiveCandle(
     // is ignored, as a candle of that time is: completing the period again
     // would advance the indicators twice.
     const intervalMs = options.intervalMs as number;
-    const period = Math.floor(trade.time / intervalMs) * intervalMs;
+    const period = utcPeriodStart(trade.time, intervalMs);
     const lastTime = lastCompletedTime();
     const forming = _formingCandle ?? aggregator.getCurrentCandle();
-    if ((lastTime !== null && period <= lastTime) || (forming && period < forming.time)) {
+    if (
+      (lastTime !== null && period <= lastTime) ||
+      (forming && period < utcPeriodStart(forming.time, intervalMs))
+    ) {
       ignoredInputs++;
       return;
     }

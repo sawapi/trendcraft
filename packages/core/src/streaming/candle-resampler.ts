@@ -18,15 +18,18 @@
  */
 
 import { assertFiniteCandle } from "../core/normalize";
+import { type SessionPeriod, sessionPeriod, utcPeriodStart } from "../core/period";
 import type { NormalizedCandle } from "../types";
 import type { CandleResampler, CandleResamplerOptions, CandleResamplerState } from "./types";
 
-/**
- * Compute the period start for a given timestamp and interval.
- * Aligns to UTC epoch boundaries.
- */
-function getIntervalStart(time: number, intervalMs: number): number {
-  return Math.floor(time / intervalMs) * intervalMs;
+/** The period of a time, or null when it is outside the session. */
+export function periodAt(
+  time: number,
+  { targetIntervalMs, session }: CandleResamplerOptions,
+): SessionPeriod | null {
+  if (session) return sessionPeriod(time, targetIntervalMs, session);
+  const start = utcPeriodStart(time, targetIntervalMs);
+  return { key: start, start };
 }
 
 /**
@@ -63,6 +66,7 @@ export function createCandleResampler(
   // it was recorded falls back to the current period's start.
   let lastCandleTime = fromState?.lastCandleTime ?? currentPeriodStart;
   let ignoredInputs = fromState?.ignoredInputs ?? 0;
+  let lastKey = lastCandleTime === null ? undefined : periodAt(lastCandleTime, options)?.key;
 
   function buildCandle(): NormalizedCandle {
     return {
@@ -94,7 +98,9 @@ export function createCandleResampler(
   return {
     addCandle(candle: NormalizedCandle): NormalizedCandle | null {
       assertFiniteCandle(candle);
-      const periodStart = getIntervalStart(candle.time, targetIntervalMs);
+      const period = periodAt(candle.time, options);
+      if (!period) return null;
+      const samePeriod = period.key === lastKey;
 
       // A candle that is not later than the last one taken is ignored: a
       // resent candle would count its volume twice, and an earlier one could
@@ -102,30 +108,29 @@ export function createCandleResampler(
       // the period flush() returned.
       if (
         lastCandleTime !== null &&
-        (candle.time <= lastCandleTime ||
-          (currentPeriodStart === null &&
-            periodStart === getIntervalStart(lastCandleTime, targetIntervalMs)))
+        (candle.time <= lastCandleTime || (currentPeriodStart === null && samePeriod))
       ) {
         ignoredInputs++;
         return null;
       }
       lastCandleTime = candle.time;
+      lastKey = period.key;
 
       // First candle ever
       if (currentPeriodStart === null) {
-        resetFromCandle(periodStart, candle);
+        resetFromCandle(period.start, candle);
         return null;
       }
 
       // Same period → merge into current
-      if (periodStart === currentPeriodStart) {
+      if (samePeriod) {
         mergeCandle(candle);
         return null;
       }
 
       // New period → complete the old candle and start a new one
       const completed = buildCandle();
-      resetFromCandle(periodStart, candle);
+      resetFromCandle(period.start, candle);
       return completed;
     },
 

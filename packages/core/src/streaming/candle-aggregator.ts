@@ -19,6 +19,7 @@
  * ```
  */
 
+import { utcPeriodStart } from "../core/period";
 import type { NormalizedCandle } from "../types";
 import type {
   CandleAggregator,
@@ -28,11 +29,11 @@ import type {
 } from "./types";
 
 /**
- * Compute the period start for a given timestamp and interval.
- * Aligns to UTC epoch boundaries.
+ * Compute the period start for a given timestamp and interval, in UTC as in
+ * `resample()`.
  */
 function getIntervalStart(time: number, intervalMs: number): number {
-  return Math.floor(time / intervalMs) * intervalMs;
+  return utcPeriodStart(time, intervalMs);
 }
 
 /**
@@ -117,8 +118,9 @@ export function createCandleAggregator(
       // later trade, or by flush()) is ignored: that candle has been returned
       // once, and reopening it would return the period again and advance
       // whatever consumes it twice.
-      if (lastTradeTime !== null) {
-        const lastPeriod = getIntervalStart(lastTradeTime, intervalMs);
+      const lastPeriod =
+        lastTradeTime === null ? null : getIntervalStart(lastTradeTime, intervalMs);
+      if (lastPeriod !== null) {
         const flushed = currentPeriodStart === null;
         if (periodStart < lastPeriod || (flushed && periodStart === lastPeriod)) {
           ignoredInputs++;
@@ -133,8 +135,9 @@ export function createCandleAggregator(
         return null;
       }
 
-      // Same period → update current candle
-      if (periodStart === currentPeriodStart) {
+      // Same period → update current candle. Told by the last trade: the candle
+      // of a state saved by an older version can start at another time.
+      if (periodStart === lastPeriod) {
         updateCandle(trade);
         lastTradeTime = Math.max(lastTradeTime ?? trade.time, trade.time);
         return null;

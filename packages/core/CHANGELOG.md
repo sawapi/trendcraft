@@ -2,6 +2,48 @@
 
 ## [Unreleased]
 
+### Added — higher timeframes can be cut by a trading session
+
+`resample()` cut intraday periods in UTC, so the 4-hour bars of US stocks
+started at 9:30, 11:00 and 15:00 in New York in winter and at 9:30 and 12:00 in
+summer. It now takes a `session`:
+
+```ts
+const nyse = { ...defineSession("NYSE", 9, 30, 16, 0), timezone: "America/New_York" };
+resample(candles, "4h", { session: nyse }); // 9:30 and 13:30, all year
+```
+
+Periods under a day count from the session's open, and again after each break.
+Longer ones group trading days. Bars outside the session are left
+out. `TrendCraft.resample()`, `createMtfContext()`, `createCandleResampler()`
+and the timeframes of `createStreamingMtf()` take the same option, and backtests
+take it as `mtfSession`. Results without it change only as described below.
+
+### Breaking — streaming weeks start on Monday, and uneven intraday periods keep their length
+
+- **Streaming weeks.** `createCandleResampler()`, `createStreamingMtf()`,
+  `createCandleAggregator()` and `createLiveCandle()` started 7-day periods on
+  Thursday, the weekday of 1970-01-01. Whole weeks now start on Monday, as the
+  `week` unit of `resample()` does. `{ value: 7, unit: "day" }` and its
+  multiples change the same way in `resample()`.
+- **Minutes.** `resample()` restarted minute periods every hour, so
+  `{ value: 90, unit: "minute" }` gave 60-minute candles and 45 minutes gave 45
+  and 15 in turn. They now count from UTC midnight.
+- **Hours.** `resample()` gave daily candles for periods over 24 hours. They now
+  have their length and, like multi-day periods, count from 1970-01-01.
+- **Streaming intraday periods** that do not divide a day, such as 5 hours, now
+  restart at each UTC midnight, as in `resample()`.
+
+- **`createStreamingMtf()`** throws when two timeframes have the same
+  `intervalMs`: one replaced the other in the snapshot.
+
+`getPeriodStart()` changes with `resample()`. The periods of every timeframe
+shorthand stay the same.
+
+Migration: rebuild saved streaming state for the periods above. Otherwise the
+candle that was half built when saved keeps its old start and runs to the next
+new boundary, so it can be up to twice as long.
+
 ### Breaking — ICT kill zones and the Asia session use the more common hours
 
 In New York time:

@@ -7,7 +7,7 @@
 
 import type { MtfContext, MtfDataset, NormalizedCandle, TimeframeShorthand } from "../types";
 import { ensureInTimeOrder } from "./normalize";
-import { resample } from "./resample";
+import { type ResampleOptions, resample } from "./resample";
 
 /**
  * Interchangeable timeframe spellings. The canonical form is the first member.
@@ -34,6 +34,7 @@ function equivalentTimeframes(tf: TimeframeShorthand): TimeframeShorthand[] {
  *
  * @param baseCandles - Base timeframe candles (typically daily)
  * @param timeframes - Higher timeframes to generate (e.g., ["weekly", "monthly"])
+ * @param options - Passed to `resample()`: a `session` to cut the periods by
  * @returns MTF context for use in condition evaluation
  *
  * @example
@@ -47,6 +48,7 @@ function equivalentTimeframes(tf: TimeframeShorthand): TimeframeShorthand[] {
 export function createMtfContext(
   baseCandles: NormalizedCandle[],
   timeframes: TimeframeShorthand[],
+  options?: ResampleOptions,
 ): MtfContext {
   baseCandles = ensureInTimeOrder(baseCandles);
   const datasets = new Map<TimeframeShorthand, MtfDataset>();
@@ -54,7 +56,7 @@ export function createMtfContext(
 
   // Generate resampled data for each timeframe
   for (const tf of timeframes) {
-    const resampled = resample(baseCandles, tf);
+    const resampled = resample(baseCandles, tf, options);
     const dataset: MtfDataset = {
       timeframe: tf,
       candles: resampled,
@@ -164,9 +166,10 @@ export function buildMtfIndexMap(
 export function buildMtfSetup(
   candles: NormalizedCandle[],
   timeframes: TimeframeShorthand[] | undefined,
+  session?: ResampleOptions["session"],
 ): { context: MtfContext; indexMap: Map<TimeframeShorthand, number[]> } | undefined {
   if (!timeframes || timeframes.length === 0) return undefined;
-  const context = createMtfContext(candles, timeframes);
+  const context = createMtfContext(candles, timeframes, { session });
   const indexMap = buildMtfIndexMap(candles, context);
   return { context, indexMap };
 }

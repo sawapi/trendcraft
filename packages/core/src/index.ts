@@ -229,7 +229,7 @@ export {
   normalizeCandles,
   normalizeTime,
 } from "./core/normalize";
-export { getPeriodStart, parseTimeframe, resample } from "./core/resample";
+export { getPeriodStart, parseTimeframe, type ResampleOptions, resample } from "./core/resample";
 // Statistics utilities
 export { kurtosis, median, normalCdf, percentile, quartiles, skewness } from "./core/statistics";
 export type { AnalysisResult } from "./core/trendcraft";

@@ -3,9 +3,11 @@
  * Converts candles from one timeframe to another (e.g., daily to weekly)
  */
 
+import type { SessionDefinition } from "../indicators/session/session-definition";
 import type { NormalizedCandle, Timeframe, TimeframeShorthand, TimeframeUnit } from "../types";
 import { assertOneOf, keywordError, keywords } from "../utils/validate-keyword";
 import { ensureInTimeOrder } from "./normalize";
+import { DAY, sessionPeriod, utcPeriodStart } from "./period";
 
 /** Every value `TimeframeUnit` allows. */
 const TIMEFRAME_UNITS = keywords<TimeframeUnit>()(["minute", "hour", "day", "week", "month"]);
@@ -26,8 +28,18 @@ const TIMEFRAME_SHORTHANDS = keywords<TimeframeShorthand>()([
   "monthly",
 ]);
 
-/** 1970-01-05T00:00Z — the first Monday of the epoch, the reference for multi-week buckets. */
-const MONDAY_EPOCH = 345_600_000;
+const UNIT_MS = { minute: 60_000, hour: 3_600_000, day: DAY, week: 7 * DAY };
+
+/** Options for `resample()` */
+export type ResampleOptions = {
+  /**
+   * Trading session to cut the periods by, in its own timezone. Periods under a
+   * day count from its open, longer ones group trading days, and bars outside it or
+   * in its breaks are left out, daily bars stamped at midnight included.
+   * Without it, periods are cut in UTC.
+   */
+  session?: SessionDefinition;
+};
 
 /**
  * Parse shorthand timeframe string to Timeframe object
@@ -71,63 +83,17 @@ export function parseTimeframe(input: TimeframeShorthand | Timeframe): Timeframe
  * @returns Period start timestamp in epoch milliseconds
  */
 export function getPeriodStart(time: number, timeframe: Timeframe): number {
+  const step = periodLength(timeframe);
+  if (step !== null) return utcPeriodStart(time, step);
   const date = new Date(time);
+  const month = Math.floor(date.getUTCMonth() / timeframe.value) * timeframe.value;
+  return Date.UTC(date.getUTCFullYear(), month);
+}
 
-  switch (timeframe.unit) {
-    case "minute": {
-      const minutes = date.getUTCMinutes();
-      const periodStart = Math.floor(minutes / timeframe.value) * timeframe.value;
-      date.setUTCMinutes(periodStart, 0, 0);
-      return date.getTime();
-    }
-    case "hour": {
-      const hours = date.getUTCHours();
-      const periodStart = Math.floor(hours / timeframe.value) * timeframe.value;
-      date.setUTCHours(periodStart, 0, 0, 0);
-      return date.getTime();
-    }
-    case "day": {
-      date.setUTCHours(0, 0, 0, 0);
-      if (timeframe.value > 1) {
-        // For multi-day periods, align to epoch
-        const dayMs = 24 * 60 * 60 * 1000;
-        const days = Math.floor(date.getTime() / dayMs);
-        const periodStart = Math.floor(days / timeframe.value) * timeframe.value;
-        return periodStart * dayMs;
-      }
-      return date.getTime();
-    }
-    case "week": {
-      // Week starts on Monday (ISO standard)
-      const day = date.getUTCDay();
-      const diff = day === 0 ? 6 : day - 1; // Adjust so Monday = 0
-      date.setUTCDate(date.getUTCDate() - diff);
-      date.setUTCHours(0, 0, 0, 0);
-      if (timeframe.value > 1) {
-        // Multi-week periods count from a fixed Monday so that adjacent weeks
-        // land in the same bucket. Without this, `value` was ignored outright
-        // and a 2-week resample returned ordinary weekly candles.
-        const weekMs = 7 * 24 * 60 * 60 * 1000;
-        const weeksSinceRef = Math.floor((date.getTime() - MONDAY_EPOCH) / weekMs);
-        const periodStart = Math.floor(weeksSinceRef / timeframe.value) * timeframe.value;
-        return MONDAY_EPOCH + periodStart * weekMs;
-      }
-      return date.getTime();
-    }
-    case "month": {
-      date.setUTCDate(1);
-      date.setUTCHours(0, 0, 0, 0);
-      if (timeframe.value > 1) {
-        // For multi-month periods
-        const month = date.getUTCMonth();
-        const periodStart = Math.floor(month / timeframe.value) * timeframe.value;
-        date.setUTCMonth(periodStart);
-      }
-      return date.getTime();
-    }
-    default:
-      throw keywordError("timeframe unit", timeframe.unit, TIMEFRAME_UNITS);
-  }
+/** Length of a timeframe in ms, or null for months, which vary. */
+function periodLength({ value, unit }: Timeframe): number | null {
+  assertOneOf("timeframe unit", unit, TIMEFRAME_UNITS);
+  return unit === "month" ? null : value * UNIT_MS[unit];
 }
 
 /**
@@ -156,6 +122,7 @@ function aggregateCandles(candles: NormalizedCandle[]): NormalizedCandle {
  *
  * @param candles - Source candles (must be normalized and sorted)
  * @param timeframe - Target timeframe
+ * @param options - A `session` to cut the periods by, instead of UTC
  * @returns Resampled candles
  *
  * @example
@@ -165,11 +132,16 @@ function aggregateCandles(candles: NormalizedCandle[]): NormalizedCandle {
  *
  * // Convert 1-hour candles to 4-hour
  * const fourHour = resample(hourlyCandles, '4h');
+ *
+ * // 4-hour candles from the 9:30 open of US stocks
+ * const nyse = { ...defineSession('NYSE', 9, 30, 16, 0), timezone: 'America/New_York' };
+ * const fromOpen = resample(halfHourCandles, '4h', { session: nyse });
  * ```
  */
 export function resample(
   candles: NormalizedCandle[],
   timeframe: TimeframeShorthand | Timeframe,
+  { session }: ResampleOptions = {},
 ): NormalizedCandle[] {
   candles = ensureInTimeOrder(candles);
   // Parsed first so an unknown timeframe is rejected even with no candles.
@@ -178,23 +150,23 @@ export function resample(
     return [];
   }
 
-  // Group candles by period
-  const groups = new Map<number, NormalizedCandle[]>();
-
+  // A period is a run of bars with one key. When the clocks go back, a session
+  // open in the repeated hour gets the same keys twice: joining those would put
+  // later bars into a candle that already closed.
+  const groups: NormalizedCandle[][] = [];
+  let lastKey: number | undefined;
   for (const candle of candles) {
-    const periodStart = getPeriodStart(candle.time, tf);
+    const key = session
+      ? sessionPeriod(candle.time, periodLength(tf) ?? DAY, session, (day) =>
+          getPeriodStart(day, tf),
+        )?.key
+      : getPeriodStart(candle.time, tf);
+    if (key === undefined) continue;
 
-    if (!groups.has(periodStart)) {
-      groups.set(periodStart, []);
-    }
-    groups.get(periodStart)?.push(candle);
+    if (key !== lastKey) groups.push([]);
+    lastKey = key;
+    groups[groups.length - 1].push(candle);
   }
 
-  // Aggregate each group and sort by time
-  const result: NormalizedCandle[] = [];
-  for (const [, groupCandles] of groups) {
-    result.push(aggregateCandles(groupCandles));
-  }
-
-  return result.sort((a, b) => a.time - b.time);
+  return groups.map(aggregateCandles);
 }
