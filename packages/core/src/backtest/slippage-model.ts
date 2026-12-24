@@ -60,9 +60,12 @@ export type SlippageModel =
  * The returned value has the same semantics as the legacy `slippage` field:
  * a percentage to apply via `applySlippage(price, slippage%, side)`.
  *
+ * `runBacktest()` passes the ATR and close of the bar before the fill, and the
+ * volume of the fill bar.
+ *
  * @param model - The slippage model configuration
- * @param candle - Current candle (used for close price and volume)
- * @param atr - Current ATR value (required for "volatility" and "composite" models)
+ * @param candle - Candle whose close the ATR is divided by, and whose volume is used
+ * @param atr - ATR value (required for "volatility" and "composite" models)
  * @returns Slippage as a percentage (e.g., 0.15 means 0.15%)
  *
  * @example
@@ -160,10 +163,10 @@ export function resolveSlippageModel(
 
 /**
  * Volatility component: slippage% = (ATR / close) * 100 * atrMultiplier.
- * Returns 0 if ATR is not provided.
+ * Returns 0 without an ATR, or a positive close to relate it to.
  */
 function calculateVolatilitySlippage(atrMultiplier: number, close: number, atr?: number): number {
-  if (atr === undefined || atr === 0) {
+  if (atr === undefined || atr === 0 || close <= 0) {
     return 0;
   }
   return (atr / close) * 100 * atrMultiplier;

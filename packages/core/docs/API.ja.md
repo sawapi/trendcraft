@@ -8005,6 +8005,8 @@ const slippage = calculateDynamicSlippage(
 | `volume` | `impactCoeff` | 出来高ベースのマーケットインパクト |
 | `composite` | `atrMultiplier`, `impactCoeff`, `volatilityWeight?` | ボラティリティ＋出来高の複合モデル |
 
+`runBacktest()` では、ボラティリティは約定する足の1本前の足から取ります（ATR ÷ 終値）。始値や足の途中で約定する時点では、その足の値幅はまだ分からないためです。終値での約定も同じ規則に従います。出来高は約定する足のものです。ATR がまだない足では、ボラティリティの部分は0です。ATR の期間は14で、`atrRisk` か `atrTrailingStop` を指定するとその期間になります。
+
 ### `resolveSlippageModel(slippage?, model?)`
 
 固定パーセンテージまたはモデル設定から `SlippageModel` を解決します。`SlippageModel | undefined` を返します。

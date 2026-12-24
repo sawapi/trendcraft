@@ -345,12 +345,17 @@ export function runBacktestCarryingTax(
   }
 
   /**
-   * Resolve slippage for a given candle (dynamic or fixed)
+   * Resolve slippage for a fill on bar `barIndex` (dynamic or fixed). Volatility
+   * is the ATR relative to the close of the bar before it: a fill at the open
+   * or within the bar cannot know that bar's range and close, and a fill at the
+   * close follows the same rule. The volume is the fill bar's, the market the
+   * order trades in.
    */
   function getSlippage(candle: NormalizedCandle, barIndex: number): number {
     if (!slippageModel) return slippage;
-    const atrVal = atrSeries ? (atrSeries[barIndex]?.value ?? undefined) : undefined;
-    return calculateDynamicSlippage(slippageModel, candle, atrVal);
+    const { close } = candles[barIndex - 1] ?? candle;
+    const atrVal = atrSeries?.[barIndex - 1]?.value ?? undefined;
+    return calculateDynamicSlippage(slippageModel, { ...candle, close }, atrVal);
   }
 
   /**
