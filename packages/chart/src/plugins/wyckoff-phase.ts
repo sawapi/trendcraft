@@ -116,26 +116,8 @@ const VSA_MARKER_COLORS: Record<string, string> = {
   noDemand: "244,67,54",
 };
 
-/** Event label placement: whether the text goes above the high or below the low of its bar. */
-const EVENT_PLACEMENT: Record<string, "above" | "below"> = {
-  // Accumulation
-  PS: "below",
-  SC: "below",
-  AR: "above",
-  ST: "below",
-  spring: "below",
-  test: "below",
-  SOS: "above",
-  LPS: "below",
-  BU: "above",
-  // Distribution
-  PSY: "above",
-  BC: "above",
-  SOW: "below",
-  LPSY: "above",
-  UT: "above",
-  UTAD: "above",
-};
+/** Events labelled below the low of their bar; the others go above the high. */
+const EVENTS_BELOW = ["PS", "SC", "ST", "spring", "test", "LPS", "SOW"];
 
 const DEFAULT_OPTIONS: Required<WyckoffPhaseOptions> = {
   showRangeBox: true,
@@ -247,30 +229,27 @@ function renderWyckoffPhase(
       ctx.font = canvasFont(10, fontFamily);
       ctx.textAlign = "center";
       for (let i = start; i < end && i < phases.length; i++) {
-        const point = phases[i];
-        const event = point?.value?.event;
-        if (!event) continue;
+        const value = phases[i]?.value;
+        if (!value?.event) continue;
+        const { event, phase, rangeHigh, rangeLow } = value;
 
-        const placement = EVENT_PLACEMENT[event] ?? "above";
+        // A test is of support in accumulation, of resistance in distribution
+        const above =
+          !EVENTS_BELOW.includes(event) || (event === "test" && phase === "distribution");
         const x = timeScale.indexToX(i);
 
         // Prefer candle high/low for precise placement; fall back to the
         // phase's range boundaries when candles weren't provided.
         const candle = candles[i];
-        const rangeHigh = point.value?.rangeHigh ?? null;
-        const rangeLow = point.value?.rangeLow ?? null;
-        const anchorPrice =
-          placement === "above"
-            ? (candle?.high ?? rangeHigh ?? rangeLow)
-            : (candle?.low ?? rangeLow ?? rangeHigh);
+        const anchorPrice = above
+          ? (candle?.high ?? rangeHigh ?? rangeLow)
+          : (candle?.low ?? rangeLow ?? rangeHigh);
         if (anchorPrice == null) continue;
 
         const anchorY = priceScale.priceToY(anchorPrice);
-        const y = placement === "above" ? anchorY - 4 : anchorY + 12;
+        const y = above ? anchorY - 4 : anchorY + 12;
 
-        const phaseKey =
-          point.value?.phase && PHASE_COLORS[point.value.phase] ? point.value.phase : "unknown";
-        const rgb = PHASE_COLORS[phaseKey];
+        const rgb = PHASE_COLORS[phase] ?? PHASE_COLORS.unknown;
 
         // Small dot at the anchor price
         ctx.fillStyle = `rgba(${rgb},0.9)`;
@@ -280,7 +259,7 @@ function renderWyckoffPhase(
 
         // Text label
         ctx.fillStyle = `rgba(${rgb},0.95)`;
-        ctx.textBaseline = placement === "above" ? "bottom" : "top";
+        ctx.textBaseline = above ? "bottom" : "top";
         ctx.fillText(event, x, y);
       }
     }
