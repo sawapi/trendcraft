@@ -1,6 +1,6 @@
 # Migrating trendcraft 0.7.x → 0.8.0
 
-0.8.0 has 23 breaking changes. Most of them need no new code: the same call
+0.8.0 has 24 breaking changes. Most of them need no new code: the same call
 gives a different, more realistic number. Those are easy to miss, so they come
 first:
 
@@ -23,6 +23,7 @@ reasons and the details, and each section links to its entries.
 | `slTpMode: "intraday"` with a stop or a target | [Intraday stops and targets](#intraday-stops-and-targets) |
 | `taxRate` | [Tax](#tax) |
 | `sizing: { method: "atr-based" }` or `"custom"` | [Position sizing](#position-sizing) |
+| `slippageModel` of type `"volatility"` or `"composite"` | [Slippage](#slippage) |
 | `metric: "maxDrawdown"` in an optimizer | [Optimizing on `maxDrawdown`](#optimizing-on-maxdrawdown) |
 | `killZones()`, `detectSessions()`, `sessionStats()`, `sessionBreakout()` | [ICT sessions and kill zones](#ict-sessions-and-kill-zones) |
 | `applyIndicator()`, `through()` | [Chained indicators](#chained-indicators) |
@@ -38,9 +39,9 @@ reasons and the details, and each section links to its entries.
 | Candlestick, chart-pattern, divergence or Wyckoff detection, `mfi()`, `cci()` | [Fixes that also move numbers](#fixes-that-also-move-numbers) |
 | Hand-built results or mocks in TypeScript tests | step [8](#8-objects-you-build-by-hand) |
 
-Backtests with the default `slTpMode: "close-only"`, no `taxRate`, and a sizing other
-than `atr-based` or `custom` keep their 0.7.0 fills, as long as their conditions use
-no indicator or signal listed on this page and the candles were in time order.
+Backtests with the default `slTpMode: "close-only"` and none of the options in the first
+four rows keep their 0.7.0 fills, as long as their conditions use no indicator or signal
+listed on this page and the candles were in time order.
 
 ## Same code, different numbers
 
@@ -135,6 +136,16 @@ placed. It now uses the signal bar.
 `next-bar-open`. `ctx.entryPrice` is still the fill price.
 
 [CHANGELOG entry](../CHANGELOG.md#breaking--atr-based-and-custom-sizing-read-the-fill-bars-range)
+
+### Slippage
+
+The `volatility` and `composite` slippage models read the ATR and close of the bar the
+order filled on, which are not known at its open. They now read the bar before it, for
+every kind of fill. The volume part still uses the fill bar.
+
+**Action:** none.
+
+[CHANGELOG entry](../CHANGELOG.md#breaking--volatility-and-composite-slippage-read-the-bar-before-the-fill)
 
 ### Optimizing on `maxDrawdown`
 

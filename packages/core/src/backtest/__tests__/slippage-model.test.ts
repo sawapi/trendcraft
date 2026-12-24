@@ -30,6 +30,13 @@ describe("calculateDynamicSlippage", () => {
       expect(result).toBe(2.0);
     });
 
+    it("returns 0 for a close of 0 or less, not an infinite or negative value", () => {
+      for (const close of [0, -5]) {
+        const bad = { ...candle, close };
+        expect(calculateDynamicSlippage({ type: "volatility", atrMultiplier: 1 }, bad, 2)).toBe(0);
+      }
+    });
+
     it("returns 0 if no ATR provided", () => {
       const result = calculateDynamicSlippage({ type: "volatility", atrMultiplier: 1 }, candle);
       expect(result).toBe(0);

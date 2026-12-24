@@ -8082,6 +8082,8 @@ const slippage = calculateDynamicSlippage(
 | `volume` | `impactCoeff` | Market impact based on volume |
 | `composite` | `atrMultiplier`, `impactCoeff`, `volatilityWeight?` | Combined volatility + volume model |
 
+`runBacktest()` takes the volatility from the bar before the fill (its ATR divided by its close), since a fill at the open or within the bar cannot know that bar's range; a fill at the close follows the same rule. The volume is that of the fill bar. Without an ATR yet, the volatility part is 0. The ATR period is 14, or that of `atrRisk` or `atrTrailingStop` when set.
+
 ### `resolveSlippageModel(slippage?, model?)`
 
 Resolves a `SlippageModel` from either a fixed percentage or a model config. Returns `SlippageModel | undefined`.

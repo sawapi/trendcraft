@@ -81,6 +81,23 @@ const sessions = getIctSessions().map((s) =>
 detectSessions(candles, sessions);
 ```
 
+### Breaking — `volatility` and `composite` slippage read the bar before the fill
+
+`runBacktest()` set the `volatility` and `composite` slippage of a fill from the
+ATR and close of the bar it filled on. An order that fills at the open cannot know
+that bar's range or close, and a wide fill bar raised its own cost. On flat bars
+at 100 with an ATR(14) of 2, widening only the fill bar to 70-130 raised the slippage
+with `atrMultiplier: 0.1` from 0.2% to 0.61%.
+
+Both now come from the bar before the fill, for every kind of fill. The first bar
+with an ATR has none before it, so the volatility part is 0 there. The volume part
+still uses the volume of the fill bar.
+
+Migration: nothing to change in code. Backtests with these two models have different
+costs; re-run them if you compare against stored results. `fixed` and `volume`
+slippage are unchanged. `calculateDynamicSlippage()` changes only for a candle whose
+close is 0 or less: the volatility part is now 0, not infinite or negative.
+
 ### Added — Wyckoff: the test after a UTAD
 
 `wyckoffPhases()` reported the test that follows a spring, but not the one that
