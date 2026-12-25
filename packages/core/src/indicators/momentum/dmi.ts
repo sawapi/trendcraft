@@ -44,6 +44,11 @@ export type DmiOptions = {
  * - ADX > 25: Strong trend
  * - ADX < 20: Weak trend / ranging market
  *
+ * A bar whose high rises by exactly as much as its low falls counts as neither direction.
+ * The two moves are compared as computed, so with decimal prices floating-point rounding can
+ * make equal moves differ and count such a bar for one side. TA-Lib reads these bars
+ * the same way.
+ *
  * @param candles - Array of candles (raw or normalized)
  * @param options - DMI options
  * @returns Series of DMI values
@@ -97,7 +102,8 @@ export function dmi(
     const lowPrevClose = Math.abs(current.low - prev.close);
     tr.push(Math.max(highLow, highPrevClose, lowPrevClose));
 
-    // Directional Movement
+    // Directional Movement. Compared as computed, without a rounding tolerance:
+    // a tolerance here would make ADX differ from TA-Lib.
     const upMove = current.high - prev.high;
     const downMove = prev.low - current.low;
 
