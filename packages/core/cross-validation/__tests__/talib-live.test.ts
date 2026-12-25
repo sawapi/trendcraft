@@ -6,11 +6,13 @@
 import * as talib from "ta-lib/js";
 import { describe, expect, it } from "vitest";
 import {
+  adxr,
   atr,
   bollingerBands,
   cci,
   cmo,
   dema,
+  dmi,
   ema,
   highest,
   lowest,
@@ -23,6 +25,8 @@ import {
   williamsR,
   wma,
 } from "../../src";
+import { createAdxr } from "../../src/indicators/incremental/momentum/adxr";
+import { createDmi } from "../../src/indicators/incremental/momentum/dmi";
 import type { NormalizedCandle } from "../../src/types";
 import { loadOhlcv } from "./helpers";
 
@@ -54,6 +58,28 @@ function randomCandles(seed: number, length: number): NormalizedCandle[] {
     });
   }
   return candles;
+}
+
+/** 2-decimal bars moving a few cents, so many widen by the same amount at both ends. */
+function quietCandles(seed: number, length: number): NormalizedCandle[] {
+  let s = seed;
+  const cents = (max: number) => {
+    s = (s * 16807) % 2147483647;
+    return s % (max + 1);
+  };
+  let close = 6600;
+  return Array.from({ length }, (_, i) => {
+    const open = close;
+    close = open + cents(6) - 3;
+    return {
+      time: 1_700_000_000_000 + i * 300_000,
+      open: open / 100,
+      high: (Math.max(open, close) + cents(3)) / 100,
+      low: (Math.min(open, close) - cents(3)) / 100,
+      close: close / 100,
+      volume: 1000 + cents(9000),
+    };
+  });
 }
 
 const DATASETS: [string, NormalizedCandle[]][] = [
@@ -198,5 +224,60 @@ describe.each(DATASETS)("live TA-Lib cross-validation (%s)", (_name, candles) =>
       values: ta.outMiddleBand,
     });
     expectMatchesTalib("BB lower", band("lower"), { begIdx: ta.begIdx, values: ta.outLowerBand });
+  });
+});
+
+// Whether the up move and the down move of a bar are equal is decided on the
+// computed values, rounding included. That has to stay the same as in TA-Lib:
+// one bar read differently moves ADX for many bars after it.
+describe("live TA-Lib cross-validation of DMI and ADXR", () => {
+  const quiet = quietCandles(7, 2000);
+
+  it("stimulus: rounding splits equal moves in the quiet series", () => {
+    const cents = (price: number) => Math.round(price * 100);
+    let split = 0;
+    for (let i = 1; i < quiet.length; i++) {
+      const [prev, bar] = [quiet[i - 1], quiet[i]];
+      const up = cents(bar.high) - cents(prev.high);
+      const down = cents(prev.low) - cents(bar.low);
+      if (up > 0 && up === down && bar.high - prev.high !== prev.low - bar.low) split++;
+    }
+    expect(split).toBeGreaterThan(20);
+  });
+
+  describe.each([...DATASETS, ["quiet 2-decimal bars", quiet] as const])("%s", (_name, candles) => {
+    const hlc = {
+      high: candles.map((c) => c.high),
+      low: candles.map((c) => c.low),
+      close: candles.map((c) => c.close),
+    };
+
+    it.each(PERIODS)("dmi and adxr, batch and streaming, period %d", (period) => {
+      const options = { timePeriod: period };
+      const dmiOptions = { period, adxPeriod: period };
+      const adxrOptions = { period, dmiPeriod: period, adxPeriod: period };
+      const dmiStream = createDmi(dmiOptions);
+      const adxrStream = createAdxr(adxrOptions);
+      const ta = {
+        plusDi: talib.plusDi(hlc, options),
+        minusDi: talib.minusDi(hlc, options),
+        adx: talib.adx(hlc, options),
+      };
+      for (const [mode, result] of [
+        ["dmi", dmi(candles, dmiOptions)],
+        ["createDmi", candles.map((c) => dmiStream.next(c))],
+      ] as const) {
+        for (const key of ["plusDi", "minusDi", "adx"] as const) {
+          expectMatchesTalib(
+            `${mode} ${key}`,
+            result.map((p) => p.value[key]),
+            ta[key],
+          );
+        }
+      }
+      const taAdxr = talib.adxr(hlc, options);
+      expectMatchesTalib("adxr", values(adxr(candles, adxrOptions)), taAdxr);
+      expectMatchesTalib("createAdxr", values(candles.map((c) => adxrStream.next(c))), taAdxr);
+    });
   });
 });

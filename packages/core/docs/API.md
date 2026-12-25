@@ -512,6 +512,11 @@ interface DmiValue {
 }
 ```
 
+A bar whose high rises by exactly as much as its low falls counts as neither direction.
+The two moves are compared as computed, so with decimal prices floating-point rounding can
+make equal moves differ and count such a bar for one side. TA-Lib reads these bars
+the same way.
+
 ---
 
 #### `stochRsi(candles, options)`

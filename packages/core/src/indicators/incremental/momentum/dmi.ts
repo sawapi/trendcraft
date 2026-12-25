@@ -148,6 +148,7 @@ export function createDmi(
     const lowPrevClose = Math.abs(candle.low - prevClose);
     const tr = Math.max(highLow, highPrevClose, lowPrevClose);
 
+    // Compared as computed, without a rounding tolerance, as in the batch dmi()
     const upMove = candle.high - prevHigh;
     const downMove = prevLow - candle.low;
 
