@@ -17,7 +17,6 @@
 
 import { assertFiniteCandle } from "../../../core/normalize";
 import type { NormalizedCandle, PriceSource } from "../../../types";
-import { priceMove } from "../../../utils/rounding-tie";
 import { assertPriceSource } from "../../../utils/validate-price-source";
 import {
   type IndicatorSnapshot,
@@ -123,7 +122,7 @@ export function createRsi(
         return { time: candle.time, value: null };
       }
 
-      const change = priceMove(price, prevClose);
+      const change = price - prevClose;
       const gain = change > 0 ? change : 0;
       const loss = change < 0 ? -change : 0;
 
@@ -169,7 +168,7 @@ export function createRsi(
       }
 
       const price = getSourcePrice(candle, source);
-      const change = priceMove(price, prevClose);
+      const change = price - prevClose;
       const gain = change > 0 ? change : 0;
       const loss = change < 0 ? -change : 0;
 

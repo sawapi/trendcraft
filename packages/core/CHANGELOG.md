@@ -444,14 +444,7 @@ could start a new wave on it. Both now treat the prices as equal, and so do
 `createKlinger()` and `createWeisWave()`. The tolerance and its limits are those of
 `mfi()` above. The default `method: "close"` compares input prices and is unchanged.
 
-### Fixed — RSI and other momentum indicators read rounding in a computed `source` as a price move
-
-With `source: "hlc3"`, `"hl2"` or `"ohlc4"`, two bars can share a price and still
-compute to values one rounding step apart. After a flat stretch, one such bar moved
-`rsi()` from 50 to 100 or 0 and `cmo()` from 0 to 100 or -100. `rsi()`, `cmo()`,
-`tsi()`, `stochRsi()` and `connorsRsi()`, and their streaming versions, now treat
-these prices as equal. With the default `source: "close"`, nothing changes unless the
-closes you pass in are themselves computed, such as adjusted prices.
+### Fixed — `awesomeOscillator()` and the `weisWave()` threshold read rounding as a price move
 
 `awesomeOscillator()` and `createAwesomeOscillator()` now read exactly 0 when the two
 averages differ only by rounding. On identical bars they could return a value such as
@@ -460,7 +453,9 @@ after a fall from a much higher price a tiny remainder can stay.
 
 `weisWave()` and `createWeisWave()` no longer start a new wave on a move of exactly
 `threshold`, whose computed size can come out slightly larger. This affects both
-methods. `threshold: 0`, the default, changes only as described for a computed close.
+methods. With `method: "close"` and `threshold: 0`, the defaults, results change only
+when the closes you pass in are themselves computed, such as adjusted prices, and
+differ by rounding alone.
 
 The tolerance and its limits are those of `mfi()` above.
 

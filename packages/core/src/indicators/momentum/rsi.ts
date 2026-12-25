@@ -6,7 +6,6 @@
 import { ensureNormalized, getPriceSeries } from "../../core/normalize";
 import { tagSeries, withLabelParams } from "../../core/tag-series";
 import type { Candle, NormalizedCandle, RsiOptions, Series } from "../../types";
-import { priceMove } from "../../utils/rounding-tie";
 import { assertPeriod } from "../../utils/validate-period";
 import { assertPriceSource } from "../../utils/validate-price-source";
 import { RSI_META } from "../indicator-meta";
@@ -54,7 +53,7 @@ export function rsi(
   // Calculate price changes
   const changes: number[] = [];
   for (let i = 1; i < normalized.length; i++) {
-    changes.push(priceMove(prices[i], prices[i - 1]));
+    changes.push(prices[i] - prices[i - 1]);
   }
 
   // First candle has no RSI (no previous price)
