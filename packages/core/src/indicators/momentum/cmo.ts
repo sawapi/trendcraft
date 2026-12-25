@@ -11,7 +11,6 @@
 import { ensureNormalized, getPrice } from "../../core/normalize";
 import { tagSeries, withLabelParams } from "../../core/tag-series";
 import type { Candle, NormalizedCandle, PriceSource, Series } from "../../types";
-import { priceMove } from "../../utils/rounding-tie";
 import { assertPeriod } from "../../utils/validate-period";
 import { assertPriceSource } from "../../utils/validate-price-source";
 import { CMO_META } from "../indicator-meta";
@@ -72,7 +71,7 @@ export function cmo(
   let avgUp = 0;
   let avgDown = 0;
   for (let j = 1; j <= period; j++) {
-    const diff = priceMove(prices[j], prices[j - 1]);
+    const diff = prices[j] - prices[j - 1];
     if (diff > 0) avgUp += diff;
     else avgDown -= diff;
   }
@@ -88,7 +87,7 @@ export function cmo(
 
   // Subsequent values use Wilder's smoothing
   for (let i = period + 1; i < normalized.length; i++) {
-    const diff = priceMove(prices[i], prices[i - 1]);
+    const diff = prices[i] - prices[i - 1];
     if (diff > 0) {
       avgUp = (avgUp * (period - 1) + diff) / period;
       avgDown = (avgDown * (period - 1)) / period;

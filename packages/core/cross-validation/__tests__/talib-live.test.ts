@@ -11,6 +11,7 @@ import {
   bollingerBands,
   cci,
   cmo,
+  connorsRsi,
   dema,
   dmi,
   ema,
@@ -21,12 +22,21 @@ import {
   rsi,
   sma,
   standardDeviation,
+  stochRsi,
   tema,
+  tsi,
   williamsR,
   wma,
 } from "../../src";
+import { getPrice } from "../../src/core/normalize";
 import { createAdxr } from "../../src/indicators/incremental/momentum/adxr";
+import { createCmo } from "../../src/indicators/incremental/momentum/cmo";
+import { createConnorsRsi } from "../../src/indicators/incremental/momentum/connors-rsi";
 import { createDmi } from "../../src/indicators/incremental/momentum/dmi";
+import { createRsi } from "../../src/indicators/incremental/momentum/rsi";
+import { createStochRsi } from "../../src/indicators/incremental/momentum/stoch-rsi";
+import { createTsi } from "../../src/indicators/incremental/momentum/tsi";
+import type { IncrementalIndicator } from "../../src/indicators/incremental/types";
 import type { NormalizedCandle } from "../../src/types";
 import { loadOhlcv } from "./helpers";
 
@@ -279,5 +289,110 @@ describe("live TA-Lib cross-validation of DMI and ADXR", () => {
       expectMatchesTalib("adxr", values(adxr(candles, adxrOptions)), taAdxr);
       expectMatchesTalib("createAdxr", values(candles.map((c) => adxrStream.next(c))), taAdxr);
     });
+  });
+});
+
+/** Bars whose typical price never moves, though its computed value steps by rounding. */
+function stillCandles(length: number): NormalizedCandle[] {
+  const bars = [
+    [66.1, 65.98, 66.1],
+    [66.12, 66.0, 66.06],
+  ];
+  return Array.from({ length }, (_, i) => {
+    const [high, low, close] = bars[i % 7 < 3 ? 0 : 1];
+    const time = 1_700_000_000_000 + i * 300_000;
+    return { time, open: close, high, low, close, volume: 1000 };
+  });
+}
+
+// Indicators built on RSI-type gains and losses compare prices as computed, as
+// TA-Lib does. A rounding tolerance would change them on prices that hardly move,
+// and Connors RSI on ordinary ones too: it resets the streak of up or down bars.
+describe("live TA-Lib cross-validation of RSI-type indicators with a computed source", () => {
+  const random = randomCandles(8, 2000);
+  const still = stillCandles(300);
+  const cases = [
+    ["hlc3", "random walk", random],
+    ["hl2", "random walk", random],
+    ["ohlc4", "random walk", random],
+    ["hlc3", "still price", still],
+  ] as const;
+
+  it.each(cases)("stimulus: %s, %s has moves of rounding size", (source, _name, candles) => {
+    const prices = candles.map((c) => getPrice(c, source));
+    const moves = prices.slice(1).map((p, i) => Math.abs(p - prices[i]));
+    expect(moves.filter((m) => m > 0 && m < 1e-11).length).toBeGreaterThan(0);
+  });
+
+  it.each(cases)("%s, %s", (source, name, candles) => {
+    const prices = candles.map((c) => getPrice(c, source));
+    const stream = <T>(ind: Pick<IncrementalIndicator<T>, "next" | "peek">) =>
+      candles.map((c) => {
+        const peeked = ind.peek(c);
+        const next = ind.next(c);
+        expect(peeked).toEqual(next);
+        return next.value;
+      });
+    const timePeriod = 14;
+    const check = (
+      label: string,
+      batch: (number | null)[],
+      streamed: (number | null)[],
+      ta: { begIdx: number; values: ArrayLike<number> },
+    ) => {
+      expectMatchesTalib(label, batch, ta);
+      expectMatchesTalib(`${label} streaming`, streamed, ta);
+    };
+
+    check(
+      "rsi",
+      values(rsi(candles, { source })),
+      stream(createRsi({ source })),
+      talib.rsi(prices, { timePeriod }),
+    );
+    check(
+      "cmo",
+      values(cmo(candles, { source })),
+      stream(createCmo({ source })),
+      talib.cmo(prices, { timePeriod }),
+    );
+    check(
+      "tsi",
+      tsi(candles, { source }).map((p) => p.value?.tsi ?? null),
+      stream(createTsi({ source })).map((v) => v?.tsi ?? null),
+      talib.tsi(prices),
+    );
+
+    // These two give values before TA-Lib's first output, so compare from there
+    const from = (begIdx: number, all: (number | null)[]) => all.slice(begIdx);
+    const stoch = talib.stochrsi(prices, { timePeriod, fastKPeriod: 14, fastDPeriod: 3 });
+    check(
+      "stochRsi",
+      from(
+        stoch.begIdx,
+        stochRsi(candles, { source }).map((p) => p.value.stochRsi),
+      ),
+      from(
+        stoch.begIdx,
+        stream(createStochRsi({ source })).map((v) => v.stochRsi),
+      ),
+      { begIdx: 0, values: stoch.outFastK },
+    );
+    // Equal one-bar returns can rank differently in the two libraries. The random
+    // walks have none that do; a still price has little else.
+    if (name === "still price") return;
+    const crsi = talib.crsi(prices);
+    check(
+      "connorsRsi",
+      from(
+        crsi.begIdx,
+        connorsRsi(candles, { source }).map((p) => p.value.crsi),
+      ),
+      from(
+        crsi.begIdx,
+        stream(createConnorsRsi({ source })).map((v) => v.crsi),
+      ),
+      { begIdx: 0, values: crsi.values },
+    );
   });
 });

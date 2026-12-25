@@ -3,20 +3,10 @@
  * threshold, must not act on floating-point rounding.
  */
 import { describe, expect, it } from "vitest";
-import type { NormalizedCandle, PriceSource } from "../../types";
+import type { NormalizedCandle } from "../../types";
 import { createAwesomeOscillator } from "../incremental/momentum/awesome-oscillator";
-import { createCmo } from "../incremental/momentum/cmo";
-import { createConnorsRsi } from "../incremental/momentum/connors-rsi";
-import { createRsi } from "../incremental/momentum/rsi";
-import { createStochRsi } from "../incremental/momentum/stoch-rsi";
-import { createTsi } from "../incremental/momentum/tsi";
 import { createWeisWave } from "../incremental/volume/weis-wave";
 import { awesomeOscillator } from "../momentum/awesome-oscillator";
-import { cmo } from "../momentum/cmo";
-import { connorsRsi } from "../momentum/connors-rsi";
-import { rsi } from "../momentum/rsi";
-import { stochRsi } from "../momentum/stoch-rsi";
-import { tsi } from "../momentum/tsi";
 import { weisWave } from "../volume/weis-wave";
 
 type Hlc = [high: number, low: number, close: number];
@@ -43,60 +33,6 @@ const streamed = (indicator: Streaming, candles: NormalizedCandle[]) =>
     expect(peeked).toEqual(value);
     return value;
   });
-
-// Same high + low + close in cents; the computed typical prices differ by rounding
-const A: Hlc = [66.1, 65.98, 66.1];
-const B: Hlc = [66.12, 66.0, 66.06];
-const typical = ([h, l, c]: Hlc) => (h + l + c) / 3;
-const FLAT = 130;
-const source: PriceSource = "hlc3";
-
-describe("a rounding step in a computed source price", () => {
-  it("stimulus: the typical prices differ, by rounding only", () => {
-    expect(typical(A)).not.toBe(typical(B));
-    expect(Math.abs(typical(A) - typical(B))).toBeLessThan(1e-12);
-  });
-
-  describe.each([
-    ["one way", A, B],
-    ["the other way", B, A],
-  ])("%s", (_name, from, to) => {
-    const candles = toCandles([...Array<Hlc>(FLAT).fill(from), to, from, to]);
-    // The same bars without the step: what a flat price gives
-    const flat = toCandles(Array<Hlc>(FLAT + 3).fill(from));
-
-    it.each<[string, (c: NormalizedCandle[]) => { value: unknown }[], () => Streaming, unknown]>([
-      ["RSI", (c) => rsi(c, { source }), () => createRsi({ source }), 50],
-      ["CMO", (c) => cmo(c, { source }), () => createCmo({ source }), 0],
-      ["TSI", (c) => tsi(c, { source }), () => createTsi({ source }), null],
-      [
-        "Stoch RSI",
-        (c) => stochRsi(c, { source }),
-        () => createStochRsi({ source }),
-        { stochRsi: 50, k: 50, d: 50 },
-      ],
-      [
-        "Connors RSI",
-        (c) => connorsRsi(c, { source }),
-        () => createConnorsRsi({ source }),
-        { crsi: 200 / 3, rsi: 50, streakRsi: 50, rocPercentile: 100 },
-      ],
-    ])("%s reads as a flat price", (_indicator, batch, create, expected) => {
-      const values = batch(candles).map((p) => p.value);
-      expect(values).toEqual(batch(flat).map((p) => p.value));
-      expect(values.slice(FLAT)).toEqual([expected, expected, expected]);
-      expect(streamed(create(), candles)).toEqual(values);
-    });
-  });
-
-  it("keeps a one-tick move", () => {
-    const up = toCandles([...Array<Hlc>(20).fill(A), [66.1, 65.98, 66.11]]);
-    expect(rsi(up, { source })[20].value).toBe(100);
-    expect(cmo(up, { source })[20].value).toBe(100);
-    expect(streamed(createRsi({ source }), up)[20]).toBe(100);
-    expect(connorsRsi(up, { source })[20].value.streakRsi).toBe(100);
-  });
-});
 
 describe("Awesome Oscillator", () => {
   it("reads exactly 0 on identical bars, at any price", () => {

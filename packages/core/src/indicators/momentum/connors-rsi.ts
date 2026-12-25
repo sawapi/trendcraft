@@ -12,7 +12,6 @@
 import { ensureNormalized, getPrice } from "../../core/normalize";
 import { tagSeries, withLabelParams } from "../../core/tag-series";
 import type { Candle, NormalizedCandle, PriceSource, Series } from "../../types";
-import { priceMove } from "../../utils/rounding-tie";
 import { assertPeriod } from "../../utils/validate-period";
 import { assertPriceSource } from "../../utils/validate-price-source";
 import { CONNORS_RSI_META } from "../indicator-meta";
@@ -105,12 +104,13 @@ export function connorsRsi(
 
   // Component 2: Calculate streak and RSI of streak
   // Streak: consecutive up days = positive count, consecutive down days = negative count
+  // Compared as computed, without a rounding tolerance: reading one bar as unchanged
+  // resets the streak, which would move CRSI by many points away from TA-Lib.
   const streaks: number[] = new Array(normalized.length).fill(0);
   for (let i = 1; i < normalized.length; i++) {
-    const move = priceMove(sourcePrices[i], sourcePrices[i - 1]);
-    if (move > 0) {
+    if (sourcePrices[i] > sourcePrices[i - 1]) {
       streaks[i] = streaks[i - 1] > 0 ? streaks[i - 1] + 1 : 1;
-    } else if (move < 0) {
+    } else if (sourcePrices[i] < sourcePrices[i - 1]) {
       streaks[i] = streaks[i - 1] < 0 ? streaks[i - 1] - 1 : -1;
     } else {
       streaks[i] = 0;
@@ -134,7 +134,7 @@ export function connorsRsi(
   for (let i = 1; i < normalized.length; i++) {
     const prev = sourcePrices[i - 1];
     if (prev !== 0) {
-      roc1[i] = (priceMove(sourcePrices[i], prev) / prev) * 100;
+      roc1[i] = ((sourcePrices[i] - prev) / prev) * 100;
     }
   }
 
