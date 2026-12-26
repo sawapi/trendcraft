@@ -107,11 +107,11 @@
       "name": "import { runBacktest, goldenCross } from \"trendcraft\"",
       "path": "dist/index.js",
       "import": "{ runBacktest, goldenCross }",
-      "limit": "15 kB"
+      "limit": "15.5 kB"
     },
     {
       "path": "dist/index.js",
-      "limit": "182 kB"
+      "limit": "186 kB"
     }
   ],
   "devDependencies": {

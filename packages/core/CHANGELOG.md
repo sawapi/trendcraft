@@ -1,5 +1,7 @@
 # Changelog
 
+## [Unreleased]
+
 ## [0.8.0] - 2026-12-26
 
 This release makes backtests and live sessions fill orders at prices the
