@@ -20,7 +20,7 @@ Optionally, when you pair it with [TrendCraft](https://github.com/sawapi/trendcr
 npm install @trendcraft/chart
 ```
 
-That's the only required package.
+That's the only required package. It is ESM only; in Node.js it needs version 22.12 or later.
 
 ```bash
 # Optional, only if you need them:

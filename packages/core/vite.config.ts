@@ -2,7 +2,7 @@
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import dts from "vite-plugin-dts";
-import { dualFormatDts } from "../../scripts/dts-dual-format";
+import { esmDts } from "../../scripts/dts-options";
 
 export default defineConfig({
   build: {
@@ -17,11 +17,8 @@ export default defineConfig({
         "bin/trendcraft-backtest": resolve(__dirname, "bin/trendcraft-backtest.ts"),
         "bin/trendcraft-analyze": resolve(__dirname, "bin/trendcraft-analyze.ts"),
       },
-      formats: ["es", "cjs"],
-      fileName: (format, entryName) => {
-        const ext = format === "es" ? "js" : "cjs";
-        return `${entryName}.${ext}`;
-      },
+      formats: ["es"],
+      fileName: (_format, entryName) => `${entryName}.js`,
     },
     // No source maps: they are not published, and a sourceMappingURL comment
     // pointing at a missing .map makes some tools warn.
@@ -37,7 +34,7 @@ export default defineConfig({
   },
   plugins: [
     dts({
-      ...dualFormatDts,
+      ...esmDts,
       insertTypesEntry: true,
       exclude: ["**/__tests__/**", "**/__benchmarks__/**"],
     }),

@@ -1,6 +1,6 @@
 # Migrating trendcraft 0.7.x → 0.8.0
 
-0.8.0 has 24 breaking changes. Most of them need no new code: the same call
+0.8.0 has 25 breaking changes. Most of them need no new code: the same call
 gives a different, more realistic number. Those are easy to miss, so they come
 first:
 
@@ -37,6 +37,7 @@ reasons and the details, and each section links to its entries.
 | `analyzeAlphaDecay()` | [Alpha decay](#alpha-decay), step [2](#2-values-that-can-now-be-null) |
 | `runScreening()`, `screenStock()`, the `trendcraft-screen` command | [Deprecated](#deprecated), [Screening CSV](#screening-csv-files) |
 | Candlestick, chart-pattern, divergence or Wyckoff detection, `mfi()`, `cci()`, `klinger()`, `awesomeOscillator()`, `weisWave()` with `method: "highlow"` or a `threshold` | [Fixes that also move numbers](#fixes-that-also-move-numbers) |
+| `require("trendcraft")`, Jest, or TypeScript with `module: node16` or `node18` | step [9](#9-esm-only-and-nodejs-2212) |
 | Hand-built results or mocks in TypeScript tests | step [8](#8-objects-you-build-by-hand) |
 
 Backtests with the default `slTpMode: "close-only"` and none of the options in the first
@@ -475,6 +476,36 @@ example in tests:
 A mock of `ManagedSession` must return an array of events from `updateStopLoss` and
 `updateTakeProfit`. `ValidationFinding["category"]` has a new member, `"order"`, which matters for an
 exhaustive `switch`.
+
+### 9. ESM only, and Node.js 22.12
+
+The CommonJS build is gone, and Node.js 22.12 or later is required. `import`, and
+`require("trendcraft")` in Node.js, work as before, except that
+the object `require()` returns is read-only: a test can no longer replace an export on
+it. Two setups need a change:
+
+- **TypeScript with `module: node16` or `node18`, in a CommonJS project:** the
+  import is an error (TS1479). Set `module` to `nodenext` (TypeScript 5.8 or
+  later), or make the project ESM. `moduleResolution: bundler` is not affected.
+- **Jest with CommonJS tests:** "Must use import to load ES Module". Let Babel
+  compile the package (needs `@babel/core` and
+  `@babel/plugin-transform-modules-commonjs`). If your config has a `transform`
+  for TypeScript, keep it next to this one:
+
+  ```js
+  // jest.config.js
+  module.exports = {
+    transform: {
+      "\\.js$": ["babel-jest", { plugins: ["@babel/plugin-transform-modules-commonjs"] }],
+    },
+    transformIgnorePatterns: ["/node_modules/(?!(.*/)?(trendcraft|@trendcraft)/)"],
+  };
+  ```
+
+  With Jest 30.4 and Node.js 24.9, or later, you can instead run
+  `node --experimental-vm-modules node_modules/jest/bin/jest.js`.
+
+[CHANGELOG entry](../CHANGELOG.md#breaking--esm-only-and-nodejs-2212-or-later)
 
 ## Saved data to regenerate
 

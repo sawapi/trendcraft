@@ -14,8 +14,7 @@
  * in `dist/**\/*.d.mts` has a JSDoc comment. An overload group counts as
  * documented when one of its signatures has one, since TypeScript emits the
  * JSDoc on the signature it was written on and editors show it for the whole
- * group. The `.d.cts` files are generated from the same declarations, so only
- * the `.d.mts` side is read.
+ * group.
  *
  * Exceptions go in ALLOWLIST with the reason. An entry that is documented or
  * gone fails the run too, so the list only holds what still needs it.

@@ -3,22 +3,15 @@
   "version": "0.5.0",
   "description": "Model Context Protocol server for TrendCraft — exposes 96+ indicator manifests (whenToUse / pitfalls / synergy / regime) plus calc and signal dispatchers to LLM clients like Claude Desktop and Cursor",
   "type": "module",
-  "main": "./dist/index.cjs",
-  "module": "./dist/index.js",
-  "types": "./dist/index.d.cts",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.mts",
   "bin": {
     "trendcraft-mcp": "./dist/bin/trendcraft-mcp.js"
   },
   "exports": {
     ".": {
-      "import": {
-        "types": "./dist/index.d.mts",
-        "default": "./dist/index.js"
-      },
-      "require": {
-        "types": "./dist/index.d.cts",
-        "default": "./dist/index.cjs"
-      }
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.js"
     }
   },
   "sideEffects": false,
@@ -27,7 +20,6 @@
     "!dist/**/__tests__",
     "!dist/**/*.test.*",
     "!dist/**/*.js.map",
-    "!dist/**/*.cjs.map",
     "!dist/**/*.d.*ts.map",
     "LICENSE",
     "README.md",
@@ -78,6 +70,6 @@
     "vitest": "^5.1.0"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.12.0"
   }
 }

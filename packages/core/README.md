@@ -14,6 +14,8 @@ pnpm add trendcraft
 npm install trendcraft
 ```
 
+The package is ESM only. In Node.js it needs version 22.12 or later, where `require("trendcraft")` works too.
+
 ## Quick start
 
 ```typescript

@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
  * Publish gate: verify that every entry point listed in package.json#exports
- * resolves and produces a working module in both ESM and CJS modes.
+ * resolves and loads with both import and require().
  *
  * Run after `pnpm build`. Hooked from `prepublishOnly`.
  *
  * Catches:
  *  - Missing dist/ artifact for an entry (stale exports map or broken build)
- *  - ESM entry that fails to evaluate (bad re-export, circular tree-shake)
- *  - CJS entry that fails to load via require()
+ *  - Entry that fails to evaluate (bad re-export, circular tree-shake)
+ *  - Entry that require() cannot load, e.g. because of a top-level await
  *  - .d.ts file missing for any entry
  *  - Any listed entry that doesn't actually expose its advertised symbols
  */
@@ -43,22 +43,15 @@ const fail = (msg) => {
 
 async function verifyEntry(subpath, entry) {
   console.log(`\n[${subpath}]`);
-  // Each condition carries its own declarations: .d.mts for import, .d.cts
-  // for require.
-  const esm = entry.import ?? {};
-  const cjs = entry.require ?? {};
-  const esmPath = resolve(pkgRoot, esm.default ?? "");
-  const cjsPath = resolve(pkgRoot, cjs.default ?? "");
+  const file = resolve(pkgRoot, entry.default ?? "");
 
   // File existence
-  for (const [what, file] of [
-    ["esm types file", esm.types],
-    ["esm file", esm.default],
-    ["cjs types file", cjs.types],
-    ["cjs file", cjs.default],
+  for (const [what, path] of [
+    ["types file", entry.types],
+    ["module file", entry.default],
   ]) {
-    if (file && existsSync(resolve(pkgRoot, file))) pass(`${what} exists (${file})`);
-    else fail(`missing ${what}: ${file}`);
+    if (path && existsSync(resolve(pkgRoot, path))) pass(`${what} exists (${path})`);
+    else fail(`missing ${what}: ${path}`);
   }
 
   const expected = EXPECTED_SYMBOLS[subpath] ?? [];
@@ -72,29 +65,19 @@ async function verifyEntry(subpath, entry) {
     return;
   }
 
-  // ESM evaluation
-  if (existsSync(esmPath)) {
+  if (!entry.default || !existsSync(file)) return;
+  for (const [how, load] of [
+    ["import", () => import(pathToFileURL(file).href)],
+    ["require()", () => require(file)],
+  ]) {
     try {
-      const mod = await import(pathToFileURL(esmPath).href);
+      const mod = await load();
       for (const sym of expected) {
-        if (sym in mod) pass(`esm exports ${sym}`);
-        else fail(`esm missing symbol: ${sym}`);
+        if (sym in mod) pass(`${how} gives ${sym}`);
+        else fail(`${how}: missing symbol ${sym}`);
       }
     } catch (err) {
-      fail(`esm eval threw: ${err.message}`);
-    }
-  }
-
-  // CJS evaluation
-  if (existsSync(cjsPath)) {
-    try {
-      const mod = require(cjsPath);
-      for (const sym of expected) {
-        if (sym in mod) pass(`cjs exports ${sym}`);
-        else fail(`cjs missing symbol: ${sym}`);
-      }
-    } catch (err) {
-      fail(`cjs eval threw: ${err.message}`);
+      fail(`${how} threw: ${err.message}`);
     }
   }
 }

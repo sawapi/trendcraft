@@ -3,9 +3,8 @@
   "version": "0.7.0",
   "description": "Technical analysis library for TypeScript — 130+ indicators, backtesting, optimization, streaming, and zero dependencies",
   "type": "module",
-  "main": "./dist/index.cjs",
-  "module": "./dist/index.js",
-  "types": "./dist/index.d.cts",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.mts",
   "bin": {
     "trendcraft-screen": "./dist/bin/trendcraft-screen.js",
     "trendcraft-backtest": "./dist/bin/trendcraft-backtest.js",
@@ -13,54 +12,24 @@
   },
   "exports": {
     ".": {
-      "import": {
-        "types": "./dist/index.d.mts",
-        "default": "./dist/index.js"
-      },
-      "require": {
-        "types": "./dist/index.d.cts",
-        "default": "./dist/index.cjs"
-      }
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.js"
     },
     "./screening": {
-      "import": {
-        "types": "./dist/screening/index.d.mts",
-        "default": "./dist/screening/index.js"
-      },
-      "require": {
-        "types": "./dist/screening/index.d.cts",
-        "default": "./dist/screening/index.cjs"
-      }
+      "types": "./dist/screening/index.d.mts",
+      "default": "./dist/screening/index.js"
     },
     "./incremental": {
-      "import": {
-        "types": "./dist/indicators/incremental/index.d.mts",
-        "default": "./dist/indicators/incremental/index.js"
-      },
-      "require": {
-        "types": "./dist/indicators/incremental/index.d.cts",
-        "default": "./dist/indicators/incremental/index.cjs"
-      }
+      "types": "./dist/indicators/incremental/index.d.mts",
+      "default": "./dist/indicators/incremental/index.js"
     },
     "./safe": {
-      "import": {
-        "types": "./dist/indicators/safe/index.d.mts",
-        "default": "./dist/indicators/safe/index.js"
-      },
-      "require": {
-        "types": "./dist/indicators/safe/index.d.cts",
-        "default": "./dist/indicators/safe/index.cjs"
-      }
+      "types": "./dist/indicators/safe/index.d.mts",
+      "default": "./dist/indicators/safe/index.js"
     },
     "./manifest": {
-      "import": {
-        "types": "./dist/manifest/index.d.mts",
-        "default": "./dist/manifest/index.js"
-      },
-      "require": {
-        "types": "./dist/manifest/index.d.cts",
-        "default": "./dist/manifest/index.cjs"
-      }
+      "types": "./dist/manifest/index.d.mts",
+      "default": "./dist/manifest/index.js"
     }
   },
   "sideEffects": false,
@@ -70,7 +39,6 @@
     "!dist/**/*.test.d.*ts",
     "!dist/__benchmarks__",
     "!dist/**/*.js.map",
-    "!dist/**/*.cjs.map",
     "!dist/**/*.d.*ts.map",
     "LICENSE",
     "CHANGELOG.md",
@@ -144,10 +112,6 @@
     {
       "path": "dist/index.js",
       "limit": "182 kB"
-    },
-    {
-      "path": "dist/index.cjs",
-      "limit": "195 kB"
     }
   ],
   "devDependencies": {
@@ -161,6 +125,6 @@
     "vitest": "^5.1.0"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.12.0"
   }
 }

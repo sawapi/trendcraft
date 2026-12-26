@@ -12,7 +12,7 @@ npm install -g @trendcraft/mcp
 npx @trendcraft/mcp
 ```
 
-The package ships a stdio binary, `trendcraft-mcp`.
+The package ships a stdio binary, `trendcraft-mcp`. It needs Node.js 22.12 or later.
 
 ## Run
 
