@@ -5,7 +5,21 @@ All notable changes to `@trendcraft/chart` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.9.0] - 2026-12-26
+
+This release keeps what the chart draws on the right bars: series updates,
+overlays and pattern drawings are placed by time, also with `maxCandles`, live
+data and indicators computed on a longer history. The time axis runs on under
+the Ichimoku cloud ahead. The package is now ESM only and needs Node.js 22.12
+or later, and the deprecated Heikin-Ashi overlay is gone.
+
+**Most likely to affect you**
+
+| What | Was | Now |
+| --- | --- | --- |
+| `require("@trendcraft/chart")` from Jest, or from TypeScript with `module: node16` | Loaded the CommonJS build | Needs a change to the Jest or TypeScript config ([details](#breaking--esm-only-and-nodejs-2212-or-later)) |
+| `heikinAshi()` output added as a series | Half-transparent candles over the real ones | Not drawn; use `chartType: "heikinAshi"` ([details](#breaking--the-heikin-ashi-overlay-is-removed)) |
+| Data whose times match no candle, such as seconds for candles in milliseconds | Drawn from the first bar | Not drawn; `setData` warns once ([details](#fixed)) |
 
 ### Breaking — ESM only, and Node.js 22.12 or later
 
@@ -2762,6 +2776,7 @@ Initial public release.
 - `react` (optional, `>=19.0.0`) — required only when using the React wrapper.
 - `vue` (optional, `>=3.3.0`) — required only when using the Vue wrapper.
 
+[0.9.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.9.0
 [0.8.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.8.0
 [0.7.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.7.0
 [0.6.1]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.6.1

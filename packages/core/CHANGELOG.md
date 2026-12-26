@@ -1,6 +1,34 @@
 # Changelog
 
-## [Unreleased]
+## [0.8.0] - 2026-12-26
+
+This release makes backtests and live sessions fill orders at prices the
+market traded, without using data from later bars. Stops and targets, tax,
+position sizing, the risk guard, pairs and alpha-decay statistics and the ICT
+kill zones all give different, more realistic results, mostly with no change to
+your code. The package is now ESM only and needs Node.js 22.12 or later.
+Backtests with the default options keep their fills, unless an indicator they
+use changed.
+
+**Most likely to affect you**
+
+| What | Was | Now |
+| --- | --- | --- |
+| Stops and targets with `slTpMode: "intraday"` | Filled at the next bar's open by default; a stop the bar gapped through could fill at a price that never traded | Fill on the bar that reaches them, at their price, or at the open for a gapped stop ([details](#breaking--sltpmode-intraday-stops-and-targets-fill-on-the-bar-that-reaches-them)) |
+| `taxRate` | Taxed each winning trade, ignored losses | Taxes the net gain of a tax year and carries losses forward ([details](#breaking--taxrate-nets-gains-and-losses-within-a-tax-year)) |
+| `atr-based` and `custom` sizing, `volatility` and `composite` slippage | Read the bar the order fills on | Read the bar before it ([sizing](#breaking--atr-based-and-custom-sizing-read-the-fill-bars-range), [slippage](#breaking--volatility-and-composite-slippage-read-the-bar-before-the-fill)) |
+| Optimizing on `maxDrawdown` | Returned the deepest drawdown | Returns the shallowest ([details](#breaking--optimizing-on-maxdrawdown-picked-the-deepest-drawdown)) |
+| `killZones()`, `detectSessions()` and the other ICT defaults | Fixed UTC windows | New York time with daylight saving time, some with new hours ([time zone](#breaking--ict-sessions-and-kill-zones-follow-new-york-daylight-saving-time), [hours](#breaking--ict-kill-zones-and-the-asia-session-use-the-more-common-hours)) |
+| `applyIndicator()`, `through()` | Read a warm-up `null` as a price of 0 | Skip bars without a value ([details](#breaking--applyindicator-and-through-skip-bars-without-a-value)) |
+| `bollingerSqueeze()` | A signal every 5 bars of a squeeze | One signal per squeeze ([details](#breaking--bollingersqueeze-signals-once-per-squeeze)) |
+| Live exits of `createManagedSession()` and `createPositionTracker()` | Their own fill rules | The rules of an `"intraday"` backtest ([details](#breaking--the-streaming-position-tracker-fills-exits-by-the-backtests-rules)) |
+| `riskGuard` in a managed session | `maxPositionPercent` ignored; daily limits had no effect on daily candles | Both apply, and can block entries ([details](#breaking--the-risk-guards-daily-limits-work-on-daily-candles-and-maxpositionpercent-is-applied)) |
+| `analyzePair().signals` | Built from the whole sample | Empty unless you pass `hedgeRatioWindow` ([details](#breaking--analyzepair-gives-signals-only-with-hedgeratiowindow)) |
+| `require("trendcraft")` from Jest, or from TypeScript with `module: node16` | Loaded the CommonJS build | Needs a change to the Jest or TypeScript config ([details](#breaking--esm-only-and-nodejs-2212-or-later)) |
+
+There are 25 Breaking entries in all. The
+[migration guide](https://github.com/sawapi/trendcraft/blob/main/packages/core/docs/migration-0.7-to-0.8.md)
+sorts them by what you have to do.
 
 ### Breaking — ESM only, and Node.js 22.12 or later
 
@@ -703,6 +731,7 @@ run across 00:00 UTC (FX, Sydney) weekends and holidays are reported: the
 calendar is for markets whose sessions sit within a UTC date. When a calendar is given, `skipWeekends` is not used. A calendar
 without `isTradingDay`, such as a `TradingCalendar` preset, throws a
 `TypeError`.
+
 ### Changed — the average ATR% is named `avgAtrPercent`
 
 Screening's `atrPercent` was the average ATR% over the last 252 bars,
@@ -732,6 +761,7 @@ The streaming `atrPercentAbove` / `atrPercentBelow` conditions now include
 the threshold (`>=` / `<=`), as the backtest conditions always have: an
 ATR% exactly at the threshold gave opposite answers in a backtest and a
 live session.
+
 ### Breaking — `bollingerSqueeze()` signals once per squeeze
 
 `bollingerSqueeze()` now gives one signal per squeeze, on the bar it starts:
@@ -771,6 +801,7 @@ the same random walks 4.0% are now flagged at 0.05 and 9.0% at 0.10
 cointegrated, and `assessment.isViable` and `confidenceFactor` follow.
 `adfTest()` itself is unchanged: its values are right for a single observed
 series.
+
 ### Breaking — optimizing on `maxDrawdown` picked the deepest drawdown
 
 `gridSearch()`, `combinationSearch()` and the walk-forward analyses ranked
@@ -914,7 +945,8 @@ the series started 0, ±1, ±1, ….
 - With `rollingWindow`, `zScore`, `mean` and `stdDev` are `null` until the
   window is full (and `spread` until `hedgeRatioWindow` is), and no signal
   is given there. `SpreadPoint`'s fields are now `number | null`: code that
-  reads them needs a null check (`point.zScore?.toFixed(2)`).
+  reads them needs a null check (`point.zScore?.toFixed(2)`). This also
+  holds for `calculateSpread()`.
 - `rollingWindow` must be a non-negative integer and `hedgeRatioWindow`
   an integer from 3 up to the number of bars; other values throw a
   `RangeError`. A fractional `rollingWindow` used to misplace the window,
@@ -1034,6 +1066,7 @@ from its future, and a strategy built on it would look better than it
 could trade. The recipe now stamps each weekly value at the start of the
 next week first, so a day sees only weeks that have closed, and the
 `alignSeries` JSDoc explains why.
+
 ### Fixed — `rsiDivergence()` and `macdDivergence()` found pivots in the warm-up
 
 Both filled the indicator's warm-up bars with a neutral value (50 for RSI,
@@ -1043,6 +1076,7 @@ existed. The warm-up bars are now left without a value, and no pivot is
 found in a window that contains one; signals after the first windows are
 unchanged. `detectDivergence()` treats `NaN` in its `indicator` series the
 same way.
+
 ### Fixed — a `ManagedSession` risk guard did not count drawdown from the starting capital
 
 `createManagedSession()` never told its `RiskGuard` the starting capital.
@@ -1053,6 +1087,7 @@ trip: in one run the session's account was 18% below its peak while the
 guard saw 6.9%, and the limit did not stop new entries. The guard now starts from the starting capital, as the account
 does. A restored guard that already knows the equity keeps it; one
 restored without it takes the account's peak and current equity.
+
 ### Fixed — `calculateRuntimeMetrics()` reported the wrong maximum drawdown percent
 
 `maxDrawdownPercent` was the percentage at the largest fall in money, not
@@ -1061,6 +1096,7 @@ fall can be a smaller percentage: equity going 100k, 70k, 1,000k, 880k
 reported 12% where the deepest fall was 30%, the figure `runBacktest`
 gives for the same path. The two are now tracked apart, and
 `calmarRatio`, which divides by it, changes with it.
+
 ### Fixed — `stitchOosEquity()` levered every trade up to the whole account
 
 `stitchOosEquity()` compounded each out-of-sample trade's `returnPercent`
@@ -1109,6 +1145,7 @@ way. `getState()` now records whether candles were dropped
 (`historyJoinsCompleted`), so a restored instance keeps knowing, whatever
 `maxHistory` it is restored with; a state saved by an older version counts
 as trimmed when its completed list is already at `maxHistory`.
+
 ### Fixed — candles in epoch milliseconds out of time order gave wrong values
 
 Batch functions sort candles whose times are seconds or date strings when
@@ -1157,6 +1194,7 @@ createSma({ period: 20 }, restoreState(s))`):
 indicator itself is not changed. A factory that ignores the state, such as
 `create: () => createSma({ period: 20 })`, cannot be copied; its indicator
 peeks the new period's candle without the period just completed.
+
 ### Fixed — `createSignalEmitter` missed signals from stateful conditions
 
 `createSignalEmitter` evaluated the entry and exit conditions twice per
