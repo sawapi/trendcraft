@@ -33,7 +33,7 @@ reasons and the details, and each section links to its entries.
 | `createStreamingMtf()` | [Higher timeframes](#higher-timeframes), step [6](#6-createstreamingmtf-one-timeframe-per-interval), [Streaming state](#streaming-state) |
 | `createManagedSession()`, `createPositionTracker()` | [Live exits](#live-exits), [Risk guard](#risk-guard), steps [3](#3-managed-session-updatestoploss-and-updatetakeprofit-return-events) and [4](#4-position-tracker-pass-each-completed-bar-once) |
 | `createGuardedSession()`, `createRiskGuard()` | [Live exits](#live-exits), [Risk guard](#risk-guard), step [5](#5-risk-guard-report-the-time-the-trade-closed) |
-| `analyzePair()`, `analyzeMeanReversion()` | [Pairs statistics](#pairs-statistics), steps [1](#1-analyzepair-pass-hedgeratiowindow-to-get-signals) and [2](#2-values-that-can-now-be-null) |
+| `analyzePair()`, `analyzeMeanReversion()`, `calculateSpread()` | [Pairs statistics](#pairs-statistics), steps [1](#1-analyzepair-pass-hedgeratiowindow-to-get-signals) and [2](#2-values-that-can-now-be-null) |
 | `analyzeAlphaDecay()` | [Alpha decay](#alpha-decay), step [2](#2-values-that-can-now-be-null) |
 | `runScreening()`, `screenStock()`, the `trendcraft-screen` command | [Deprecated](#deprecated), [Screening CSV](#screening-csv-files) |
 | Candlestick, chart-pattern, divergence or Wyckoff detection, `mfi()`, `cci()`, `klinger()`, `awesomeOscillator()`, `weisWave()` with `method: "highlow"` or a `threshold` | [Fixes that also move numbers](#fixes-that-also-move-numbers) |
@@ -234,7 +234,8 @@ Channel.
 ### Higher timeframes
 
 Every timeframe shorthand (`"5m"`, `"4h"`, `"1w"`, …) gives the same periods as
-before in `resample()`. These change:
+before in `resample()`. The periods below change. Whole weeks start on Monday in any
+unit, so 168 hours are a week too:
 
 | Period | 0.7 | 0.8 |
 |---|---|---|
@@ -365,7 +366,7 @@ These no longer compile under `strictNullChecks` without a check:
 
 | Field | `null` when |
 |---|---|
-| `spreadSeries[].spread`, `.zScore`, `.mean`, `.stdDev` of `analyzePair()` | the window you passed is not full yet |
+| `spreadSeries[].spread`, `.zScore`, `.mean`, `.stdDev` of `analyzePair()`; `.zScore`, `.mean`, `.stdDev` of `calculateSpread()` | the window you passed is not full yet |
 | `rollingIC[].ic`, `.pValue` and `assessment.currentIC` of `analyzeAlphaDecay()` | all signals, or all returns, in the window are equal |
 
 `createObservationsFromTrades(trades)` gives every trade the signal 1, so there the
@@ -511,7 +512,7 @@ it. Two setups need a change:
 
 ### Streaming state
 
-State saved by 0.7 loads. Two cases to know about:
+State saved by 0.7 loads. Three cases to know about:
 
 - **Higher timeframes that changed** (7 days, or an intraday period that does not
   divide a day; see [Higher timeframes](#higher-timeframes)). The candle that was half
@@ -519,6 +520,8 @@ State saved by 0.7 loads. Two cases to know about:
   usual, and the candle after it can miss what came before the save. Rebuild the state from candle history instead.
 - **`taxRate`.** A tracker or managed session starts a fresh tax year at its next close:
   the gains and losses of the current year so far are not netted with later ones.
+- **`cooldownMs`.** A risk guard saved right after the loss that reached
+  `maxConsecutiveLosses` starts that cooldown at its first check, as 0.7 did.
 
 CHANGELOG: [periods](../CHANGELOG.md#breaking--streaming-weeks-start-on-monday-and-uneven-intraday-periods-keep-their-length),
 [tax](../CHANGELOG.md#breaking--taxrate-nets-gains-and-losses-within-a-tax-year)
@@ -565,7 +568,7 @@ The old names still work, with the same values, and will be removed in a future 
 - `candlestickPatterns()` finds far more engulfings on markets that trade around the
   clock ([CHANGELOG](../CHANGELOG.md#changed--an-engulfing-body-may-share-one-end-with-the-previous-body)).
 - `detectTriangle()`, `detectWedge()` and `detectChannel()` search the whole series, not
-  only its end ([CHANGELOG](../CHANGELOG.md#fixed--detecttriangle-detectwedge-and-detectchannel-looked-only-at-the-end-of-the-data)).
+  only its end, and so do the tokens of `tokenizePatterns()` ([CHANGELOG](../CHANGELOG.md#fixed--detecttriangle-detectwedge-and-detectchannel-looked-only-at-the-end-of-the-data)).
 - The streaming `atrPercentAbove` and `atrPercentBelow` conditions include the threshold, as
   the backtest conditions do
   ([CHANGELOG](../CHANGELOG.md#changed--the-average-atr-is-named-avgatrpercent)).

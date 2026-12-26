@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-12-26)
+
+This release runs on trendcraft 0.8. `detect_signal` returns one
+`bollingerSqueeze` event per squeeze, and `calc_indicator` can return
+different MFI and CCI values where rounding used to count as a price move.
+The package is now ESM only and needs Node.js 22.12 or later; the
+`trendcraft-mcp` command runs as before. See
+[trendcraft's CHANGELOG](https://github.com/sawapi/trendcraft/blob/main/packages/core/CHANGELOG.md)
+for each change in the library.
 
 ### Breaking — ESM only, and Node.js 22.12 or later
 
@@ -44,7 +52,7 @@ declaration maps, so the comments are gone.
 
 ### Changed — `detect_signal` with `bollingerSqueeze` returns one event per squeeze
 
-With trendcraft's next release, `bollingerSqueeze` reports each squeeze
+With trendcraft 0.8, `bollingerSqueeze` reports each squeeze
 once, on the bar it starts, instead of again every 5 bars while it lasts.
 The `oneLiner` in the signal list says so.
 
