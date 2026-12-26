@@ -14,6 +14,8 @@ pnpm add trendcraft
 npm install trendcraft
 ```
 
+ESM のみのパッケージです。Node.js では 22.12 以上が必要で、`require("trendcraft")` でも読み込めます。
+
 ## クイックスタート
 
 ```typescript

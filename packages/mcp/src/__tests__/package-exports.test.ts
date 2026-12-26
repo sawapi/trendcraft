@@ -1,41 +1,37 @@
 /**
- * The package ships an ESM build (.js) and a CJS build (.cjs) under
- * "type": "module". One .d.ts for both made TypeScript read the require side
- * as ESM (TS1479 for node16 CommonJS projects), so each `exports` condition
- * must name its own declarations: .d.mts for import, .d.cts for require.
+ * The package is ESM only. `require()` loads the same file, which Node.js
+ * supports without a flag from 22.12, so an entry has no `import` / `require`
+ * split: an `import` condition alone would make `require()` fail to resolve.
  */
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-type Condition = { types?: string; default?: string };
-type Entry = { import?: Condition; require?: Condition };
-
 const pkg = JSON.parse(readFileSync(resolve(__dirname, "../../package.json"), "utf8")) as {
+  type: string;
   main: string;
   types: string;
-  exports: Record<string, Entry | string>;
+  exports: Record<string, Record<string, string>>;
   files: string[];
+  engines: { node: string };
 };
 
 describe("package.json exports", () => {
-  const entries = Object.entries(pkg.exports).filter(
-    (e): e is [string, Entry] => typeof e[1] === "object",
-  );
-
-  it.each(entries)("%s gives import and require their own declarations", (_subpath, entry) => {
-    expect(Object.keys(entry.import ?? {})).toEqual(["types", "default"]);
-    expect(Object.keys(entry.require ?? {})).toEqual(["types", "default"]);
-    expect(entry.import?.types).toMatch(/\.d\.mts$/);
-    expect(entry.import?.default).toMatch(/\.js$/);
-    expect(entry.require?.types).toMatch(/\.d\.cts$/);
-    expect(entry.require?.default).toMatch(/\.cjs$/);
+  it.each(Object.entries(pkg.exports))("%s is one ESM file with its types", (_subpath, entry) => {
+    expect(Object.keys(entry)).toEqual(["types", "default"]);
+    expect(entry.types).toMatch(/\.d\.mts$/);
+    expect(entry.default).toMatch(/\.js$/);
   });
 
-  it("points the top-level types at the CJS declarations, like main", () => {
-    expect(pkg.main).toMatch(/\.cjs$/);
-    expect(pkg.types).toMatch(/\.d\.cts$/);
+  it("points main and types at the root entry", () => {
+    expect(pkg.type).toBe("module");
+    expect(pkg.main).toBe(pkg.exports["."].default);
+    expect(pkg.types).toBe(pkg.exports["."].types);
+  });
+
+  it("requires a Node.js that can require() an ES module", () => {
+    expect(pkg.engines.node).toBe(">=22.12.0");
   });
 
   it("leaves declaration maps out of the published files", () => {

@@ -166,7 +166,6 @@ const KNOWN_LOW_CONTRAST = new Set([
   "standardDeviation.color dark",
   "cvdWithSignal.signal light",
   "slowStochastics.color light",
-  "heikinAshi.color light",
   "swingPoints.low light",
   "zigzag.color light",
   "sessionBreakout.low light",

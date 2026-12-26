@@ -46,8 +46,7 @@ const intradayCandles = generateIntradayCandles();
 // ============================================
 
 const catalog: SidebarEntry[] = [];
-// The Heikin-Ashi overlay is deprecated in favour of the chart type, which the
-// "Chart:" button cycles to; the preset stays for one release, off the list.
+// Heikin-Ashi is a chart type, which the "Chart:" button cycles to, not a series.
 const HIDDEN_PRESETS = new Set(["heikinAshi"]);
 for (const [id, preset] of Object.entries(indicatorPresets)) {
   if (!preset.category || HIDDEN_PRESETS.has(id)) continue;

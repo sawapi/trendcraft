@@ -29,7 +29,7 @@ Optionally, when you pair it with [TrendCraft](https://github.com/sawapi/trendcr
 npm install @trendcraft/chart
 ```
 
-That's the only required package.
+That's the only required package. It is ESM only; in Node.js it needs version 22.12 or later.
 
 ```bash
 # Optional, only if you need them:
@@ -197,6 +197,47 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Breaking — ESM only, and Node.js 22.12 or later
+
+The CommonJS build (the `.cjs` files and their `.d.cts` types) is gone, as
+announced, and `engines.node` is now `>=22.12.0` (was `>=22.0.0`).
+
+`import` works as before. So does `require("@trendcraft/chart")` in Node.js:
+from 22.12 it loads ES modules without a flag. What it returns is now
+read-only, so a test that replaces an export on it (`t.sma = fake`) no
+longer can. Two setups need a change:
+
+- **TypeScript with `module: node16` or `node18`, in a CommonJS project:** the
+  import is an error (TS1479). Set `module` to `nodenext` (TypeScript 5.8 or
+  later), or make the project ESM. `moduleResolution: bundler` is not affected.
+- **Jest with CommonJS tests:** "Must use import to load ES Module". Let Babel
+  compile the package (needs `@babel/core` and
+  `@babel/plugin-transform-modules-commonjs`). If your config has a `transform`
+  for TypeScript, keep it next to this one:
+
+  ```js
+  // jest.config.js
+  module.exports = {
+    transform: {
+      "\\.js$": ["babel-jest", { plugins: ["@babel/plugin-transform-modules-commonjs"] }],
+    },
+    transformIgnorePatterns: ["/node_modules/(?!(.*/)?(trendcraft|@trendcraft)/)"],
+  };
+  ```
+
+  With Jest 30.4 and Node.js 24.9, or later, you can instead run
+  `node --experimental-vm-modules node_modules/jest/bin/jest.js`. The earlier
+  notice left out that flag.
+
+### Breaking — the Heikin-Ashi overlay is removed
+
+`registerTrendCraftPresets` no longer draws `heikinAshi()` output over the
+candles, as announced in 0.8.0. Adding it draws nothing and logs a console
+warning once.
+
+Migration: use the chart type, which draws the bars in place of the candles:
+`chartType: "heikinAshi"` or `chart.setChartType("heikinAshi")`.
 
 ### Fixed
 
@@ -3845,7 +3886,7 @@ applyOptions(options: Partial<ChartOptions>): void
 - The price scale shows two labels, both on the axis: the real close (filled, with the dashed line) and the Heikin-Ashi close (outlined, coloured by the bar's direction), moved above or below the real label where the two would overlap. A Heikin-Ashi close is an average, not a price that traded.
 - Indicators, trade markers (at their fill prices), the volume pane and the `crosshairMove` / `click` events keep the real candles.
 
-The Heikin-Ashi overlay that `registerTrendCraftPresets` draws for `heikinAshi()` output is deprecated and will be removed in 0.9.0; it warns once in the console when drawn. Use the chart type instead.
+`heikinAshi()` output passed to `addIndicator` is not drawn; with `registerTrendCraftPresets` the console says so once. The overlay that used to draw it was removed in 0.9.0.
 
 #### Theme colours
 
@@ -4372,7 +4413,7 @@ import { registerTrendCraftPresets } from '@trendcraft/chart/presets';
 registerTrendCraftPresets(chart);
 ```
 
-`registerTrendCraftPresets(chart)` is an opt-in helper that registers introspection rules **and** visual presets for TrendCraft-specific indicator output shapes — e.g. `klinger` `{ kvo, signal, histogram }`, `connorsRsi` `{ crsi, ... }`, `adaptiveRsi` `{ rsi, effectivePeriod, volatilityPercentile }`, `vsa`, `emaRibbon`, `fairValueGap` / `orderBlock` box zones, `fractals`, `heikinAshi`, and more. It also registers the custom renderers those shapes need (FVG / order-block zones, fractal markers, and the Heikin-Ashi overlay, which is deprecated in favour of [`chartType: 'heikinAshi'`](#heikin-ashi)).
+`registerTrendCraftPresets(chart)` is an opt-in helper that registers introspection rules **and** visual presets for TrendCraft-specific indicator output shapes — e.g. `klinger` `{ kvo, signal, histogram }`, `connorsRsi` `{ crsi, ... }`, `adaptiveRsi` `{ rsi, effectivePeriod, volatilityPercentile }`, `vsa`, `emaRibbon`, `fairValueGap` / `orderBlock` box zones, `fractals`, and more. It also registers the custom renderers those shapes need (FVG / order-block zones and fractal markers).
 
 Four of these indicators report a state for each bar, and the bundle draws the state, not only a number:
 

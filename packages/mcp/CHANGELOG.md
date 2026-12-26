@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+### Breaking — ESM only, and Node.js 22.12 or later
+
+The CommonJS build (the `.cjs` files and their `.d.cts` types) is gone, as
+announced, and `engines.node` is now `>=22.12.0` (was `>=22.0.0`). The
+`trendcraft-mcp` command was ESM already and runs as before.
+
+`import` works as before. So does `require("@trendcraft/mcp")` in Node.js:
+from 22.12 it loads ES modules without a flag. What it returns is now
+read-only, so a test that replaces an export on it (`t.sma = fake`) no
+longer can. Two setups need a change:
+
+- **TypeScript with `module: node16` or `node18`, in a CommonJS project:** the
+  import is an error (TS1479). Set `module` to `nodenext` (TypeScript 5.8 or
+  later), or make the project ESM. `moduleResolution: bundler` is not affected.
+- **Jest with CommonJS tests:** "Must use import to load ES Module". Let Babel
+  compile the package (needs `@babel/core` and
+  `@babel/plugin-transform-modules-commonjs`). If your config has a `transform`
+  for TypeScript, keep it next to this one:
+
+  ```js
+  // jest.config.js
+  module.exports = {
+    transform: {
+      "\\.js$": ["babel-jest", { plugins: ["@babel/plugin-transform-modules-commonjs"] }],
+    },
+    transformIgnorePatterns: ["/node_modules/(?!(.*/)?(trendcraft|@trendcraft)/)"],
+  };
+  ```
+
+  With Jest 30.4 and Node.js 24.9, or later, you can instead run
+  `node --experimental-vm-modules node_modules/jest/bin/jest.js`. The earlier
+  notice left out that flag.
+
 ### Fixed — published files referred to missing source maps
 
 The published JavaScript and declaration files ended in

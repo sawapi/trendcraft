@@ -3,109 +3,48 @@
   "version": "0.8.0",
   "description": "Zero-dependency Canvas charting for TypeScript — candlestick & financial charts that work on plain OHLC data, with React/Vue wrappers and a headless API. Auto-places TrendCraft indicators when paired.",
   "type": "module",
-  "main": "./dist/index.cjs",
-  "module": "./dist/index.js",
-  "types": "./dist/index.d.cts",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.mts",
   "exports": {
     ".": {
-      "import": {
-        "types": "./dist/index.d.mts",
-        "default": "./dist/index.js"
-      },
-      "require": {
-        "types": "./dist/index.d.cts",
-        "default": "./dist/index.cjs"
-      }
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.js"
     },
     "./presets": {
-      "import": {
-        "types": "./dist/presets.d.mts",
-        "default": "./dist/presets.js"
-      },
-      "require": {
-        "types": "./dist/presets.d.cts",
-        "default": "./dist/presets.cjs"
-      }
+      "types": "./dist/presets.d.mts",
+      "default": "./dist/presets.js"
     },
     "./headless": {
-      "import": {
-        "types": "./dist/headless.d.mts",
-        "default": "./dist/headless.js"
-      },
-      "require": {
-        "types": "./dist/headless.d.cts",
-        "default": "./dist/headless.cjs"
-      }
+      "types": "./dist/headless.d.mts",
+      "default": "./dist/headless.js"
     },
     "./sparkline": {
-      "import": {
-        "types": "./dist/sparkline.d.mts",
-        "default": "./dist/sparkline.js"
-      },
-      "require": {
-        "types": "./dist/sparkline.d.cts",
-        "default": "./dist/sparkline.cjs"
-      }
+      "types": "./dist/sparkline.d.mts",
+      "default": "./dist/sparkline.js"
     },
     "./replay": {
-      "import": {
-        "types": "./dist/replay.d.mts",
-        "default": "./dist/replay.js"
-      },
-      "require": {
-        "types": "./dist/replay.d.cts",
-        "default": "./dist/replay.cjs"
-      }
+      "types": "./dist/replay.d.mts",
+      "default": "./dist/replay.js"
     },
     "./features": {
-      "import": {
-        "types": "./dist/features.d.mts",
-        "default": "./dist/features.js"
-      },
-      "require": {
-        "types": "./dist/features.d.cts",
-        "default": "./dist/features.cjs"
-      }
+      "types": "./dist/features.d.mts",
+      "default": "./dist/features.js"
     },
     "./react": {
-      "import": {
-        "types": "./dist/react/index.d.mts",
-        "default": "./dist/react/index.js"
-      },
-      "require": {
-        "types": "./dist/react/index.d.cts",
-        "default": "./dist/react/index.cjs"
-      }
+      "types": "./dist/react/index.d.mts",
+      "default": "./dist/react/index.js"
     },
     "./react/sparkline": {
-      "import": {
-        "types": "./dist/react/sparkline.d.mts",
-        "default": "./dist/react/sparkline.js"
-      },
-      "require": {
-        "types": "./dist/react/sparkline.d.cts",
-        "default": "./dist/react/sparkline.cjs"
-      }
+      "types": "./dist/react/sparkline.d.mts",
+      "default": "./dist/react/sparkline.js"
     },
     "./vue": {
-      "import": {
-        "types": "./dist/vue/index.d.mts",
-        "default": "./dist/vue/index.js"
-      },
-      "require": {
-        "types": "./dist/vue/index.d.cts",
-        "default": "./dist/vue/index.cjs"
-      }
+      "types": "./dist/vue/index.d.mts",
+      "default": "./dist/vue/index.js"
     },
     "./vue/sparkline": {
-      "import": {
-        "types": "./dist/vue/sparkline.d.mts",
-        "default": "./dist/vue/sparkline.js"
-      },
-      "require": {
-        "types": "./dist/vue/sparkline.d.cts",
-        "default": "./dist/vue/sparkline.cjs"
-      }
+      "types": "./dist/vue/sparkline.d.mts",
+      "default": "./dist/vue/sparkline.js"
     }
   },
   "sideEffects": false,
@@ -114,7 +53,6 @@
     "!dist/**/__tests__",
     "!dist/**/*.test.*",
     "!dist/**/*.js.map",
-    "!dist/**/*.cjs.map",
     "!dist/**/*.d.*ts.map",
     "LICENSE",
     "CHANGELOG.md",
@@ -249,6 +187,6 @@
     "vue": "^3.5.47"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.12.0"
   }
 }

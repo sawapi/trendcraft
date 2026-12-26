@@ -14,13 +14,10 @@
  * package name, and the `bin` entries.
  *
  * For each package it checks that:
- *  - every `exports` subpath imports as ESM and, if it has a `require`
- *    condition, loads as CJS with the same export names;
- *  - every `types` file in the `exports` map (top level or per condition)
- *    is in the tarball;
- *  - every relative import in a .d.mts / .d.cts declaration names its file
- *    with the matching extension (.mjs / .cjs), which node16 and nodenext
- *    resolution need;
+ *  - every `exports` subpath loads with import and with require();
+ *  - every `types` file in the `exports` map is in the tarball;
+ *  - every relative import in a .d.mts declaration ends in .mjs, which
+ *    node16 and nodenext resolution need;
  *  - every `bin` runs: `--help` for the CLIs, and the MCP handshake
  *    (initialize, then tools/list) for the MCP server.
  */
@@ -91,21 +88,19 @@ import { createRequire } from "node:module";
 const require = createRequire(process.cwd() + "/package.json");
 const specs = JSON.parse(process.argv[2]);
 const out = {};
-for (const { spec, cjs } of specs) {
+for (const spec of specs) {
   const r = {};
   try {
     const mod = await import(spec);
-    r.esm = Object.keys(mod).filter((k) => k !== "default").sort();
+    r.imported = Object.keys(mod).filter((k) => k !== "default").sort();
     r.hasDefault = "default" in mod;
   } catch (e) {
-    r.esmError = String(e.message).split("\\n")[0];
+    r.importError = String(e.message).split("\\n")[0];
   }
-  if (cjs) {
-    try {
-      r.cjs = Object.keys(require(spec)).filter((k) => k !== "default" && k !== "__esModule").sort();
-    } catch (e) {
-      r.cjsError = String(e.message).split("\\n")[0];
-    }
+  try {
+    require(spec);
+  } catch (e) {
+    r.requireError = String(e.message).split("\\n")[0];
   }
   out[spec] = r;
 }
@@ -128,17 +123,9 @@ for (const name of names) {
       continue;
     }
     const spec = subpath === "." ? name : `${name}/${subpath.slice(2)}`;
-    const cjs = typeof entry === "object" && entry !== null && "require" in entry;
-    specs.push({ spec, cjs });
-    // types may sit at the top of the entry or under each condition.
-    const typeFiles =
-      typeof entry === "object" && entry !== null
-        ? [entry.types, entry.import?.types, entry.require?.types].filter(Boolean)
-        : [];
-    for (const types of typeFiles) {
-      if (!existsSync(join(pkgDir, types)))
-        fail(`${spec}: types file ${types} is not in the tarball`);
-    }
+    specs.push(spec);
+    if (!entry.types || !existsSync(join(pkgDir, entry.types)))
+      fail(`${spec}: types file ${entry.types} is not in the tarball`);
   }
 
   const run = spawnSync(process.execPath, ["check.mjs", JSON.stringify(specs)], {
@@ -150,22 +137,13 @@ for (const name of names) {
     continue;
   }
   const results = JSON.parse(run.stdout.trim().split("\n").at(-1));
-  for (const { spec, cjs } of specs) {
+  for (const spec of specs) {
     const r = results[spec];
-    if (r.esmError) fail(`${spec}: ESM import threw: ${r.esmError}`);
-    if (r.cjsError) fail(`${spec}: CJS require threw: ${r.cjsError}`);
-    if (r.esm && r.esm.length === 0 && !r.hasDefault) fail(`${spec}: exports nothing`);
-    if (r.esm && r.cjs && r.esm.join() !== r.cjs.join()) {
-      const onlyEsm = r.esm.filter((k) => !r.cjs.includes(k));
-      const onlyCjs = r.cjs.filter((k) => !r.esm.includes(k));
-      fail(
-        `${spec}: ESM and CJS exports differ (ESM only: ${onlyEsm.join(", ") || "-"}; CJS only: ${onlyCjs.join(", ") || "-"})`,
-      );
-    }
-    if (r.esm)
-      console.log(
-        `  ${r.esmError || r.cjsError ? "✗" : "✓"} ${spec} (${r.esm.length} exports${cjs ? ", ESM and CJS" : ", ESM"})`,
-      );
+    if (r.importError) fail(`${spec}: import threw: ${r.importError}`);
+    if (r.requireError) fail(`${spec}: require() threw: ${r.requireError}`);
+    if (r.imported && r.imported.length === 0 && !r.hasDefault) fail(`${spec}: exports nothing`);
+    if (r.imported && !r.requireError)
+      console.log(`  ✓ ${spec} (${r.imported.length} exports, import and require())`);
   }
 
   checkDeclarationSpecifiers(name, pkgDir);
@@ -188,30 +166,27 @@ for (const name of names) {
 
 /**
  * node16 / nodenext resolution needs a file extension on every relative
- * import, and a .d.cts must point at .cjs (a .d.mts at .mjs) or TypeScript
- * reads the target in the other module format. Comments are skipped, since
- * JSDoc samples quote imports too.
+ * import. Comments are skipped, since JSDoc samples quote imports too.
  */
 function checkDeclarationSpecifiers(name, pkgDir) {
   const files = readdirSync(join(pkgDir, "dist"), { recursive: true }).filter((f) =>
-    /\.d\.[mc]ts$/.test(f),
+    f.endsWith(".d.mts"),
   );
   const bad = [];
   for (const file of files) {
-    const ext = file.endsWith(".d.cts") ? ".cjs" : ".mjs";
     const code = readFileSync(join(pkgDir, "dist", file), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/^\s*\/\/.*$/gm, "");
     for (const m of code.matchAll(/(?:\bfrom |\bimport\()(['"])(\.[^'"]*)\1/g)) {
-      if (!m[2].endsWith(ext)) bad.push(`${file}: ${m[2]}`);
+      if (!m[2].endsWith(".mjs")) bad.push(`${file}: ${m[2]}`);
     }
   }
   if (bad.length > 0) {
     fail(
-      `${name}: ${bad.length} declaration import(s) lack the matching extension, e.g. ${bad.slice(0, 3).join("; ")}`,
+      `${name}: ${bad.length} declaration import(s) lack the .mjs extension, e.g. ${bad.slice(0, 3).join("; ")}`,
     );
   } else {
-    console.log(`  ✓ ${files.length} declaration files use .mjs / .cjs relative imports`);
+    console.log(`  ✓ ${files.length} declaration files use .mjs relative imports`);
   }
 }
 
