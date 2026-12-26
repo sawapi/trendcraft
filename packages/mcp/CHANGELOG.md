@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 0.6.0 (2026-12-26)
 
 This release runs on trendcraft 0.8. `detect_signal` returns one

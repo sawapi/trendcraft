@@ -196,6 +196,15 @@ All notable changes to `@trendcraft/chart` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed — size limits for the next release
+
+The budget for 0.10.0: the main entry goes from 50 kB to 52 kB, the React
+and Vue wrappers, which include main, from 42 kB to 44 kB, and the headless
+entry from 13.5 kB to 14 kB. At 0.9.0 main and headless were each within
+0.1 kB of their limits. The other entries keep their limits.
+
 ## [0.9.0] - 2026-12-26
 
 This release keeps what the chart draws on the right bars: series updates,
