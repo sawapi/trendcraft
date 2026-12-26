@@ -278,8 +278,8 @@ describe("the heikinAshi chart type", () => {
   });
 });
 
-describe("Heikin-Ashi overlay deprecation", () => {
-  it("warns once, on the first draw", () => {
+describe("heikinAshi() output added as a series", () => {
+  it("draws nothing and points to the chart type, once", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const added: { type: string; render: (rc: unknown) => void }[] = [];
     registerTrendCraftPresets({
@@ -290,10 +290,11 @@ describe("Heikin-Ashi overlay deprecation", () => {
     } as never);
     const renderer = added.find((r) => r.type === "heikinAshi");
     expect(renderer).toBeDefined();
+    const ctx = mockCtx();
     const rc = {
-      ctx: mockCtx(),
-      series: { data: [] },
-      timeScale: { startIndex: 0, endIndex: 0, barSpacing: 8, indexToX: () => 0 },
+      ctx,
+      series: { data: heikinAshi(walk(3)) },
+      timeScale: { startIndex: 0, endIndex: 3, barSpacing: 8, indexToX: () => 0 },
       priceScale: { priceToY: () => 0 },
       theme: DARK_THEME,
     };
@@ -301,7 +302,9 @@ describe("Heikin-Ashi overlay deprecation", () => {
     renderer?.render(rc);
     const calls = warn.mock.calls.filter(([m]) => String(m).includes("Heikin-Ashi overlay"));
     expect(calls).toHaveLength(1);
-    expect(String(calls[0][0])).toContain('chartType: "heikinAshi"');
+    expect(String(calls[0][0])).toContain('setChartType("heikinAshi")');
+    expect(ctx.fillRect).not.toHaveBeenCalled();
+    expect(ctx.stroke).not.toHaveBeenCalled();
     warn.mockRestore();
   });
 });

@@ -230,6 +230,15 @@ longer can. Two setups need a change:
   `node --experimental-vm-modules node_modules/jest/bin/jest.js`. The earlier
   notice left out that flag.
 
+### Breaking — the Heikin-Ashi overlay is removed
+
+`registerTrendCraftPresets` no longer draws `heikinAshi()` output over the
+candles, as announced in 0.8.0. Adding it draws nothing and logs a console
+warning once.
+
+Migration: use the chart type, which draws the bars in place of the candles:
+`chartType: "heikinAshi"` or `chart.setChartType("heikinAshi")`.
+
 ### Fixed
 
 - **The Wyckoff `test` label sits above the bar in a distribution range.**
@@ -3877,7 +3886,7 @@ applyOptions(options: Partial<ChartOptions>): void
 - The price scale shows two labels, both on the axis: the real close (filled, with the dashed line) and the Heikin-Ashi close (outlined, coloured by the bar's direction), moved above or below the real label where the two would overlap. A Heikin-Ashi close is an average, not a price that traded.
 - Indicators, trade markers (at their fill prices), the volume pane and the `crosshairMove` / `click` events keep the real candles.
 
-The Heikin-Ashi overlay that `registerTrendCraftPresets` draws for `heikinAshi()` output is deprecated and will be removed in 0.9.0; it warns once in the console when drawn. Use the chart type instead.
+`heikinAshi()` output passed to `addIndicator` is not drawn; with `registerTrendCraftPresets` the console says so once. The overlay that used to draw it was removed in 0.9.0.
 
 #### Theme colours
 
@@ -4404,7 +4413,7 @@ import { registerTrendCraftPresets } from '@trendcraft/chart/presets';
 registerTrendCraftPresets(chart);
 ```
 
-`registerTrendCraftPresets(chart)` is an opt-in helper that registers introspection rules **and** visual presets for TrendCraft-specific indicator output shapes — e.g. `klinger` `{ kvo, signal, histogram }`, `connorsRsi` `{ crsi, ... }`, `adaptiveRsi` `{ rsi, effectivePeriod, volatilityPercentile }`, `vsa`, `emaRibbon`, `fairValueGap` / `orderBlock` box zones, `fractals`, `heikinAshi`, and more. It also registers the custom renderers those shapes need (FVG / order-block zones, fractal markers, and the Heikin-Ashi overlay, which is deprecated in favour of [`chartType: 'heikinAshi'`](#heikin-ashi)).
+`registerTrendCraftPresets(chart)` is an opt-in helper that registers introspection rules **and** visual presets for TrendCraft-specific indicator output shapes — e.g. `klinger` `{ kvo, signal, histogram }`, `connorsRsi` `{ crsi, ... }`, `adaptiveRsi` `{ rsi, effectivePeriod, volatilityPercentile }`, `vsa`, `emaRibbon`, `fairValueGap` / `orderBlock` box zones, `fractals`, and more. It also registers the custom renderers those shapes need (FVG / order-block zones and fractal markers).
 
 Four of these indicators report a state for each bar, and the bundle draws the state, not only a number:
 

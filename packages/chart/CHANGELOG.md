@@ -39,6 +39,15 @@ longer can. Two setups need a change:
   `node --experimental-vm-modules node_modules/jest/bin/jest.js`. The earlier
   notice left out that flag.
 
+### Breaking — the Heikin-Ashi overlay is removed
+
+`registerTrendCraftPresets` no longer draws `heikinAshi()` output over the
+candles, as announced in 0.8.0. Adding it draws nothing and logs a console
+warning once.
+
+Migration: use the chart type, which draws the bars in place of the candles:
+`chartType: "heikinAshi"` or `chart.setChartType("heikinAshi")`.
+
 ### Fixed
 
 - **The Wyckoff `test` label sits above the bar in a distribution range.**

@@ -281,7 +281,7 @@ const TRENDCRAFT_RULES: IntrospectionRule[] = [
     test: (v) => hasKeys(v, ["open", "high", "low", "close", "trend"]),
     seriesType: "line",
     defaultPane: "main",
-    // Decompose unused — heikinAshi renderer reads s.data directly
+    // Not drawn as a series; see the renderer below
     decompose: () => ({}),
   },
 
@@ -610,7 +610,6 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
   ["slowStochastics", { color: "#FF9800" }],
 
   // Additional Price
-  ["heikinAshi", { color: "#8bc34a" }],
   ["swingPoints", { channelColors: { high: "#ef5350", low: "#26a69a" } }],
   ["zigzag", { color: "#FF9800" }],
 
@@ -798,53 +797,17 @@ const TRENDCRAFT_RENDERERS: SeriesRendererPlugin[] = [
     priceRange: () => [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY],
   }),
 
-  // Heikin-Ashi Candle Overlay — deprecated, to be removed in 0.9.0. Drawn
-  // over the candles it hid half of them and mixed their colours; the
-  // `"heikinAshi"` chart type draws the bars in place of the candles.
+  // Heikin-Ashi output is not drawn over the candles: the `"heikinAshi"` chart
+  // type draws the bars in their place. Say so, or the series would be missing
+  // without a reason.
   defineSeriesRenderer({
     type: "heikinAshi",
-    render: ({ ctx, series, timeScale, priceScale, theme }: SeriesRenderContext) => {
-      if (!haOverlayWarned && typeof console !== "undefined") {
-        haOverlayWarned = true;
-        console.warn(
-          '[@trendcraft/chart] The Heikin-Ashi overlay is deprecated and will be removed in 0.9.0. Use the chart type instead: chartType: "heikinAshi" or chart.setChartType("heikinAshi").',
-        );
-      }
-      const data = series.data as { value: unknown }[];
-      const start = timeScale.startIndex;
-      const end = timeScale.endIndex;
-      const bodyWidth = Math.max(1, timeScale.barSpacing * 0.6);
-      const halfBody = bodyWidth / 2;
-      const upColor = theme?.upColor ?? "#26a69a";
-      const downColor = theme?.downColor ?? "#ef5350";
-      ctx.save();
-      ctx.globalAlpha = 0.5;
-      for (let i = start; i < end && i < data.length; i++) {
-        const v = data[i]?.value as {
-          open?: number;
-          high?: number;
-          low?: number;
-          close?: number;
-        } | null;
-        if (!v?.open || !v.high || !v.low || !v.close) continue;
-        const x = timeScale.indexToX(i);
-        const oY = priceScale.priceToY(v.open);
-        const cY = priceScale.priceToY(v.close);
-        const hY = priceScale.priceToY(v.high);
-        const lY = priceScale.priceToY(v.low);
-        const color = v.close >= v.open ? upColor : downColor;
-        const bodyTop = Math.min(oY, cY);
-        const bodyH = Math.max(1, Math.abs(oY - cY));
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(x, hY);
-        ctx.lineTo(x, lY);
-        ctx.stroke();
-        ctx.fillStyle = color;
-        ctx.fillRect(x - halfBody, bodyTop, bodyWidth, bodyH);
-      }
-      ctx.restore();
+    render: () => {
+      if (haOverlayWarned) return;
+      haOverlayWarned = true;
+      console.warn(
+        '[@trendcraft/chart] The Heikin-Ashi overlay was removed in 0.9.0. Use the chart type: chart.setChartType("heikinAshi").',
+      );
     },
     priceRange: () => [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY],
   }),
