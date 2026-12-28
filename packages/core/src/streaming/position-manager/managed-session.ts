@@ -38,6 +38,7 @@
  */
 
 import { applySlippage, orderSides } from "../../backtest/engine-utils";
+import { utcPeriodEnd } from "../../core/period";
 import type { Trade as BacktestTrade, NormalizedCandle } from "../../types";
 import { assertOneOf } from "../../utils/validate-keyword";
 import { createGuardedSessionWithEvents } from "../guards/guarded-session";
@@ -438,7 +439,7 @@ export function createManagedSession(
   /** Add a trade to `levelBar`, if the session will take it into that bar. */
   function extendLevelBar({ time, price, volume }: TickTrade): void {
     if (!levelBar || !Number.isFinite(price + volume)) return;
-    if (time >= levelBar.time + sessionOptions.intervalMs) levelBarForming = false;
+    if (time >= utcPeriodEnd(levelBar.time, sessionOptions.intervalMs)) levelBarForming = false;
     if (levelBarForming && time >= levelBar.time) {
       levelBar.high = Math.max(levelBar.high, price);
       levelBar.low = Math.min(levelBar.low, price);

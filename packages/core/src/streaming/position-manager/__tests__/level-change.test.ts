@@ -94,6 +94,24 @@ describe("a level changed while a bar is forming", () => {
     expect(exits(trade(session, [101], 3000))).toEqual([["stop-loss", 90]]);
   });
 
+  it("ends a bar cut short at UTC midnight there", () => {
+    const HOUR = 3_600_000;
+    // 5-hour bars start again at each midnight: the one at 20:00 lasts 4 hours.
+    const session = createManagedSession(
+      { ...sessionOptions, intervalMs: 5 * HOUR },
+      {},
+      { capital: 100_000, stopLoss: 5 },
+    );
+    const at = (hour: number, price: number) =>
+      exits(session.onTrade({ time: hour * HOUR, price, volume: 1 }));
+    at(15, 100);
+    at(20, 100);
+    session.updateStopLoss(98.5);
+    expect(at(23, 102)).toEqual([]);
+    expect(at(24, 90)).toEqual([]);
+    expect(at(29, 91)).toEqual([["stop-loss", 90]]);
+  });
+
   it.each([
     { price: Number.NaN, volume: 1 },
     { price: 50, volume: Number.NaN },
