@@ -202,6 +202,44 @@ describe("renderFrame — a renderer that throws", () => {
   });
 });
 
+describe("renderFrame — errors in a plugin", () => {
+  const boom = () => {
+    throw new Error("boom");
+  };
+  const base = { pane: "main", zOrder: "below", defaultState: 1 } as const;
+
+  it("warns in the console once per plugin, and emits every time", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const rc = makeRenderContext();
+    rc.rendererRegistry.registerPrimitive({ ...base, name: "a", render: boom });
+    rc.rendererRegistry.registerPrimitive({ ...base, name: "b", render: boom });
+    for (let i = 0; i < 3; i++) renderFrame(rc);
+    expect(warn.mock.calls.map((c) => c[0])).toEqual([
+      "[@trendcraft/chart] primitive:a threw while rendering: boom",
+      "[@trendcraft/chart] primitive:b threw while rendering: boom",
+    ]);
+    expect(rc.emit).toHaveBeenCalledTimes(6);
+    warn.mockRestore();
+  });
+
+  it("reports an update hook that throws, and draws with the last state", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const rc = makeRenderContext();
+    const render = vi.fn();
+    const after = vi.fn();
+    rc.rendererRegistry.registerPrimitive({ ...base, name: "a", render, update: boom });
+    rc.rendererRegistry.registerPrimitive({ ...base, name: "b", render: after });
+    renderFrame(rc);
+    expect(render).toHaveBeenCalledWith(expect.anything(), 1);
+    expect(after).toHaveBeenCalled();
+    expect(rc.emit).toHaveBeenCalledWith(
+      "error",
+      expect.objectContaining({ code: "RENDER_ERROR", detail: expect.anything() }),
+    );
+    warn.mockRestore();
+  });
+});
+
 describe("renderFrame — draw order", () => {
   it("draws 'below' primitives before the candles", () => {
     // A 'below' primitive is a background: drawn after the candles, a

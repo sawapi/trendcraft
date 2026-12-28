@@ -14,6 +14,23 @@ and Vue wrappers, which include main, from 42 kB to 44 kB, and the headless
 entry from 13.5 kB to 14 kB. At 0.9.0 main and headless were each within
 0.1 kB of their limits. The other entries keep their limits.
 
+### Fixed — plugin state and errors
+
+- **A primitive whose `defaultState` is an array drew nothing.** The array was
+  copied into a plain object, so looping over it threw. Arrays are now copied
+  as arrays. A `Map`, a `Set` or a class instance, which lost its contents or
+  methods the same way, is passed as it is, not copied: a change an `update`
+  hook makes in it is made in your object.
+- **A plugin that throws no longer disturbs the rest of the chart.** One that
+  threw after `ctx.save()` could shift or hide the volume bars and the axis
+  labels; what a renderer or primitive leaves set on the canvas is now undone.
+  The rounded line ends of an indicator line no longer carry over either, so
+  the dashes some built-in overlays draw can look slightly shorter.
+- **An `update` hook that throws no longer stops the chart.** It is reported
+  as an `error` event, and the primitive keeps its last state.
+- **Errors of a renderer or primitive are shown in the console**, once each.
+  Before, only an `error` listener could tell that something was wrong.
+
 ## [0.9.0] - 2026-12-26
 
 This release keeps what the chart draws on the right bars: series updates,

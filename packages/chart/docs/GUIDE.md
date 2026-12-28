@@ -395,7 +395,7 @@ chart.on("click", (data) => {
 | `dataFiltered` | `DataFilteredData` — `{ total, valid, removed }`; fires when invalid candles are dropped (`removed` = count) |
 | `drawingComplete` | `Drawing` — fires after a click-to-place drawing finishes |
 | `drawingToolChanged` | `DrawingToolChangedData` — `{ tool }`, the armed tool or `null` |
-| `error` | `ChartErrorPayload` — `{ message, code?, detail? }`, non-fatal runtime warnings, and series renderers or primitives that throw while drawing (`code: "RENDER_ERROR"`) |
+| `error` | `ChartErrorPayload` — `{ message, code?, detail? }`, non-fatal runtime warnings, and series renderers or primitives that throw while drawing (`code: "RENDER_ERROR"`, on every frame; the console warns once per series or primitive) |
 
 ## Live data
 

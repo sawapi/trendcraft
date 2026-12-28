@@ -97,7 +97,10 @@ export type PrimitivePlugin<TState = unknown> = {
    * pane the primitive draws in; not again before `renderAbove`.
    */
   update?: (state: TState) => TState;
-  /** Initial state */
+  /**
+   * Initial state. An array or a plain object is shallow-copied at
+   * registration; anything else (a Map, a class instance) is used as it is.
+   */
   defaultState: TState;
   /** Called on chart.destroy() (optional) */
   destroy?: () => void;

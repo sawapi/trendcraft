@@ -212,6 +212,44 @@ describe("RendererRegistry", () => {
     expect(registry.isEmpty).toBe(true);
   });
 
+  describe("defaultState", () => {
+    const stateOf = <T>(defaultState: T): unknown => {
+      const registry = new RendererRegistry();
+      registry.registerPrimitive({
+        name: "p",
+        pane: "main",
+        zOrder: "below",
+        defaultState,
+        render: vi.fn(),
+      });
+      return registry.getPrimitives("main", "below")[0].state;
+    };
+
+    it("copies an array as an array, and a plain object as an object", () => {
+      const list = [1, 2, 3];
+      const state = stateOf(list);
+      list.push(4);
+      expect(state).toEqual([1, 2, 3]);
+
+      const object = { zones: 1 };
+      const copy = stateOf(object);
+      object.zones = 2;
+      expect(copy).toEqual({ zones: 1 });
+    });
+
+    it("passes any other object as it is", () => {
+      class Zones {
+        constructor(readonly prices: number[]) {}
+        max() {
+          return Math.max(...this.prices);
+        }
+      }
+      for (const value of [new Map([[1, 2]]), new Set([1]), new Zones([1, 2]), new Date(0)]) {
+        expect(stateOf(value)).toBe(value);
+      }
+    });
+  });
+
   it("calls update hook on getPrimitives", () => {
     const registry = new RendererRegistry();
     registry.registerPrimitive(

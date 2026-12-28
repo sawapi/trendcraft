@@ -5,7 +5,7 @@
 
 import type { DataLayer, InternalSeries } from "../core/data-layer";
 import { decimateCandles, getDecimationTarget } from "../core/decimation";
-import { DrawHelper, withPaneClip } from "../core/draw-helper";
+import { DrawHelper, isolateCanvasState, withPaneClip } from "../core/draw-helper";
 import type { BacktestFeature } from "../core/features";
 import { canvasFont } from "../core/font";
 import { formatVolume } from "../core/format";
@@ -13,13 +13,7 @@ import type { LayoutEngine } from "../core/layout";
 import type { PrimitivePlugin } from "../core/plugin-types";
 import type { RendererRegistry } from "../core/renderer-registry";
 import { PriceScale, type TimeScale } from "../core/scale";
-import type {
-  CandleData,
-  ChartErrorPayload,
-  ChartType,
-  PaneRect,
-  ThemeColors,
-} from "../core/types";
+import type { CandleData, ChartType, PaneRect, ThemeColors } from "../core/types";
 import type { ViewportState } from "../core/viewport";
 import { renderCandlesticks } from "../series/candlestick";
 import { renderVolume } from "../series/histogram";
@@ -41,6 +35,7 @@ import {
   renderTimeframeOverlays,
 } from "./overlay-renderer";
 import { computePaneRange } from "./range-calculator";
+import { reportRenderError } from "./render-error";
 import { renderScrollbar } from "./scrollbar-renderer";
 import { dispatchSeries } from "./series-dispatcher";
 import { futureBarTimes } from "./time-axis-marks";
@@ -143,34 +138,6 @@ function warnNoEquityCurve(
   const message = backtest.equityWarning(reason);
   if (typeof console !== "undefined") console.warn(`[@trendcraft/chart] ${message}`);
   rc.emit("error", { message, code: "NO_EQUITY_CURVE", detail: { reason } });
-}
-
-/**
- * The `error` payload for a renderer or primitive that threw mid-frame:
- * `source` names it (`series:<id>` / `primitive:<name>`), and `detail` keeps
- * the source and the thrown value.
- */
-function renderError(source: string, error: unknown): ChartErrorPayload {
-  return {
-    message: describeRenderError(source, error),
-    code: "RENDER_ERROR",
-    detail: { source, error },
-  };
-}
-
-/**
- * Total: this runs inside the catch that contains a throwing plugin, and
- * describing the thrown value can itself throw (String() of a null-prototype
- * object, a throwing toString or `message` getter, a revoked Proxy), so the
- * whole message is built inside the try.
- */
-function describeRenderError(source: string, error: unknown): string {
-  try {
-    const reason = error instanceof Error ? error.message : error;
-    return `${source} threw while rendering: ${String(reason)}`;
-  } catch {
-    return `${source} threw while rendering a value that cannot be described`;
-  }
 }
 
 /**
@@ -391,29 +358,32 @@ export function renderFrame(rc: RenderContext): RenderResult {
 
       // Primitives of one z-order pass. The 'above' pass also runs the
       // `renderAbove` of 'below' primitives (their labels and markers).
-      // Each call is isolated: a throwing `render` skips nothing else.
+      // Each call is isolated: a throwing `render` skips nothing else, and
+      // leaves no canvas state behind.
       const drawPrimitives = (zOrder: "below" | "above") => {
-        for (const prim of rc.rendererRegistry.getPrimitives(pane.id, zOrder)) {
+        const primitives = rc.rendererRegistry.getPrimitives(pane.id, zOrder, (name, err) =>
+          reportRenderError(rc, `primitive:${name}`, err),
+        );
+        for (const prim of primitives) {
           const plugin = prim.plugin;
           const run = (fn: PrimitivePlugin["render"]) => {
             try {
               if (!drawHelper) drawHelper = new DrawHelper(ctx, timeScale, ps);
               else drawHelper.reset(ctx, timeScale, ps);
-              fn(
-                {
-                  ctx,
-                  pane: translatedPane,
-                  timeScale,
-                  priceScale: ps,
-                  dataLayer: data,
-                  theme,
-                  draw: drawHelper,
-                  fontFamily: rc.fontFamily,
-                },
-                prim.state,
-              );
+              const draw = drawHelper;
+              const context = {
+                ctx,
+                pane: translatedPane,
+                timeScale,
+                priceScale: ps,
+                dataLayer: data,
+                theme,
+                draw,
+                fontFamily: rc.fontFamily,
+              };
+              isolateCanvasState(ctx, () => fn(context, prim.state));
             } catch (err) {
-              rc.emit("error", renderError(`primitive:${plugin.name}`, err));
+              reportRenderError(rc, `primitive:${plugin.name}`, err);
             }
           };
           if (plugin.zOrder === zOrder) run(plugin.render);
@@ -495,18 +465,20 @@ export function renderFrame(rc: RenderContext): RenderResult {
       for (const s of paneSeriesForRender) {
         try {
           const seriesScale = s.scaleId === "left" ? scales.left : ps;
-          dispatchSeries(
-            ctx,
-            s,
-            timeScale,
-            seriesScale,
-            data,
-            pane.width,
-            theme,
-            rc.rendererRegistry,
+          isolateCanvasState(ctx, () =>
+            dispatchSeries(
+              ctx,
+              s,
+              timeScale,
+              seriesScale,
+              data,
+              pane.width,
+              theme,
+              rc.rendererRegistry,
+            ),
           );
         } catch (err) {
-          rc.emit("error", renderError(`series:${s.id}`, err));
+          reportRenderError(rc, `series:${s.id}`, err);
         }
       }
 
