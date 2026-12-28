@@ -191,6 +191,9 @@ export function renderFrame(rc: RenderContext): RenderResult {
     }
   }
 
+  const onRangeError = (s: InternalSeries, err: unknown) =>
+    reportRenderError(rc, `series:${s.id}`, err);
+
   // Update price scales
   for (const pane of paneRects) {
     const scales = rc.priceScales.get(pane.id);
@@ -219,9 +222,10 @@ export function renderFrame(rc: RenderContext): RenderResult {
         visibleEnd,
         priceCandles,
         rightSeries,
-        undefined,
+        rc.rendererRegistry,
         "right",
         visibleSlotEnd,
+        onRangeError,
       );
       scales.right.setDataRange(rMin, rMax);
 
@@ -234,9 +238,10 @@ export function renderFrame(rc: RenderContext): RenderResult {
           visibleEnd,
           priceCandles,
           leftSeries,
-          undefined,
+          rc.rendererRegistry,
           "left",
           visibleSlotEnd,
+          onRangeError,
         );
         // Apply maxHeightRatio: expand range so data occupies at most ratio of pane height
         let ratio = 1;

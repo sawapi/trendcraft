@@ -4,8 +4,8 @@ import { DEFAULT_FONT_FAMILY } from "../core/font";
 import { DEFAULT_LOCALE } from "../core/i18n";
 import { LayoutEngine } from "../core/layout";
 import { RendererRegistry } from "../core/renderer-registry";
-import { TimeScale } from "../core/scale";
-import { DARK_THEME } from "../core/types";
+import { PriceScale, TimeScale } from "../core/scale";
+import { DARK_THEME, type SeriesType } from "../core/types";
 import { createRegimeHeatmap } from "../plugins/regime-heatmap";
 import { createSessionZones } from "../plugins/session-zones";
 import { createSmcLayer } from "../plugins/smc-layer";
@@ -236,6 +236,77 @@ describe("renderFrame — errors in a plugin", () => {
       "error",
       expect.objectContaining({ code: "RENDER_ERROR", detail: expect.anything() }),
     );
+    warn.mockRestore();
+  });
+});
+
+describe("renderFrame — a custom renderer's priceRange", () => {
+  /** A frame with one custom series, on a pane of its own unless told otherwise. */
+  function frame(
+    priceRange: () => [number, number],
+    where: { paneId?: string; scaleId?: "left" | "right" } = {},
+  ) {
+    const rc = makeRenderContext();
+    const times = Array.from({ length: 20 }, (_, i) => 1609459200000 + i * 86400000);
+    rc.data.setCandles(times.map((t) => makeCandle(t, 100, 105, 95, 1000)));
+    rc.timeScale.setTotalCount(20);
+    rc.timeScale.fitContent();
+    rc.layout.addPane({ id: "own", flex: 1 });
+    const paneId = where.paneId ?? "own";
+    const data = times.map((time, i) => ({ time, value: 5 + (i % 3) }));
+    rc.data.addSeries(data, { pane: paneId, scaleId: where.scaleId }, "custom" as SeriesType);
+    const render = vi.fn();
+    rc.rendererRegistry.registerRenderer({ type: "custom", render, priceRange });
+    renderFrame(rc);
+    const scales = rc.priceScales.get(paneId);
+    return { rc, render, scale: scales?.[where.scaleId ?? "right"] as PriceScale };
+  }
+  /** Whether the scale shows about this range: it adds a margin of its own. */
+  const shows = (scale: PriceScale, min: number, max: number) => {
+    const reference = new PriceScale();
+    reference.setDataRange(min, max);
+    expect([scale.min, scale.max]).toEqual([reference.min, reference.max]);
+  };
+
+  it("sets the range of a pane, on the left scale too", () => {
+    shows(frame(() => [1000, 2000]).scale, 1000, 2000);
+    shows(frame(() => [1000, 2000], { scaleId: "left" }).scale, 1000, 2000);
+  });
+
+  it("widens the main pane's range, and keeps the candles in view", () => {
+    shows(frame(() => [100, 200], { paneId: "main" }).scale, 95, 200);
+  });
+
+  it("falls back to the values when it throws, and still draws the series", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { rc, render, scale } = frame(() => {
+      throw new Error("boom");
+    });
+    shows(scale, 5, 7);
+    expect(render).toHaveBeenCalled();
+    expect(rc.emit).toHaveBeenCalledWith(
+      "error",
+      expect.objectContaining({
+        message: expect.stringMatching(/^series:\w+ threw while rendering: boom$/),
+      }),
+    );
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+});
+
+describe("renderFrame — a custom renderer's priceRange that returns nothing", () => {
+  it("is reported, and does not stop the frame", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const rc = makeRenderContext();
+    rc.data.setCandles([makeCandle(1609459200000, 100, 105, 95, 1000)]);
+    rc.data.addSeries([{ time: 1609459200000, value: 100 }], {}, "custom" as SeriesType);
+    const render = vi.fn();
+    const priceRange = (() => undefined) as unknown as () => [number, number];
+    rc.rendererRegistry.registerRenderer({ type: "custom", render, priceRange });
+    expect(() => renderFrame(rc)).not.toThrow();
+    expect(render).toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
 });

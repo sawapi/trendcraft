@@ -98,7 +98,7 @@ const trailRenderer = defineSeriesRenderer({
   priceRange: (series, start, end) => {
     let min = Number.POSITIVE_INFINITY;
     let max = Number.NEGATIVE_INFINITY;
-    for (let i = start; i <= end && i < series.data.length; i++) {
+    for (let i = start; i < end && i < series.data.length; i++) {
       const v = series.data[i]?.value as number | null;
       if (v != null) {
         if (v < min) min = v;

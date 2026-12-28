@@ -62,7 +62,11 @@ export type SeriesRendererPlugin<TConfig = unknown> = {
   readonly type: string;
   /** Render the series onto the canvas */
   render: (context: SeriesRenderContext, config: TConfig) => void;
-  /** Compute price range for auto-scaling (optional, falls back to channel decomposition) */
+  /**
+   * Price range of the bars from `startIndex` up to, not including, `endIndex`,
+   * for auto-scaling (optional, falls back to channel decomposition). Called on
+   * every frame.
+   */
   priceRange?: (series: InternalSeries, startIndex: number, endIndex: number) => [number, number];
   /** Format tooltip value at a given index (optional, falls back to decompose) */
   formatValue?: (series: InternalSeries, index: number) => string | null;

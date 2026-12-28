@@ -794,7 +794,6 @@ const TRENDCRAFT_RENDERERS: SeriesRendererPlugin[] = [
         }
       }
     },
-    priceRange: () => [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY],
   }),
 
   // Heikin-Ashi output is not drawn over the candles: the `"heikinAshi"` chart
