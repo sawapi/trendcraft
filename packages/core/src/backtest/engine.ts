@@ -155,6 +155,71 @@ export function runBacktestCarryingTax(
   cache?: IndicatorCache,
   taxCarry?: TaxCarry,
 ): BacktestResult {
+  const run = createSymbolRun(candles, entryCondition, exitCondition, options, cache, taxCarry);
+  const { stages } = run;
+  if (stages) {
+    for (let i = stages.firstBar; i < stages.barCount; i++) {
+      stages.beginBar(i);
+      stages.fillOpenExit(i);
+      stages.fillOpenEntry(i);
+      stages.manage(i);
+      stages.fillCloseEntry(i);
+      stages.markToMarket(i);
+    }
+    stages.closeAtEnd();
+  }
+  return run.finish();
+}
+
+/**
+ * One bar of a run, cut into the stages its fills happen in. Call them for
+ * each bar from `firstBar` in the order they are listed, then `closeAtEnd`
+ * once. From the open on, the stages follow the time within the bar, so cash a
+ * later stage frees never pays for an earlier fill. A pending limit or stop
+ * order fills before them, in `beginBar`: it exists only while the run is flat,
+ * when no exit can be queued.
+ */
+type BarStages = {
+  /** The first bar to run; the one before it is only the opening mark */
+  firstBar: number;
+  /** Number of candles, the end of the loop */
+  barCount: number;
+  /** Bring the bar's inputs up to date and fill a pending limit or stop order */
+  beginBar(i: number): void;
+  /** Fill an exit queued on the bar before, at the open */
+  fillOpenExit(i: number): void;
+  /** Fill an entry queued on the bar before, at the open */
+  fillOpenEntry(i: number): void;
+  /** Manage the open position, or look for an entry signal when flat with no order waiting */
+  manage(i: number): void;
+  /** Fill an entry signalled on this bar at its close (`same-bar-close`) */
+  fillCloseEntry(i: number): void;
+  /** Record the account's equity at the close */
+  markToMarket(i: number): void;
+  /** Close what is still open on the last bar */
+  closeAtEnd(): void;
+};
+
+/** A run of one symbol: its bar stages, and the result once they are done. */
+type SymbolRun = {
+  /** `null` when there are too few candles to trade */
+  stages: BarStages | null;
+  /** Statistics of the run. Call it once, after the last stage. */
+  finish(): BacktestResult;
+};
+
+/**
+ * Set up a run: validate the options, compute the indicators it needs and
+ * hold the position, cash and pending orders the stages work on.
+ */
+function createSymbolRun(
+  candles: NormalizedCandle[],
+  entryCondition: Condition | ExtendedCondition,
+  exitCondition: Condition | ExtendedCondition,
+  options: BacktestOptions | MtfBacktestOptions,
+  cache?: IndicatorCache,
+  taxCarry?: TaxCarry,
+): SymbolRun {
   candles = ensureInTimeOrder(candles);
   const {
     capital,
@@ -252,7 +317,7 @@ export function runBacktestCarryingTax(
 
   // The evaluated window needs two bars, like a plain run does.
   if (candles.length - warmupBars < 2) {
-    return emptyResult(capital, settings);
+    return { stages: null, finish: () => emptyResult(capital, settings) };
   }
 
   const trades: Trade[] = [];
@@ -317,6 +382,13 @@ export function runBacktestCarryingTax(
 
   // Pending order for limit/stop order types
   let pendingOrder: PendingOrder | null = null;
+
+  // Entry signalled on the current bar, to fill at its close (same-bar-close mode)
+  let closeEntry: { entryAtr: number | null } | null = null;
+
+  // True only on a bar where a pending order filled mid-bar; same-bar
+  // management then runs against a clamped view (see mgmtCandle below).
+  let filledMidBarThisBar = false;
 
   // Pending exit for next-bar-open mode
   let pendingExit: {
@@ -750,13 +822,8 @@ export function runBacktestCarryingTax(
     return pos;
   }
 
-  // The first evaluated bar plays bar 0's part in a plain run: it is the
-  // opening mark at the starting capital and is never traded, so the
-  // equity curve, drawdown and first return all start from `capital`.
-  for (let i = warmupBars + 1; i < candles.length; i++) {
-    // True only on a bar where a pending order filled mid-bar; same-bar
-    // management then runs against a clamped view (see mgmtCandle below).
-    let filledMidBarThisBar = false;
+  function beginBar(i: number): void {
+    filledMidBarThisBar = false;
     const candle = candles[i];
 
     // Update MTF indices for this candle
@@ -802,29 +869,10 @@ export function runBacktestCarryingTax(
         }
       }
     }
+  }
 
-    // === Handle pending entry (next-bar-open mode) ===
-    if (pendingEntry !== null && position === null) {
-      const currentSlip = getSlippage(candle, i);
-      const entryPrice = applySlippage(candle.open, currentSlip, entrySide);
-      // Seed peak/trough from the fill price: position management runs on
-      // this bar right below and folds the bar in itself (after the exit
-      // checks in `intraday` mode, see deferFold).
-      const opened = openPositionFromEntry(
-        entryPrice,
-        candle.time,
-        pendingEntry.entryAtr,
-        entryPrice,
-        entryPrice,
-        candle,
-        pendingEntry.signalIndex,
-      );
-      if (opened) {
-        position = opened;
-      }
-      pendingEntry = null;
-    }
-
+  function fillOpenExit(i: number): void {
+    const candle = candles[i];
     // === Handle pending exit (next-bar-open mode) ===
     if (pendingExit !== null && position !== null) {
       const currentSlip = getSlippage(candle, i);
@@ -849,7 +897,35 @@ export function runBacktestCarryingTax(
       position = null;
       pendingExit = null;
     }
+  }
 
+  function fillOpenEntry(i: number): void {
+    const candle = candles[i];
+    // === Handle pending entry (next-bar-open mode) ===
+    if (pendingEntry !== null && position === null) {
+      const currentSlip = getSlippage(candle, i);
+      const entryPrice = applySlippage(candle.open, currentSlip, entrySide);
+      // Seed peak/trough from the fill price: position management runs on
+      // this bar right below and folds the bar in itself (after the exit
+      // checks in `intraday` mode, see deferFold).
+      const opened = openPositionFromEntry(
+        entryPrice,
+        candle.time,
+        pendingEntry.entryAtr,
+        entryPrice,
+        entryPrice,
+        candle,
+        pendingEntry.signalIndex,
+      );
+      if (opened) {
+        position = opened;
+      }
+      pendingEntry = null;
+    }
+  }
+
+  function manage(i: number): void {
+    const candle = candles[i];
     // === Check for new entry ===
     if (position === null && pendingEntry === null && pendingOrder === null) {
       // Check entry condition
@@ -884,20 +960,7 @@ export function runBacktestCarryingTax(
             fillPriceOverride: tifResolved.fillPriceOverride,
           };
         } else if (fillMode === "same-bar-close") {
-          const currentSlip = getSlippage(candle, i);
-          const entryPrice = applySlippage(candle.close, currentSlip, entrySide);
-          const opened = openPositionFromEntry(
-            entryPrice,
-            candle.time,
-            entryAtr,
-            entryPrice,
-            entryPrice,
-            candle,
-            i,
-          );
-          if (opened) {
-            position = opened;
-          }
+          closeEntry = { entryAtr };
         } else {
           // next-bar-open mode: queue entry for next bar
           pendingEntry = {
@@ -1098,10 +1161,7 @@ export function runBacktestCarryingTax(
       }
 
       // Skip remaining checks if a partial exit closed the position
-      if (position === null) {
-        equityCurve[i] = markToMarketEquity(candle.close, candle.time);
-        continue;
-      }
+      if (position === null) return;
 
       // Arm the breakeven stop once the threshold is reached
       if (exit === null && breakevenStop && !position.breakevenActivated) {
@@ -1196,11 +1256,36 @@ export function runBacktestCarryingTax(
         foldBarIntoPosition(position, mgmtCandle);
       }
     }
-    equityCurve[i] = markToMarketEquity(candle.close, candle.time);
   }
 
-  // Close any open position at the end
-  if (position !== null) {
+  function fillCloseEntry(i: number): void {
+    if (closeEntry === null) return;
+    const { entryAtr } = closeEntry;
+    closeEntry = null;
+    const candle = candles[i];
+    const currentSlip = getSlippage(candle, i);
+    const entryPrice = applySlippage(candle.close, currentSlip, entrySide);
+    const opened = openPositionFromEntry(
+      entryPrice,
+      candle.time,
+      entryAtr,
+      entryPrice,
+      entryPrice,
+      candle,
+      i,
+    );
+    if (opened) {
+      position = opened;
+    }
+  }
+
+  function markToMarket(i: number): void {
+    equityCurve[i] = markToMarketEquity(candles[i].close, candles[i].time);
+  }
+
+  function closeAtEnd(): void {
+    if (position === null) return;
+
     const lastCandle = candles[candles.length - 1];
 
     const interest = deductMarginInterest(position.entryTime, lastCandle.time);
@@ -1225,30 +1310,48 @@ export function runBacktestCarryingTax(
     // exit costs included. Drawdown reads the curve afterwards, so it sees the
     // realized figure and never the mark-to-market that this replaces.
     equityCurve[candles.length - 1] = currentCapital;
+    position = null;
   }
 
-  // Cancel any unfilled pending order at end of data
-  pendingOrder = null;
+  function finish(): BacktestResult {
+    // Everything below describes the evaluated window only; the warm-up bars
+    // were history, never part of the run.
+    const evalCandles = warmupBars > 0 ? candles.slice(warmupBars) : candles;
+    const evalEquity = warmupBars > 0 ? equityCurve.slice(warmupBars) : equityCurve;
 
-  // Everything below describes the evaluated window only; the warm-up bars
-  // were history, never part of the run.
-  const evalCandles = warmupBars > 0 ? candles.slice(warmupBars) : candles;
-  const evalEquity = warmupBars > 0 ? equityCurve.slice(warmupBars) : equityCurve;
+    const drawdown = drawdownFromEquityCurve(evalEquity, evalCandles);
 
-  const drawdown = drawdownFromEquityCurve(evalEquity, evalCandles);
+    const result = calculateStats(
+      trades,
+      returns,
+      capital,
+      currentCapital,
+      drawdown.maxDrawdown,
+      settings,
+      drawdown.periods,
+      { firstTime: evalCandles[0].time, lastTime: evalCandles[evalCandles.length - 1].time },
+      evalEquity,
+    );
+    result.equityCurve = evalEquity;
+    if (taxCarry && taxLedger) taxCarry.state = taxLedger.getState();
+    return result;
+  }
 
-  const result = calculateStats(
-    trades,
-    returns,
-    capital,
-    currentCapital,
-    drawdown.maxDrawdown,
-    settings,
-    drawdown.periods,
-    { firstTime: evalCandles[0].time, lastTime: evalCandles[evalCandles.length - 1].time },
-    evalEquity,
-  );
-  result.equityCurve = evalEquity;
-  if (taxCarry && taxLedger) taxCarry.state = taxLedger.getState();
-  return result;
+  return {
+    stages: {
+      // The first evaluated bar plays bar 0's part in a plain run: it is the
+      // opening mark at the starting capital and is never traded, so the
+      // equity curve, drawdown and first return all start from `capital`.
+      firstBar: warmupBars + 1,
+      barCount: candles.length,
+      beginBar,
+      fillOpenExit,
+      fillOpenEntry,
+      manage,
+      fillCloseEntry,
+      markToMarket,
+      closeAtEnd,
+    },
+    finish,
+  };
 }
