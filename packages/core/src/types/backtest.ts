@@ -137,8 +137,10 @@ export type TaxYearStart = {
  * in the current year; a closed year is never reopened.
  *
  * Netting stops at the run: `batchBacktest` and `portfolioBacktest` net each
- * symbol separately, and walk-forward analyses net each train/test window
- * separately, so carried losses do not cross windows.
+ * symbol separately, except that `portfolioBacktest` with `maxPositions` is one
+ * account and nets across symbols. Walk-forward analyses net their test
+ * windows in one ledger, in time order, unless the windows overlap; each
+ * training window nets on its own.
  *
  * Not modelled: different rates by holding period, offsetting losses against
  * other income, annual tax-free allowances, wash-sale rules, and tax on
