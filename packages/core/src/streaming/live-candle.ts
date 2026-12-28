@@ -99,6 +99,9 @@ export function createLiveCandle(
     ? [...fromState.completedCandles]
     : [];
   const _history: NormalizedCandle[] = options.history ?? [];
+  // Kept apart from the completed candles, which maxHistory: 0 leaves empty.
+  let _lastCompletedTime =
+    fromState?.lastCompletedTime ?? _completedCandles[_completedCandles.length - 1]?.time ?? null;
   // Whether the completed candles still start right after the history. Once
   // maxHistory has dropped the oldest completed candles, history + completed
   // skips the dropped ones. A state records this; one saved before it did
@@ -142,6 +145,7 @@ export function createLiveCandle(
 
   function pushCompleted(candle: NormalizedCandle): void {
     _completedCandles.push(candle);
+    _lastCompletedTime = candle.time;
     if (maxHistory != null && _completedCandles.length > maxHistory) {
       _completedCandles.splice(0, _completedCandles.length - maxHistory);
       historyJoinsCompleted = false;
@@ -213,8 +217,7 @@ export function createLiveCandle(
 
   /** Time of the last completed candle, or of the last history candle. */
   function lastCompletedTime(): number | null {
-    const last = _completedCandles[_completedCandles.length - 1] ?? _history[_history.length - 1];
-    return last ? last.time : null;
+    return _lastCompletedTime ?? _history[_history.length - 1]?.time ?? null;
   }
 
   // --- Process helpers ---
@@ -396,6 +399,7 @@ export function createLiveCandle(
           state: entry.instance.getState(),
         })),
         completedCandles: [..._completedCandles],
+        lastCompletedTime: _lastCompletedTime,
         historyJoinsCompleted,
         ignoredInputs,
       };

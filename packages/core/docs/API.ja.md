@@ -5714,7 +5714,7 @@ session.riskGuard?.reportTrade(-200, Date.now()); // 過去の足の再生では
 | `riskGuard` | `RiskGuard \| null` | RiskGuardインスタンス（未設定時はnull） |
 | `timeGuard` | `TimeGuard \| null` | TimeGuardインスタンス（未設定時はnull） |
 
-`close()` は形成中の足を確定させ、そのイベントを `onTrade()` と同じようにガードに通します。判定の時刻は足の終わり（`candle.time + intervalMs`）です。次のトレードで確定していれば止められたエントリーは、close() でも止められます。
+`close()` は形成中の足を確定させ、そのイベントを `onTrade()` と同じようにガードに通します。判定の時刻は足の終わり（`candle.time + intervalMs`、その前に UTC の 0 時が来ればその時刻）です。次のトレードで確定していれば止められたエントリーは、close() でも止められます。
 
 リスクガードは、イベントを作る時点でエントリーを判定します。そのため、同じ回に返ったイベントを処理して決済した取引は、まだ反映されていません。その取引を報告した後、エントリーに従う前に、渡したトレードの時刻で `riskGuard.check(time, event.candle.time)` をもう一度呼んでください。`createManagedSession()` ではこの操作は不要です。ストップ・利確・強制決済がポジションを閉じた足のエントリーは、その結果を含めて判定されます。1 日の限度では、足の取引を足が始まった日に数え、その足のエントリーも同じ日で判定するので、日足でも働きます。`createGuardedSession()` では、`riskGuard.reportTrade(pnl, time, event.candle.time)` で報告すると、1 日の限度に同じように数えられます。
 

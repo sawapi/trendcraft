@@ -50,6 +50,16 @@ describe("GuardedSession.close()", () => {
     expect(closed.some((e) => e.type === "blocked")).toBe(true);
   });
 
+  it("judges a candle cut short at UTC midnight there, not a whole interval on", () => {
+    // The 5-hour candle at 20:00 ends at 00:00, where the window opens.
+    const s = createGuardedSession(
+      { ...SESSION, intervalMs: 5 * HOUR },
+      { timeGuard: { tradingWindows: [{ startMs: 0, endMs: HOUR }] } },
+    );
+    s.onTrade({ time: 21 * HOUR, price: 105, volume: 1 });
+    expect(s.close().filter((e) => e.type === "entry")).toHaveLength(1);
+  });
+
   it("lets an allowed entry through", () => {
     const s = createGuardedSession(SESSION, { timeGuard: TIME_GUARD });
     s.onTrade({ time: HOUR, price: 105, volume: 1 });

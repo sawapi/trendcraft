@@ -358,7 +358,8 @@ export type GuardedTradingSession = Omit<TradingSession, "getState"> & {
   timeGuard: TimeGuard | null;
   /**
    * Close the session: flush the forming candle and pass its events through
-   * the guards, judged at the candle's end (`candle.time + intervalMs`).
+   * the guards, judged at the candle's end: `candle.time + intervalMs`, or
+   * the next UTC midnight if that comes first.
    */
   close(): SessionEvent[];
   /** Serialize full guarded session state */

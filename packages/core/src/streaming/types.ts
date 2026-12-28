@@ -592,6 +592,11 @@ export type LiveCandleState = {
   /** Completed candles history */
   completedCandles: NormalizedCandle[];
   /**
+   * Time of the last completed candle, also when `maxHistory: 0` keeps none;
+   * null before the first. Absent in a state saved by an older version.
+   */
+  lastCompletedTime?: number | null;
+  /**
    * Whether `completedCandles` still start right after the `history`, i.e.
    * `maxHistory` has dropped none of them. Missing in states saved by older
    * versions: a list already at `maxHistory` is then taken as trimmed.

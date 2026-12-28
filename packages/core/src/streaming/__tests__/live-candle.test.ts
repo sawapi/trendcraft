@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createSma } from "../../indicators/incremental";
 import type { NormalizedCandle } from "../../types";
 import { createLiveCandle } from "../live-candle";
 import type { Trade } from "../types";
@@ -350,6 +351,36 @@ describe("createLiveCandle", () => {
       // Should keep the last 3
       expect(live.completedCandles[0].open).toBe(102);
       expect(live.completedCandles[2].open).toBe(104);
+    });
+  });
+
+  describe("maxHistory: 0", () => {
+    const sma = [
+      {
+        name: "sma",
+        create: (s: unknown) => createSma({ period: 3 }, { fromState: s as never }),
+      },
+    ];
+    const bar = (i: number, close: number) => candle(i * INTERVAL, close, close, close, close);
+
+    it("ignores a resent completed candle", () => {
+      const live = createLiveCandle({ maxHistory: 0, indicators: sma });
+      for (const c of [bar(0, 10), bar(1, 12), bar(2, 11), bar(2, 11), bar(3, 13.5)]) {
+        live.addCandle(c);
+      }
+      expect(live.completedCandles).toHaveLength(0);
+      expect(live.snapshot.sma).toBeCloseTo((12 + 11 + 13.5) / 3, 10);
+      expect(live.getState().ignoredInputs).toBe(1);
+    });
+
+    it("still ignores it after a restore", () => {
+      const live = createLiveCandle({ maxHistory: 0, indicators: sma });
+      for (const c of [bar(0, 10), bar(1, 12), bar(2, 11)]) live.addCandle(c);
+      const state = JSON.parse(JSON.stringify(live.getState()));
+      const restored = createLiveCandle({ maxHistory: 0, indicators: sma }, state);
+      restored.addCandle(bar(2, 11));
+      restored.addCandle(bar(3, 13.5));
+      expect(restored.snapshot.sma).toBeCloseTo((12 + 11 + 13.5) / 3, 10);
     });
   });
 

@@ -23,6 +23,15 @@ export function utcPeriodStart(time: number, step: number): number {
   return base + Math.floor((time - base) / step) * step;
 }
 
+/**
+ * End of the period of `step` ms that starts at `start`: `step` later, or the
+ * next UTC midnight if that comes first, where periods below a day start again.
+ */
+export function utcPeriodEnd(start: number, step: number): number {
+  const end = start + step;
+  return step < DAY ? Math.min(end, utcPeriodStart(start, DAY) + DAY) : end;
+}
+
 /** The period of a session a time falls in. `key` tells periods apart. */
 export type SessionPeriod = { key: number; start: number };
 

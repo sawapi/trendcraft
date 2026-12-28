@@ -40,6 +40,7 @@
  * ```
  */
 
+import { utcPeriodEnd } from "../../core/period";
 import type { NormalizedCandle } from "../../types";
 import { createTradingSession } from "../session";
 import type { SessionEvent, SessionOptions, Trade } from "../types";
@@ -271,7 +272,7 @@ export function createGuardedSessionWithEvents(
       // The flushed candle goes through the guards as one completed by a
       // trade would, judged at the candle's end: the earliest time a trade
       // completing it could have come.
-      return applyGuards(events, candleEvent.candle.time + sessionOptions.intervalMs);
+      return applyGuards(events, utcPeriodEnd(candleEvent.candle.time, sessionOptions.intervalMs));
     },
 
     riskGuard,

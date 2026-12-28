@@ -5774,7 +5774,7 @@ session.riskGuard?.reportTrade(-200, Date.now()); // in a replay, the time in th
 | `riskGuard` | `RiskGuard \| null` | RiskGuard instance (null if not configured) |
 | `timeGuard` | `TimeGuard \| null` | TimeGuard instance (null if not configured) |
 
-`close()` flushes the forming candle and passes its events through the guards as `onTrade()` does, judged at the candle's end (`candle.time + intervalMs`): an entry there that a later trade would have had blocked is blocked.
+`close()` flushes the forming candle and passes its events through the guards as `onTrade()` does, judged at the candle's end (`candle.time + intervalMs`, or the next UTC midnight if that comes first): an entry there that a later trade would have had blocked is blocked.
 
 The risk guard judges an entry when the event is created, so it does not know of a trade you close while handling the same batch of events. After reporting that trade, call `riskGuard.check(time, event.candle.time)` again, with the time of the trade you passed in, before you act on the entry. `createManagedSession()` does this for you: when a stop, target or forced exit closed the position on a candle, an entry on that candle is judged with the result. The daily limits count a candle's trades toward the day the candle started, and judge an entry on that candle by the same day, so they also work on daily candles. With `createGuardedSession()`, call `riskGuard.reportTrade(pnl, time, event.candle.time)` so that the daily limits count your trades the same way.
 

@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Live sessions with an interval that does not divide a day** (5 or 7 hours,
+  for example): the last candle before UTC midnight is shorter than the
+  interval, but two places took it as a full one.
+  - After `updateStopLoss()` or `updateTakeProfit()` during that candle, the
+    first trade of the next one could count toward it. A stop that the next
+    candle gapped through then filled at the stop price, not at that candle's
+    open.
+  - `close()` judged that candle by the time and risk guards later than its
+    end, so an entry could be blocked, or let through, by mistake.
+- **`createLiveCandle({ maxHistory: 0 })` counted a resent candle twice.** It
+  is ignored now, as with any other `maxHistory`. `getState()` has a new
+  optional field, `lastCompletedTime`.
+
 ## [0.8.0] - 2026-12-26
 
 This release makes backtests and live sessions fill orders at prices the
