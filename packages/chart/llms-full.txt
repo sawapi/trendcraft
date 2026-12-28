@@ -205,6 +205,13 @@ and Vue wrappers, which include main, from 42 kB to 44 kB, and the headless
 entry from 13.5 kB to 14 kB. At 0.9.0 main and headless were each within
 0.1 kB of their limits. The other entries keep their limits.
 
+## [0.9.1] - 2026-12-28
+
+This release fixes custom renderers and primitives: a renderer's `priceRange`
+now sets the scale, as documented, and a plugin that throws no longer disturbs
+or stops the rest of the chart. Without plugins of your own, the main change you
+can see is that the VSA pane starts at zero.
+
 ### Fixed — a custom renderer's `priceRange` was never called
 
 The `priceRange` of a `defineSeriesRenderer()` plugin had no effect: the pane
@@ -3005,6 +3012,7 @@ Initial public release.
 - `react` (optional, `>=19.0.0`) — required only when using the React wrapper.
 - `vue` (optional, `>=3.3.0`) — required only when using the Vue wrapper.
 
+[0.9.1]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.9.1
 [0.9.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.9.0
 [0.8.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.8.0
 [0.7.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.7.0

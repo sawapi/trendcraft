@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-28
+
+This release fixes three edge cases in live trading: the candle before UTC
+midnight when the interval does not divide a day, and `maxHistory: 0` in
+`createLiveCandle()`. Backtests and indicators give the same results as in
+0.8.0.
+
 ### Fixed
 
 - **Live sessions with an interval that does not divide a day** (5 or 7 hours,
@@ -18,8 +25,11 @@
   optional field, `lastCompletedTime`.
 - **`addIndicator()` with `maxHistory: 0` warmed up across a gap.** After
   candles had completed, a new indicator still started from the old `history`,
-  without the candles in between, and gave wrong values. It now gives `null`
-  until enough new candles arrive, as documented.
+  without the candles in between, and gave wrong values. It now starts from the
+  new candles, as documented: an indicator with a window gives `null` until
+  enough of them arrive. This also applies after you restore a state saved by
+  0.8.0 with completed candles, even with an up-to-date `history`, because that
+  state has no `lastCompletedTime`.
 
 ## [0.8.0] - 2026-12-26
 
