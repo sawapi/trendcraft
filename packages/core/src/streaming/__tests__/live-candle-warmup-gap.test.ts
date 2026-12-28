@@ -80,6 +80,25 @@ describe("LiveCandle.addIndicator warms up from the latest unbroken run of candl
     expect(live.snapshot.obv).toBe(obvOver([...LIVE.slice(-10), next]));
   });
 
+  it("leaves the history out with maxHistory: 0, which keeps no candle to warm up from", () => {
+    const live = createLiveCandle({ history: HISTORY, maxHistory: 0 });
+    live.addIndicator("before", counter);
+    for (const c of LIVE) live.addCandle(c);
+    live.addIndicator("after", counter);
+    live.addCandle(bars(60, 1)[0]);
+    expect(live.snapshot).toEqual({ before: 61, after: 1 });
+  });
+
+  it("uses a history passed on restore up to the last completed candle", () => {
+    const first = createLiveCandle({ history: HISTORY, maxHistory: 0 });
+    for (const c of LIVE.slice(0, 10)) first.addCandle(c);
+    const history = [...HISTORY, ...LIVE.slice(0, 15)];
+    const restored = createLiveCandle({ history, maxHistory: 0 }, first.getState());
+    restored.addIndicator("n", counter);
+    for (const c of LIVE.slice(10)) restored.addCandle(c);
+    expect(restored.snapshot.n).toBe(60);
+  });
+
   it("treats an older state's completed list at maxHistory as possibly trimmed", () => {
     const first = createLiveCandle({ history: HISTORY, maxHistory: 10 });
     for (const c of LIVE.slice(0, 10)) first.addCandle(c);
