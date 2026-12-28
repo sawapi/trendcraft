@@ -3226,6 +3226,8 @@ runBacktest(candles, entry, exit, {
 年間の非課税枠、ウォッシュセールの規則、保有中のポジションへの課税。
 `batchBacktest` と `portfolioBacktest` は銘柄ごとに別のバックテストを実行するため、
 銘柄ごとに通算します（ある銘柄の利益を別の銘柄の損失で相殺しません）。
+`portfolioBacktest` に `maxPositions` を指定すると
+[1 つの口座](#全銘柄を-1-つの口座で扱うmaxpositions)になり、銘柄をまたいで通算します。
 `walkForwardAnalysis` と `anchoredWalkForwardAnalysis` の検証区間は 1 つの戦略の
 連続した期間なので、1 つの台帳で時刻順に税を精算します。ある検証区間の損失は、
 同じ年に前の区間で払った税を戻し、年の純損失は後の区間に繰り越します。
@@ -6242,9 +6244,46 @@ const portfolioResult = portfolioBacktest(datasets, deadCrossCondition(5, 25), g
 });
 ```
 
-`portfolioBacktest` は各銘柄を固定の配分で独立にバックテストし、リバランスはしません。次の 2 つのオプションは型にはありますが未対応で、指定するとエラーになります。
-- `maxPositions`: 実際の同時保有数は `peakConcurrentPositions` で確認してください。
-- `maxPortfolioDrawdown`: `portfolio.maxDrawdown` で確認するか、ライブ運用の停止には `createPortfolioGuard` を使ってください。
+`portfolioBacktest` は、`maxPositions`（下記）を指定しなければ各銘柄を固定の配分で独立にバックテストします。リバランスはしません。`maxPortfolioDrawdown` は型にはありますが未対応で、指定するとエラーになります。`portfolio.maxDrawdown` で確認するか、ライブ運用の停止には `createPortfolioGuard` を使ってください。
+
+### 全銘柄を 1 つの口座で扱う（`maxPositions`）
+
+`maxPositions` を指定すると、`portfolioBacktest` は全銘柄を 1 つの口座で売買し、同時に持つポジションをその数までに抑えます。
+
+```typescript
+import { portfolioBacktest, deadCrossCondition, goldenCrossCondition } from 'trendcraft';
+
+const result = portfolioBacktest(datasets, goldenCrossCondition(5, 25), deadCrossCondition(5, 25), {
+  capital: 3_000_000,
+  allocation: { type: 'equal' },
+  maxPositions: 5,
+  // 直近 20 本で最も上がった銘柄を優先
+  rank: (_indicators, candle, index, candles) =>
+    index >= 20 ? candle.close / candles[index - 20].close : null,
+  tradeOptions: { stopLoss: 5, taxRate: 20 },
+});
+
+console.log(result.peakConcurrentPositions); // 最大 5
+console.log(result.skippedEntries?.length);  // 枠か現金が足りなかったシグナル
+```
+
+| | `maxPositions` なし | `maxPositions` あり |
+|---|---|---|
+| 現金 | 銘柄ごとに割り当てた資金で売買 | 全銘柄が同じ現金で売買 |
+| 1 回の新規の額 | その銘柄の資金 | 口座の現在の評価額 ÷ `maxPositions`。`fixed` の配分では × その銘柄の比率 |
+| `maxSymbolExposure` | 銘柄の開始資金の上限 | 新規 1 回の上限（口座の現在の評価額に対する %） |
+| 税 | 銘柄ごとに通算 | 全銘柄で通算 |
+| `symbols[].result` | その銘柄だけのバックテスト | 口座の資金 + その銘柄の損益。全銘柄のリターンの合計がポートフォリオのリターンになる |
+
+- **口座の現在の評価額:** 現金と、保有中の各ポジションを最後の終値で評価した額の合計です。始値の新規では、その始値の決済が現金に反映済みです。
+- **現金が足りないとき:** 保有中のポジションが値上がりし、評価額から決まる額が現金を上回ると起こります。残りの現金で建てます（`resizedEntryCount` に数えます）。残りが必要な額の 1% 未満か、手数料に足りなければ見送ります。
+- **`sizing`:** 口座の評価額をもとに計算し、上の額を上限とします。`custom` には全銘柄の決済済みトレードを渡します。
+- **枠よりシグナルが多いとき:** `rank` がシグナルの出た足で点数を付け、高い順に建てます。`null` と `NaN` は最後です。`rank` がなければ `datasets` の順です。
+- **`datasets` の順で結果が大きく変わることがあります。** 米国株 70 銘柄・約 10 年の 5/25 移動平均クロスで `maxPositions: 3` にすると、順番を変えただけでリターンが約 200% から 790% まで動きました。`rank` を指定するか、順番を変えて何度か実行し、ばらつきを確かめてください。
+- **`skippedEntries`:** 口座の枠か現金が足りずに見送ったシグナルの一覧です。`symbol`、`time`（建つはずだった足）、`signalTime`、`reason`（`"noSlot"` か `"insufficientCash"`）を持ちます。`sizing` や `volumeConstraint` が見送ったものは含みません。成立し続ける条件は、次の足でもう一度シグナルを出します。
+- **同じ時刻の中の順番:** 前の足のシグナルによる始値の決済、始値の新規、足の途中の損切り・利確（始値が窓を開けて超えた場合も含む）と終値の決済、終値の新規、最後にデータが終わる銘柄の決済の順です。決済で空いた現金と枠は、その後の新規に使えますが、前の新規には使えません。
+- **銘柄ごとに足の時刻が違うとき:** その時刻に足がない銘柄は売買せず、最後の終値で評価します。保有中のポジションは、その銘柄の最後の足で決済し、現金はまた使えるようになります。
+- **未対応:** `tradeOptions.margin` と、指値・逆指値（`tradeOptions.orderType`）はエラーになります。
 
 ### ショート戦略レシピ
 

@@ -440,14 +440,24 @@ const result = batchBacktest(
   { capital: 2_000_000, stopLoss: 5 }
 );
 
-// Phase 2: allocation + per-symbol exposure cap. maxPositions and
-// maxPortfolioDrawdown are not supported yet and throw.
+// Phase 2: allocation + per-symbol exposure cap. maxPortfolioDrawdown is not
+// supported yet and throws.
 const portResult = portfolioBacktest(datasets, entry, exit, {
   capital: 3_000_000,
   allocation: { type: 'equal' },
   maxSymbolExposure: 25,
   tradeOptions: { stopLoss: 5, takeProfit: 15 },
 });
+
+// maxPositions: one shared account, at most N open positions, tax netted across
+// symbols. rank: highest score first when signals compete (else dataset order).
+const shared = portfolioBacktest(datasets, entry, exit, {
+  capital: 3_000_000,
+  allocation: { type: 'equal' },
+  maxPositions: 5,
+  rank: (_indicators, candle, i, candles) => i >= 20 ? candle.close / candles[i - 20].close : null,
+});
+shared.skippedEntries; // [{ symbol, time, signalTime, reason: 'noSlot' | 'insufficientCash' }]
 ```
 
 ### Series Utilities

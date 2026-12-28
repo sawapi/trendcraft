@@ -236,23 +236,17 @@ describe("portfolioBacktest", () => {
     }
   });
 
-  // Each of these used to be accepted and silently ignored, so a run that
-  // asked for, say, at most 3 positions reported the figures of a strategy
-  // with no such limit.
-  for (const [name, value, instead] of [
-    ["maxPositions", 3, "peakConcurrentPositions"],
-    ["maxPortfolioDrawdown", 15, "createPortfolioGuard"],
-  ] as const) {
-    it(`rejects ${name}, which is not supported yet`, () => {
-      expect(() =>
-        portfolioBacktest(createDatasets(), goldenCross(5, 25), deadCross(5, 25), {
-          capital: 3_000_000,
-          allocation: { type: "equal" },
-          [name]: value,
-        }),
-      ).toThrow(new RegExp(`\`${name}\`: not supported yet[^\\n]*${instead}`));
-    });
-  }
+  // It used to be accepted and silently ignored, so a run that asked for a
+  // drawdown limit reported the figures of a strategy with no such limit.
+  it("rejects maxPortfolioDrawdown, which is not supported yet", () => {
+    expect(() =>
+      portfolioBacktest(createDatasets(), goldenCross(5, 25), deadCross(5, 25), {
+        capital: 3_000_000,
+        allocation: { type: "equal" },
+        maxPortfolioDrawdown: 15,
+      }),
+    ).toThrow(/`maxPortfolioDrawdown`: not supported yet[^\n]*createPortfolioGuard/);
+  });
 
   it("names every unsupported option at once", () => {
     // Reporting only the first would make a caller fix one and hit the next.
@@ -260,11 +254,13 @@ describe("portfolioBacktest", () => {
       portfolioBacktest(createDatasets(), goldenCross(5, 25), deadCross(5, 25), {
         capital: 3_000_000,
         allocation: { type: "equal" },
-        maxPositions: 3,
+        rank: () => 0,
         maxPortfolioDrawdown: 15,
         rebalance: { frequency: "monthly" },
       } as unknown as Parameters<typeof portfolioBacktest>[3]),
-    ).toThrow(/`maxPositions`[\s\S]*`maxPortfolioDrawdown`[\s\S]*`rebalance`: removed/);
+    ).toThrow(
+      /`rank` without `maxPositions`[\s\S]*`maxPortfolioDrawdown`[\s\S]*`rebalance`: removed/,
+    );
   });
 
   it("rejects the removed rebalance option instead of ignoring it", () => {

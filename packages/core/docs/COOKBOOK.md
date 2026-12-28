@@ -591,10 +591,30 @@ Capital the exposure cap keeps out of the market is held as portfolio cash: it
 stays in `result.equityCurve` and in `portfolio.finalCapital`, so a tighter cap
 dilutes the return rather than reading as a loss.
 
-`maxPositions` and `maxPortfolioDrawdown` are declared on the options type
-but not supported yet, and passing either throws. The symbols are backtested
-independently against a fixed allocation that never rebalances, and nothing
-halts the run on drawdown.
+The symbols are backtested independently against a fixed allocation that never
+rebalances. To trade them from one account with a limit on open positions, set
+`maxPositions`, and `rank` to choose between signals that compete:
+
+```typescript
+const shared = portfolioBacktest(
+  datasets,
+  goldenCrossCondition(5, 25),
+  deadCrossCondition(5, 25),
+  {
+    capital: 10_000_000,
+    allocation: { type: "equal" },
+    maxPositions: 2,           // One account, half of its equity per entry
+    rank: (_indicators, candle, index, candles) =>
+      index >= 20 ? candle.close / candles[index - 20].close : null,
+  },
+);
+
+console.log(`Entries without a slot or cash: ${shared.skippedEntries?.length}`);
+```
+
+See [One Account for All Symbols](API.md#one-account-for-all-symbols-maxpositions)
+for the rules. `maxPortfolioDrawdown` is declared on the options type but not
+supported yet, and passing it throws.
 
 ---
 

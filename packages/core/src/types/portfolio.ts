@@ -2,7 +2,7 @@
  * Portfolio / Multi-Asset Backtest type definitions
  */
 
-import type { BacktestOptions, BacktestResult, Trade } from "./backtest";
+import type { BacktestOptions, BacktestResult, ConditionFn, Trade } from "./backtest";
 import type { NormalizedCandle } from "./candle";
 import type { PositionSizingMethod } from "./volume-risk";
 
@@ -130,24 +130,75 @@ export type AllocationStrategy =
   | { type: "riskParity"; riskBudget?: number };
 
 /**
- * Options for portfolio-level backtest with shared capital
+ * Scores an entry signal, for {@link PortfolioBacktestOptions.rank}. It gets
+ * what a condition function gets, for the bar the signal is on. The highest
+ * score is filled first; `null` and `NaN` come last.
+ */
+export type EntryRankFn = (...args: Parameters<ConditionFn>) => number | null;
+
+/**
+ * An entry signal that got no position because of the account's limits. One
+ * that `sizing` or `volumeConstraint` turned down is not listed.
+ */
+export type SkippedEntry = {
+  /** Ticker symbol */
+  symbol: string;
+  /** Time of the bar the entry would have filled on */
+  time: number;
+  /** Time of the bar the entry was signalled on */
+  signalTime: number;
+  /**
+   * - "noSlot": `maxPositions` positions were open
+   * - "insufficientCash": too little cash was left, or the entry's amount did
+   *   not cover its commission
+   */
+  reason: "noSlot" | "insufficientCash";
+};
+
+/**
+ * Options for portfolio-level backtest
  */
 export type PortfolioBacktestOptions = {
   /** Total portfolio capital */
   capital: number;
-  /** Allocation strategy */
+  /**
+   * Allocation strategy. Without `maxPositions` it splits the capital between
+   * the symbols once, at the start. With it, it sets the share of the account's
+   * current equity an entry gets: `1 / maxPositions` for "equal" and
+   * "riskParity", the symbol's weight for "fixed".
+   */
   allocation: AllocationStrategy;
   /**
-   * Maximum concurrent positions. Not supported yet: symbols are backtested
-   * independently, so `portfolioBacktest` throws when this is set. Read
-   * `peakConcurrentPositions` for the number actually held.
+   * Maximum number of positions open at once, a positive integer. Setting it
+   * makes the portfolio one account: all symbols trade from the same cash, and
+   * tax is netted across them. Unset, each symbol trades its own share of the
+   * capital and nothing limits how many are open.
+   *
+   * An entry gets a share of the account's equity (see `allocation`), or the
+   * cash that is left if that is less. The live `PortfolioGuardOptions` calls
+   * the same limit `maxOpenPositions`.
    */
   maxPositions?: number;
+  /**
+   * Which entries to fill first when more signal at once than there are free
+   * slots or cash. Only with `maxPositions`. Without it the order of the
+   * datasets decides, and reordering them can change the result a lot.
+   *
+   * @example
+   * ```ts
+   * // Prefer the symbol that fell most over the last 20 bars
+   * const rank: EntryRankFn = (_indicators, candle, index, candles) =>
+   *   index >= 20 ? -(candle.close / candles[index - 20].close) : null;
+   * ```
+   */
+  rank?: EntryRankFn;
   /**
    * Maximum per-symbol exposure in percent of total capital (default: 100,
    * i.e. no cap). When this binds, the symbol is started with less capital
    * than its allocation weight asks for and the difference is held as
    * portfolio cash — it stays in the equity curve and in `finalCapital`.
+   * With `maxPositions` it caps each entry, in percent of the account's
+   * current equity.
    */
   maxSymbolExposure?: number;
   /**
@@ -159,8 +210,9 @@ export type PortfolioBacktestOptions = {
   maxPortfolioDrawdown?: number;
   /**
    * Per-trade backtest options (SL, TP, trailing, commissions, sizing, etc.).
-   * Tax options apply per symbol: each symbol's gains and losses are netted
-   * only against its own.
+   * Tax options apply per symbol, each symbol's gains and losses netted only
+   * against its own, unless `maxPositions` makes the portfolio one account.
+   * `margin` and limit or stop orders cannot be combined with `maxPositions`.
    */
   tradeOptions?: Omit<BacktestOptions, "capital" | "warmupBars">;
   /**
@@ -171,10 +223,15 @@ export type PortfolioBacktestOptions = {
 };
 
 /**
- * Result of a portfolio-level backtest with shared capital
+ * Result of a portfolio-level backtest
  */
 export type PortfolioBacktestResult = {
-  /** Per-symbol results */
+  /**
+   * Per-symbol results. With `maxPositions` a symbol has no capital of its
+   * own, so its result starts from the account's capital and adds the
+   * symbol's P&L from the shared account. The `totalReturn` of all symbols
+   * then adds up to the portfolio's.
+   */
   symbols: SymbolBacktestResult[];
   /** Aggregated portfolio metrics */
   portfolio: PortfolioMetrics;
@@ -189,4 +246,8 @@ export type PortfolioBacktestResult = {
    * high. A partially closed position still counts once.
    */
   peakConcurrentPositions: number;
+  /** Entries the account had no slot or cash for. Only with `maxPositions`. */
+  skippedEntries?: SkippedEntry[];
+  /** Number of entries made smaller because cash was short. Only with `maxPositions`. */
+  resizedEntryCount?: number;
 };

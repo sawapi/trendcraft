@@ -3,7 +3,8 @@
  *
  * Phase 1: batchBacktest() - Run independent per-symbol backtests and merge results
  * Phase 2: portfolioBacktest() - Weighted allocation with a per-symbol exposure
- *          cap. The allocation is fixed for the whole run; nothing rebalances.
+ *          cap, fixed for the whole run; nothing rebalances. With
+ *          `maxPositions`, one shared account instead (see shared-account.ts).
  */
 
 import {
@@ -30,6 +31,7 @@ import { maxDrawdownPercent } from "./drawdown-tracker";
 import type { MtfBacktestOptions } from "./engine";
 import { runBacktest } from "./engine";
 import { fillsIntrabar } from "./engine-utils";
+import { runSharedAccount } from "./shared-account";
 
 const ALLOCATIONS = keywords<NonNullable<BatchBacktestOptions["allocation"]>>()([
   "equal",
@@ -131,7 +133,12 @@ export function batchBacktest(
   const equityCurve = buildMergedEquityCurve(symbolResults, datasets, allocations);
 
   // Calculate portfolio metrics
-  const portfolio = calculatePortfolioMetrics(symbolResults, equityCurve, options.capital);
+  const portfolio = calculatePortfolioMetrics(
+    symbolResults,
+    equityCurve,
+    options.capital,
+    sumFinalCapital(symbolResults),
+  );
 
   return {
     symbols: symbolResults,
@@ -142,22 +149,32 @@ export function batchBacktest(
 }
 
 // ============================================
-// Phase 2: Portfolio Backtest (Shared Capital)
+// Phase 2: Portfolio Backtest
 // ============================================
 
 /**
- * Reject the portfolio options that are declared but not implemented yet,
- * and the removed `rebalance`.
- * Symbols are backtested independently against a fixed allocation, so a run
- * that ignored them would report the figures of a different strategy from
- * the one asked for.
+ * Reject the options and combinations that are not supported, and the removed
+ * `rebalance`. A run that ignored them would report the figures of a different
+ * strategy from the one asked for.
  */
 function assertSupportedPortfolioOptions(options: PortfolioBacktestOptions): void {
   // Every option set is reported at once, so fixing one does not just reveal the next.
   const problems: string[] = [];
   if (options.maxPositions !== undefined) {
+    const orderType = options.tradeOptions?.orderType;
+    if (orderType !== undefined && orderType.type !== "market") {
+      problems.push(
+        "`tradeOptions.orderType` with `maxPositions`: only market orders — a limit or stop order fills during the bar, and candles do not tell which symbol's came first.",
+      );
+    }
+    if (options.tradeOptions?.margin !== undefined) {
+      problems.push(
+        "`tradeOptions.margin` with `maxPositions`: not supported — a shared account trades on its own cash only.",
+      );
+    }
+  } else if (options.rank !== undefined) {
     problems.push(
-      "`maxPositions`: not supported yet — symbols are backtested independently, so nothing limits concurrent positions; leave it unset and read `peakConcurrentPositions` for the number actually held.",
+      "`rank` without `maxPositions`: each symbol trades its own capital, so entries never compete; set `maxPositions` as well.",
     );
   }
   if (options.maxPortfolioDrawdown !== undefined) {
@@ -185,21 +202,31 @@ function assertSupportedPortfolioOptions(options: PortfolioBacktestOptions): voi
  * weights from the `allocation` strategy, and `maxSymbolExposure` caps each
  * symbol's share of total capital. Capital the cap keeps out of the market is
  * held as portfolio cash and stays in the equity curve and in `finalCapital`.
- * Symbols are currently backtested independently against their allocated
- * capital (no shared capital pool or signal competition yet).
+ * Symbols are backtested independently against their allocated capital, and
+ * tax (`tradeOptions.taxRate`) is netted per symbol. The allocation is fixed
+ * for the whole run; nothing rebalances.
  *
- * Two options are declared but not supported yet, and passing either throws
- * rather than running a backtest that silently ignores it: `maxPositions`
- * (read `peakConcurrentPositions` for the number actually held) and
- * `maxPortfolioDrawdown` (the run always goes to completion). The allocation
- * is fixed for the whole run; nothing rebalances.
+ * With `maxPositions` the portfolio is one account instead:
+ * - All symbols trade from the same cash, at most `maxPositions` at a time. An
+ *   entry gets its share of the account's current equity, or the cash that is
+ *   left if that is less.
+ * - When more entries signal than fit, `rank` decides, or else the order of
+ *   `datasets`. That order can change the result a lot, so set `rank`, or run
+ *   the datasets in a few orders to see how much. The entries left out are in
+ *   `skippedEntries`.
+ * - At one timestamp, exits at the open come first, then entries at the open,
+ *   exits during the bar and at the close, entries at the close, and last the
+ *   close of positions whose data ends. Cash and slots an exit frees serve the
+ *   entries after it.
+ * - Tax is netted across all symbols.
  *
- * With `tradeOptions.taxRate`, tax is netted per symbol, not across the
- * portfolio: a gain on one symbol is not offset by a loss on another in the
- * same year.
+ * `maxPortfolioDrawdown` is declared but not supported yet, and passing it
+ * throws rather than running a backtest that silently ignores it.
  *
- * @throws If `maxPositions` or `maxPortfolioDrawdown` is set, or the removed
- *   `rebalance`
+ * @throws If `maxPositions` is not a positive integer, or is combined with
+ *   `tradeOptions.margin` or a limit or stop `tradeOptions.orderType`; if
+ *   `rank` is set without it; if `maxPortfolioDrawdown` or the removed
+ *   `rebalance` is set
  *
  * @param datasets - Array of symbol data
  * @param entryCondition - Entry condition
@@ -225,6 +252,21 @@ function assertSupportedPortfolioOptions(options: PortfolioBacktestOptions): voi
  *
  * console.log(`Return: ${result.portfolio.totalReturnPercent}%`);
  * console.log(`Peak Positions: ${result.peakConcurrentPositions}`);
+ *
+ * // One account, at most 5 positions, the strongest 20-bar gain first
+ * const shared = portfolioBacktest(
+ *   datasets,
+ *   goldenCrossCondition(5, 25),
+ *   deadCrossCondition(5, 25),
+ *   {
+ *     capital: 3_000_000,
+ *     allocation: { type: "equal" },
+ *     maxPositions: 5,
+ *     rank: (_indicators, candle, index, candles) =>
+ *       index >= 20 ? candle.close / candles[index - 20].close : null,
+ *   },
+ * );
+ * console.log(`Skipped entries: ${shared.skippedEntries?.length}`);
  * ```
  */
 export function portfolioBacktest(
@@ -240,10 +282,53 @@ export function portfolioBacktest(
   assertNoWarmup(options.tradeOptions ?? {});
   assertSupportedPortfolioOptions(options);
 
-  const { capital, allocation, maxSymbolExposure = 100, tradeOptions = {} } = options;
+  const {
+    capital,
+    allocation,
+    maxPositions,
+    maxSymbolExposure = 100,
+    rank,
+    tradeOptions = {},
+  } = options;
 
   // Calculate target weights
   const weights = calculateWeights(datasets, allocation);
+
+  if (maxPositions !== undefined) {
+    if (!Number.isInteger(maxPositions) || maxPositions < 1) {
+      throw new Error(
+        `portfolioBacktest: maxPositions must be a positive integer, got ${maxPositions}`,
+      );
+    }
+    if (!(maxSymbolExposure >= 0)) {
+      throw new Error(
+        `portfolioBacktest: maxSymbolExposure must be a non-negative number, got ${maxSymbolExposure}`,
+      );
+    }
+    const { symbols, finalCapital, equityCurve, ...rest } = runSharedAccount(
+      datasets,
+      entryCondition,
+      exitCondition,
+      {
+        capital,
+        maxPositions,
+        shareOf: (symbol) =>
+          Math.min(
+            allocation.type === "fixed" ? weights[symbol] : 1 / maxPositions,
+            maxSymbolExposure / 100,
+          ),
+        rank,
+        tradeOptions,
+      },
+    );
+    return {
+      symbols,
+      portfolio: calculatePortfolioMetrics(symbols, equityCurve, capital, finalCapital),
+      equityCurve,
+      allTrades: mergeAndSortTrades(symbols),
+      ...rest,
+    };
+  }
 
   // Allocate capital per symbol based on weights
   const symbolCapitals: Record<string, number> = {};
@@ -288,7 +373,14 @@ export function portfolioBacktest(
   // Build equity curve and portfolio metrics
   const equityCurve = buildMergedEquityCurve(symbolResults, datasets, effectiveCapitals, idleCash);
 
-  const portfolio = calculatePortfolioMetrics(symbolResults, equityCurve, capital, idleCash);
+  // Both sides of the return have to stand on the same capital: `capital` is
+  // the whole portfolio, so the cash a constraint held back belongs here too.
+  const portfolio = calculatePortfolioMetrics(
+    symbolResults,
+    equityCurve,
+    capital,
+    sumFinalCapital(symbolResults) + idleCash,
+  );
 
   return {
     symbols: symbolResults,
@@ -596,6 +688,10 @@ function buildMergedEquityCurve(
   return curve;
 }
 
+function sumFinalCapital(symbolResults: SymbolBacktestResult[]): number {
+  return symbolResults.reduce((s, sr) => s + sr.result.finalCapital, 0);
+}
+
 /**
  * Calculate aggregated portfolio metrics from per-symbol results and merged equity curve
  */
@@ -603,12 +699,8 @@ function calculatePortfolioMetrics(
   symbolResults: SymbolBacktestResult[],
   equityCurve: EquityPoint[],
   totalCapital: number,
-  idleCash = 0,
+  finalCapital: number,
 ): PortfolioMetrics {
-  // Sum up per-symbol finals, plus whatever capital was never deployed. Both
-  // sides of the return have to stand on the same capital: `totalCapital` is
-  // the whole portfolio, so the cash a constraint held back belongs here too.
-  const finalCapital = symbolResults.reduce((s, sr) => s + sr.result.finalCapital, 0) + idleCash;
   const totalReturn = finalCapital - totalCapital;
   const totalReturnPercent = (totalReturn / totalCapital) * 100;
 

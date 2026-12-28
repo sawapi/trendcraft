@@ -75,7 +75,7 @@ import { freezeOrderPrices, resolveTimeInForce, tryFillOrder } from "./order-typ
 import { calculateSizedShares } from "./sizing";
 import type { SlippageModel } from "./slippage-model";
 import { calculateDynamicSlippage, resolveSlippageModel } from "./slippage-model";
-import { createTaxLedger, taxSettings } from "./tax";
+import { createTaxLedger, type TaxLedger, taxSettings } from "./tax";
 
 /**
  * Run-local indicator keys for engine runs: the RS benchmark plus the
@@ -179,7 +179,7 @@ export function runBacktestCarryingTax(
  * order fills before them, in `beginBar`: it exists only while the run is flat,
  * when no exit can be queued.
  */
-type BarStages = {
+export type BarStages = {
   /** The first bar to run; the one before it is only the opening mark */
   firstBar: number;
   /** Number of candles, the end of the loop */
@@ -189,19 +189,47 @@ type BarStages = {
   /** Fill an exit queued on the bar before, at the open */
   fillOpenExit(i: number): void;
   /** Fill an entry queued on the bar before, at the open */
-  fillOpenEntry(i: number): void;
+  fillOpenEntry(i: number, funds?: EntryFunds): void;
   /** Manage the open position, or look for an entry signal when flat with no order waiting */
   manage(i: number): void;
   /** Fill an entry signalled on this bar at its close (`same-bar-close`) */
-  fillCloseEntry(i: number): void;
+  fillCloseEntry(i: number, funds?: EntryFunds): void;
   /** Record the account's equity at the close */
   markToMarket(i: number): void;
   /** Close what is still open on the last bar */
   closeAtEnd(): void;
+  /** Whether a position is open */
+  isOpen(): boolean;
+  /** Whether an entry waits for `fillOpenEntry` or `fillCloseEntry` */
+  hasQueuedEntry(): boolean;
+  /** Give up the waiting entry; the condition can signal again later */
+  dropQueuedEntry(): void;
+  /** The run's cash: its starting capital plus everything it paid and received */
+  cash(): number;
+  /** The equity recorded for bar `i` */
+  equityAt(i: number): number;
+  /** The indicators the conditions read */
+  indicators: Record<string, unknown>;
+  /** The run's trades so far, in the order they closed */
+  trades: readonly Trade[];
+};
+
+/**
+ * What an entry may spend when several runs share one account. A run then
+ * counts only its own payments and receipts, on top of the account's capital:
+ * its cash can go below zero, and its equity is the capital plus its own P&L.
+ */
+export type EntryFunds = {
+  /** The most the entry may cost, commission included */
+  amount: number;
+  /** The account's equity, which `sizing` works from */
+  equity: number;
+  /** The account's closed trades, for a custom `sizing` */
+  closedTrades: Trade[];
 };
 
 /** A run of one symbol: its bar stages, and the result once they are done. */
-type SymbolRun = {
+export type SymbolRun = {
   /** `null` when there are too few candles to trade */
   stages: BarStages | null;
   /** Statistics of the run. Call it once, after the last stage. */
@@ -211,14 +239,18 @@ type SymbolRun = {
 /**
  * Set up a run: validate the options, compute the indicators it needs and
  * hold the position, cash and pending orders the stages work on.
+ *
+ * `sharedTax` replaces the run's own tax ledger when several runs are one
+ * account. Not part of the public API.
  */
-function createSymbolRun(
+export function createSymbolRun(
   candles: NormalizedCandle[],
   entryCondition: Condition | ExtendedCondition,
   exitCondition: Condition | ExtendedCondition,
   options: BacktestOptions | MtfBacktestOptions,
   cache?: IndicatorCache,
   taxCarry?: TaxCarry,
+  sharedTax?: TaxLedger,
 ): SymbolRun {
   candles = ensureInTimeOrder(candles);
   const {
@@ -285,15 +317,17 @@ function createSymbolRun(
   };
 
   assertValidPartialExits(options);
-  const taxLedger = createTaxLedger(
-    {
-      taxRate,
-      taxYearStart,
-      taxTimezoneOffsetMs,
-      lossCarryforwardYears,
-    },
-    taxCarry?.state,
-  );
+  const taxLedger =
+    sharedTax ??
+    createTaxLedger(
+      {
+        taxRate,
+        taxYearStart,
+        taxTimezoneOffsetMs,
+        lossCarryforwardYears,
+      },
+      taxCarry?.state,
+    );
 
   // Validate input data if requested
   const validateDataOpt = (options as MtfBacktestOptions).validateData;
@@ -714,6 +748,9 @@ function createSymbolRun(
    * and candle, never the fill bar's: when the order fills on a later bar,
    * that bar's high, low and close (and an ATR that includes them) are not
    * known when the order is placed.
+   *
+   * `funds` limits the entry when the run shares an account (see
+   * {@link EntryFunds}).
    */
   function openPositionFromEntry(
     entryPrice: number,
@@ -724,8 +761,9 @@ function createSymbolRun(
     candle: NormalizedCandle,
     signalIndex: number,
     allowPartialFill?: boolean,
+    funds?: EntryFunds,
   ): Position | null {
-    const availCap = getAvailableCapital();
+    const availCap = funds ? funds.amount : getAvailableCapital();
     const entryCommission = commission + availCap * (commissionRate / 100);
     const fullCapitalShares = (availCap - entryCommission) / entryPrice;
     let shares = fullCapitalShares;
@@ -748,14 +786,14 @@ function createSymbolRun(
           // Sized methods compute on cash equity (compounding), not on
           // leveraged buying power — risk percentages are relative to what
           // the account can actually lose.
-          equity: currentCapital,
+          equity: funds ? funds.equity : currentCapital,
           entryPrice,
           proposedShares: fullCapitalShares,
           direction: dir,
           atr: sizingAtrSeries ? (sizingAtrSeries[signalIndex]?.value ?? null) : null,
           candle: candles[signalIndex],
           index: signalIndex,
-          closedTrades: trades,
+          closedTrades: funds ? funds.closedTrades : trades,
         },
         stopDistance,
       );
@@ -800,7 +838,9 @@ function createSymbolRun(
       initialLow,
       filledCommission,
     );
-    if (deployedBelowFull) {
+    if (funds) {
+      currentCapital -= filledNotional + filledCommission;
+    } else if (deployedBelowFull) {
       // Deduct only the deployed notional + commission; the un-deployed capital
       // stays as cash. Zeroing currentCapital here (as a full fill does) would
       // erase it — exit only credits back the deployed shares' value, so the
@@ -899,7 +939,7 @@ function createSymbolRun(
     }
   }
 
-  function fillOpenEntry(i: number): void {
+  function fillOpenEntry(i: number, funds?: EntryFunds): void {
     const candle = candles[i];
     // === Handle pending entry (next-bar-open mode) ===
     if (pendingEntry !== null && position === null) {
@@ -916,6 +956,8 @@ function createSymbolRun(
         entryPrice,
         candle,
         pendingEntry.signalIndex,
+        undefined,
+        funds,
       );
       if (opened) {
         position = opened;
@@ -1258,7 +1300,7 @@ function createSymbolRun(
     }
   }
 
-  function fillCloseEntry(i: number): void {
+  function fillCloseEntry(i: number, funds?: EntryFunds): void {
     if (closeEntry === null) return;
     const { entryAtr } = closeEntry;
     closeEntry = null;
@@ -1273,6 +1315,8 @@ function createSymbolRun(
       entryPrice,
       candle,
       i,
+      undefined,
+      funds,
     );
     if (opened) {
       position = opened;
@@ -1351,6 +1395,16 @@ function createSymbolRun(
       fillCloseEntry,
       markToMarket,
       closeAtEnd,
+      isOpen: () => position !== null,
+      hasQueuedEntry: () => pendingEntry !== null || closeEntry !== null,
+      dropQueuedEntry() {
+        pendingEntry = null;
+        closeEntry = null;
+      },
+      cash: () => currentCapital,
+      equityAt: (i) => equityCurve[i],
+      indicators,
+      trades,
     },
     finish,
   };

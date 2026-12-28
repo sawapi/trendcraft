@@ -979,6 +979,7 @@ export type {
   CrossOptions,
   DrawdownPeriod,
   EmaOptions,
+  EntryRankFn,
   EquityPoint,
   Err,
   ExitReason,
@@ -1035,6 +1036,7 @@ export type {
   SignalReason,
   // Signal types
   SignalType,
+  SkippedEntry,
   SlTpMode,
   // Option types
   SmaOptions,

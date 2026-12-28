@@ -199,10 +199,12 @@ export type {
   AllocationStrategy,
   BatchBacktestOptions,
   BatchBacktestResult,
+  EntryRankFn,
   EquityPoint,
   PortfolioBacktestOptions,
   PortfolioBacktestResult,
   PortfolioMetrics,
+  SkippedEntry,
   SymbolBacktestResult,
   SymbolData,
 } from "./portfolio";

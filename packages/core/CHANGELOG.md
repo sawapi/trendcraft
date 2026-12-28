@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Added — `portfolioBacktest` can trade all symbols from one account
+
+`maxPositions` now works (it threw before). It limits how many positions are
+open at once and makes the portfolio one account: every entry gets a share of
+the account's current equity, a closed position's cash is free for any symbol,
+and tax is netted across symbols. Without it, results are the same as before.
+
+- `rank` chooses which signals to fill when there are more than free slots.
+  Without it the order of the datasets decides, which can change the result a
+  lot.
+- `skippedEntries` lists the signals left without a slot or cash, and
+  `resizedEntryCount` counts the entries made smaller because cash was short.
+- `tradeOptions.margin` and limit or stop orders throw together with
+  `maxPositions`.
+
+See [One Account for All Symbols](https://github.com/sawapi/trendcraft/blob/main/packages/core/docs/API.md#one-account-for-all-symbols-maxpositions)
+for the rules.
+
 ## [0.8.1] - 2026-12-28
 
 This release fixes three edge cases in live trading: the candle before UTC

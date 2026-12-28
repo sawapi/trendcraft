@@ -3257,7 +3257,9 @@ Not modelled: different rates by holding period, offsetting trading losses
 against other income, annual tax-free allowances, wash-sale rules, and tax on
 open positions. `batchBacktest` and `portfolioBacktest` run each symbol as a
 separate backtest, so each symbol nets on its own (a gain on one symbol is not
-offset by a loss on another). The test windows of `walkForwardAnalysis` and
+offset by a loss on another). With `maxPositions`, `portfolioBacktest` is
+[one account](#one-account-for-all-symbols-maxpositions) and nets across the
+symbols. The test windows of `walkForwardAnalysis` and
 `anchoredWalkForwardAnalysis` are consecutive periods of one strategy, so they
 settle tax through one ledger in time order: a loss in one test window
 refunds tax paid in an earlier one the same year, and a year's net loss is
@@ -6309,9 +6311,46 @@ const portfolioResult = portfolioBacktest(datasets, deadCrossCondition(5, 25), g
 });
 ```
 
-`portfolioBacktest` backtests each symbol independently against a fixed allocation; nothing rebalances. Two options are declared but not supported yet, and passing either throws:
-- `maxPositions`: read `peakConcurrentPositions` for the number of positions actually held.
-- `maxPortfolioDrawdown`: read `portfolio.maxDrawdown`, or halt live trading with `createPortfolioGuard`.
+`portfolioBacktest` backtests each symbol independently against a fixed allocation, unless you set `maxPositions` (below); nothing rebalances. `maxPortfolioDrawdown` is declared but not supported yet, and passing it throws: read `portfolio.maxDrawdown`, or halt live trading with `createPortfolioGuard`.
+
+### One Account for All Symbols (`maxPositions`)
+
+With `maxPositions`, `portfolioBacktest` trades all symbols from one account and holds at most that many positions at once.
+
+```typescript
+import { portfolioBacktest, deadCrossCondition, goldenCrossCondition } from 'trendcraft';
+
+const result = portfolioBacktest(datasets, goldenCrossCondition(5, 25), deadCrossCondition(5, 25), {
+  capital: 3_000_000,
+  allocation: { type: 'equal' },
+  maxPositions: 5,
+  // Prefer the symbol that gained most over the last 20 bars
+  rank: (_indicators, candle, index, candles) =>
+    index >= 20 ? candle.close / candles[index - 20].close : null,
+  tradeOptions: { stopLoss: 5, taxRate: 20 },
+});
+
+console.log(result.peakConcurrentPositions); // at most 5
+console.log(result.skippedEntries?.length);  // signals without a slot or cash
+```
+
+| | Without `maxPositions` | With `maxPositions` |
+|---|---|---|
+| Cash | Each symbol trades its own share of the capital | All symbols trade from the same cash |
+| Size of an entry | The symbol's capital | The account's current equity ÷ `maxPositions`, or × the symbol's weight with a `fixed` allocation |
+| `maxSymbolExposure` | Caps a symbol's starting capital | Caps each entry, in percent of the account's current equity |
+| Tax | Netted per symbol | Netted across all symbols |
+| `symbols[].result` | The symbol's own backtest | The account's capital plus the symbol's P&L, so the symbols' returns add up to the portfolio's |
+
+- **The account's current equity** is its cash plus every open position at its last close. For entries at the open, the exits at that open are already in the cash.
+- **Cash runs short** when open positions have grown, so that a share of the equity is more than the cash. The entry then gets what is left (counted in `resizedEntryCount`). It is skipped when that is less than 1% of its amount or does not cover the commission.
+- **`sizing`** works from the account's equity, up to the amount above. A `custom` sizing gets the closed trades of all symbols.
+- **More signals than slots:** `rank` scores each signal on the bar it appears, and the highest score is filled first; `null` and `NaN` come last. Without `rank`, the order of `datasets` decides.
+- **The order of `datasets` can change the result a lot.** On 70 US stocks over ten years, a 5/25 moving average cross with `maxPositions: 3` returned between about 200% and 790%, depending only on the order. Set `rank`, or run the datasets in several orders to see the spread.
+- **`skippedEntries`** lists the signals the account had no slot or cash for: `symbol`, `time` (the bar it would have filled on), `signalTime` and `reason` (`"noSlot"` or `"insufficientCash"`). An entry that `sizing` or `volumeConstraint` turns down is not listed. A condition that stays true signals again on the next bar.
+- **Order within one timestamp:** exits signalled on the bar before, at the open; entries at the open; stops and targets during the bar (also when the open gaps through them) and exits at the close; entries at the close; and last, positions whose data ends. An exit frees its cash and slot for the entries after it, not for those before.
+- **Different calendars:** a symbol without a bar at some time does not trade then, and counts at its last close. An open position is closed on its symbol's last bar, and the cash is free again.
+- **Not supported:** `tradeOptions.margin` and limit or stop orders (`tradeOptions.orderType`) throw.
 
 ### Short Strategy Recipes
 
