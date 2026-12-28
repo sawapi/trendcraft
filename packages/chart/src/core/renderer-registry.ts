@@ -16,6 +16,19 @@ export type PrimitiveEntry = {
 // biome-ignore lint/suspicious/noExplicitAny: Required for heterogeneous plugin storage
 type AnyRendererPlugin = SeriesRendererPlugin<any>;
 
+/**
+ * Shallow copy of an array or a plain object. Anything else is returned as it
+ * is: spreading a Map or a class instance would lose its contents or methods.
+ */
+function copyState(state: unknown): unknown {
+  if (Array.isArray(state)) return [...state];
+  if (typeof state !== "object" || state === null) return state;
+  const proto = Object.getPrototypeOf(state);
+  // A plain object of another realm (an iframe) has that realm's prototype
+  const plain = proto === null || Object.getPrototypeOf(proto) === null;
+  return plain ? { ...state } : state;
+}
+
 export class RendererRegistry {
   private _renderers = new Map<string, AnyRendererPlugin>();
   private _primitives = new Map<string, PrimitiveEntry>();
@@ -63,10 +76,7 @@ export class RendererRegistry {
     }
     this._primitives.set(plugin.name, {
       plugin: plugin as PrimitivePlugin,
-      state:
-        typeof plugin.defaultState === "object" && plugin.defaultState !== null
-          ? { ...plugin.defaultState }
-          : plugin.defaultState,
+      state: copyState(plugin.defaultState),
     });
   }
 
@@ -97,16 +107,26 @@ export class RendererRegistry {
    * Get the primitives that draw in a pane's z-order pass. The `'above'`
    * pass also returns `'below'` primitives that have a `renderAbove`.
    * The `update` hook runs only in the primitive's own `zOrder` pass, so
-   * once per pane per frame.
+   * once per pane per frame. With `onError`, one that throws is reported there
+   * and the primitive keeps its last state; without it, the error is thrown.
    */
-  getPrimitives(paneId: string, zOrder: "below" | "above"): PrimitiveEntry[] {
+  getPrimitives(
+    paneId: string,
+    zOrder: "below" | "above",
+    onError?: (name: string, error: unknown) => void,
+  ): PrimitiveEntry[] {
     if (this._primitives.size === 0) return RendererRegistry._emptyPrimitives;
     const result: PrimitiveEntry[] = [];
     for (const entry of this._primitives.values()) {
       const p = entry.plugin;
       if (p.pane !== paneId && p.pane !== "all") continue;
       if (p.zOrder === zOrder) {
-        if (p.update) entry.state = p.update(entry.state);
+        try {
+          if (p.update) entry.state = p.update(entry.state);
+        } catch (err) {
+          if (!onError) throw err;
+          onError(p.name, err);
+        }
         result.push(entry);
       } else if (zOrder === "above" && p.renderAbove) {
         result.push(entry);

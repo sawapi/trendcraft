@@ -172,7 +172,7 @@ const myPrim = definePrimitive<MyState>({
 | `name` | `string` | Yes | Unique identifier. Used by `chart.removePrimitive(name)`. |
 | `pane` | `string` | Yes | Target pane: `'main'`, a specific pane id, or `'all'` to render on every pane. |
 | `zOrder` | `'below' \| 'above'` | Yes | Render order. `'below'` draws before the candles (or volume bars) and series, for backgrounds; `'above'` draws after the series, for annotations. |
-| `defaultState` | `TState` | Yes | Initial state object. The chart takes a shallow copy at registration, so later mutations of your original object are not seen — change state via the `update` hook or by re-registering under the same `name`. |
+| `defaultState` | `TState` | Yes | Initial state. The chart takes a shallow copy of an array or a plain object at registration, so later mutations of your original are not seen; any other object (a `Map`, a class instance) is used as it is, so what you change in it stays changed when you register it again. Change state via the `update` hook or by re-registering under the same `name`. |
 | `render` | `(ctx, state) => void` | Yes | Draw the primitive. Called once per frame per matched pane. |
 | `renderAbove` | `(ctx, state) => void` | No | Second pass drawn after the series, with the `'above'` primitives, whatever `zOrder` is. Called once per frame per matched pane, after `render`; if `render` throws, `renderAbove` still runs. Use it for the labels and lines of a `'below'` background. |
 | `update` | `(state) => state` | No | Optional state transform called before `render`, once per frame for each pane the primitive draws in (so a `pane: 'all'` primitive gets one call per pane). Not called again before `renderAbove`. Return a new state to replace the current one. |
@@ -234,7 +234,7 @@ draw.scope((ctx) => {
 // ctx state (alpha, filter, transform, etc.) is restored on exit.
 ```
 
-Prefer `draw.scope` over manual `ctx.save() / ctx.restore()` — a bug where you forget `restore()` will corrupt every subsequent paint.
+Prefer `draw.scope` over manual `ctx.save() / ctx.restore()` — a bug where you forget `restore()` leaves the rest of your own drawing in the wrong state. The chart undoes the `save()` calls a plugin leaves open, also when it throws, but not a `restore()` too many.
 
 ### Raw canvas
 

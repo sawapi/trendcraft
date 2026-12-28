@@ -328,6 +328,31 @@ export function strokeLevelSegments(
   ctx.setLineDash([]);
 }
 
+/** A `miterLimit` no drawing code would set; marks a level of the state stack */
+const STATE_MARK = 1234.5;
+const MAX_OPEN_SAVES = 4096;
+
+/**
+ * Run `fn`, then put the canvas state back as it was, even when `fn` throws or
+ * leaves its own `save()` calls open. The canvas does not tell how deep its
+ * state stack is, so the state under `fn` is marked, and restored down to.
+ */
+export function isolateCanvasState(ctx: CanvasRenderingContext2D, fn: () => void): void {
+  const { miterLimit } = ctx;
+  ctx.save();
+  ctx.miterLimit = STATE_MARK;
+  ctx.save();
+  ctx.miterLimit = miterLimit;
+  try {
+    fn();
+  } finally {
+    // Bounded, for a `fn` that restored past the mark; high enough for one that
+    // forgets a restore() on every visible bar
+    for (let i = 0; i < MAX_OPEN_SAVES && ctx.miterLimit !== STATE_MARK; i++) ctx.restore();
+    ctx.restore();
+  }
+}
+
 /**
  * Clip the given canvas to a pane rect for the duration of `fn`.
  * Always pairs save/restore, even if `fn` throws.
