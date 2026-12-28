@@ -14,6 +14,18 @@ and Vue wrappers, which include main, from 42 kB to 44 kB, and the headless
 entry from 13.5 kB to 14 kB. At 0.9.0 main and headless were each within
 0.1 kB of their limits. The other entries keep their limits.
 
+### Fixed — a custom renderer's `priceRange` was never called
+
+The `priceRange` of a `defineSeriesRenderer()` plugin had no effect: the pane
+was scaled from the series' values, and to 0–100 when the chart could not read
+them. It now sets the range, as documented, so a chart with such a renderer
+can show a different price range than before. `end` is one past the last
+visible bar, so loop with `i < end`; the example in the plugin guide wrongly
+used `i <= end`. If you relied on the old scaling, remove `priceRange`.
+
+The built-in VSA renderer has one too: the VSA pane now starts at zero, where
+its bars stand, instead of at the smallest visible value.
+
 ### Fixed — plugin state and errors
 
 - **A primitive whose `defaultState` is an array drew nothing.** The array was

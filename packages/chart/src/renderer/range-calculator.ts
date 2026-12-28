@@ -19,7 +19,8 @@ import { getCachedChannels } from "./series-dispatcher";
  * Compute the price range for a pane based on candles and assigned series.
  * `slotEnd` is one past the last bar slot in view, past the last bar when
  * the window shows empty slots after it (see `TimeScale.slotEndIndex`);
- * values a series plots there count too.
+ * values a series plots there count too. A custom renderer's `priceRange` that
+ * throws is reported to `onError`, and the series' values are used instead.
  */
 export function computePaneRange(
   pane: PaneRect,
@@ -30,6 +31,7 @@ export function computePaneRange(
   rendererRegistry?: RendererRegistry,
   scaleId?: "left" | "right",
   slotEnd: number = end,
+  onError?: (s: InternalSeries, error: unknown) => void,
 ): [number, number] {
   let min = Number.POSITIVE_INFINITY;
   let max = Number.NEGATIVE_INFINITY;
@@ -48,7 +50,16 @@ export function computePaneRange(
   }
 
   for (const s of paneSeries) {
-    const [sMin, sMax] = computeSeriesRange(s, start, end, rendererRegistry, slotEnd);
+    let sMin: number;
+    let sMax: number;
+    try {
+      // Destructured in here: a priceRange that returns nothing throws too.
+      [sMin, sMax] = computeSeriesRange(s, start, end, rendererRegistry, slotEnd);
+    } catch (err) {
+      if (!onError) throw err;
+      onError(s, err);
+      [sMin, sMax] = computeSeriesRange(s, start, end, undefined, slotEnd);
+    }
     // Merge only finite bounds: a custom renderer's priceRange is caller code,
     // and one series reporting Infinity must not drag the whole pane's range
     // (on the main pane, the candles' scale with it).

@@ -205,6 +205,18 @@ and Vue wrappers, which include main, from 42 kB to 44 kB, and the headless
 entry from 13.5 kB to 14 kB. At 0.9.0 main and headless were each within
 0.1 kB of their limits. The other entries keep their limits.
 
+### Fixed — a custom renderer's `priceRange` was never called
+
+The `priceRange` of a `defineSeriesRenderer()` plugin had no effect: the pane
+was scaled from the series' values, and to 0–100 when the chart could not read
+them. It now sets the range, as documented, so a chart with such a renderer
+can show a different price range than before. `end` is one past the last
+visible bar, so loop with `i < end`; the example in the plugin guide wrongly
+used `i <= end`. If you relied on the old scaling, remove `priceRange`.
+
+The built-in VSA renderer has one too: the VSA pane now starts at zero, where
+its bars stand, instead of at the smallest visible value.
+
 ### Fixed — plugin state and errors
 
 - **A primitive whose `defaultState` is an array drew nothing.** The array was
@@ -4941,7 +4953,7 @@ const renkoRenderer = defineSeriesRenderer<{ color?: string }>({
   priceRange: (series, start, end) => {
     let min = Infinity, max = -Infinity;
     const data = series.data as RenkoBar[];
-    for (let i = start; i <= end; i++) {
+    for (let i = start; i < end; i++) {
       const bar = data[i];
       if (!bar) continue;
       min = Math.min(min, bar.value.open, bar.value.close);
@@ -4965,7 +4977,7 @@ chart.addIndicator(renkoData, { type: 'renko', pane: 'main' });
 |---|---|---|---|
 | `type` | `string` | Yes | Unique type name. Must not collide with built-ins (`line`, `area`, `histogram`, `band`, `cloud`, `marker`, `box`, `heatmap`). |
 | `render` | `(ctx, config) => void` | Yes | Draw the series. Called once per frame for the visible range. |
-| `priceRange` | `(series, start, end) => [min, max]` | No | Auto-scale hint. If omitted, the chart falls back to reading `value` as a scalar or numeric channels. |
+| `priceRange` | `(series, start, end) => [min, max]` | No | Price range of the visible bars, from `start` up to, not including, `end`, for auto-scaling. Called once per frame. The pane's range covers it along with the candles (on the main pane) and the other series; a non-finite bound is ignored. If omitted, or if it throws, the chart falls back to reading `value` as a scalar or numeric channels. |
 | `formatValue` | `(series, index) => string \| null` | No | Tooltip formatter. If omitted, the chart uses the default compound formatter. |
 | `init` | `() => void` | No | Called once when `registerRenderer` registers it (not again for the same object). Rarely needed. |
 | `destroy` | `() => void` | No | Called on `chart.unregisterRenderer(type)`, when another renderer of the same `type` replaces it, or on `chart.destroy()`. Release any external resources here. |

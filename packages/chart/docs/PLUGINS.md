@@ -74,7 +74,7 @@ const renkoRenderer = defineSeriesRenderer<{ color?: string }>({
   priceRange: (series, start, end) => {
     let min = Infinity, max = -Infinity;
     const data = series.data as RenkoBar[];
-    for (let i = start; i <= end; i++) {
+    for (let i = start; i < end; i++) {
       const bar = data[i];
       if (!bar) continue;
       min = Math.min(min, bar.value.open, bar.value.close);
@@ -98,7 +98,7 @@ chart.addIndicator(renkoData, { type: 'renko', pane: 'main' });
 |---|---|---|---|
 | `type` | `string` | Yes | Unique type name. Must not collide with built-ins (`line`, `area`, `histogram`, `band`, `cloud`, `marker`, `box`, `heatmap`). |
 | `render` | `(ctx, config) => void` | Yes | Draw the series. Called once per frame for the visible range. |
-| `priceRange` | `(series, start, end) => [min, max]` | No | Auto-scale hint. If omitted, the chart falls back to reading `value` as a scalar or numeric channels. |
+| `priceRange` | `(series, start, end) => [min, max]` | No | Price range of the visible bars, from `start` up to, not including, `end`, for auto-scaling. Called once per frame. The pane's range covers it along with the candles (on the main pane) and the other series; a non-finite bound is ignored. If omitted, or if it throws, the chart falls back to reading `value` as a scalar or numeric channels. |
 | `formatValue` | `(series, index) => string \| null` | No | Tooltip formatter. If omitted, the chart uses the default compound formatter. |
 | `init` | `() => void` | No | Called once when `registerRenderer` registers it (not again for the same object). Rarely needed. |
 | `destroy` | `() => void` | No | Called on `chart.unregisterRenderer(type)`, when another renderer of the same `type` replaces it, or on `chart.destroy()`. Release any external resources here. |
