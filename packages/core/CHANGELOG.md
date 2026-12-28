@@ -16,6 +16,10 @@
 - **`createLiveCandle({ maxHistory: 0 })` counted a resent candle twice.** It
   is ignored now, as with any other `maxHistory`. `getState()` has a new
   optional field, `lastCompletedTime`.
+- **`addIndicator()` with `maxHistory: 0` warmed up across a gap.** After
+  candles had completed, a new indicator still started from the old `history`,
+  without the candles in between, and gave wrong values. It now gives `null`
+  until enough new candles arrive, as documented.
 
 ## [0.8.0] - 2026-12-26
 

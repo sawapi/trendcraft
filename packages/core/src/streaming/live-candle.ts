@@ -177,8 +177,11 @@ export function createLiveCandle(
    * indicator (OBV, a long EMA) never recovers from.
    */
   function warmUpCandles(): NormalizedCandle[] {
-    if (_completedCandles.length === 0) return [..._history];
-    return historyJoinsCompleted ? [..._history, ..._completedCandles] : [..._completedCandles];
+    if (historyJoinsCompleted) return [..._history, ..._completedCandles];
+    if (_completedCandles.length > 0) return [..._completedCandles];
+    // maxHistory: 0 keeps none. A history passed on restore may still reach the
+    // last completed candle; one that does not is left out.
+    return _history.slice(0, _history.findIndex((c) => c.time === _lastCompletedTime) + 1);
   }
 
   /**
