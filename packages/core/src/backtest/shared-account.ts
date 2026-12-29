@@ -15,6 +15,7 @@ import type {
   Trade,
 } from "../types";
 import type { ExtendedCondition } from "./conditions";
+import { depthPercent } from "./drawdown-tracker";
 import { type BarStages, createSymbolRun, type EntryFunds, type SymbolRun } from "./engine";
 import { createTaxLedger } from "./tax";
 
@@ -50,6 +51,8 @@ export type SharedAccountOptions = {
   /** Share of the account's equity (0-1) an entry in `symbol` gets */
   shareOf: (symbol: string) => number;
   rank?: EntryRankFn;
+  /** No entries while equity is this many percent or more below its peak */
+  maxDrawdown?: number;
   tradeOptions: NonNullable<PortfolioBacktestOptions["tradeOptions"]>;
 };
 
@@ -60,6 +63,7 @@ export type SharedAccountResult = {
   peakConcurrentPositions: number;
   skippedEntries: SkippedEntry[];
   resizedEntryCount: number;
+  haltedSince?: number;
 };
 
 /**
@@ -79,7 +83,7 @@ export function runSharedAccount(
   exitCondition: Condition | ExtendedCondition,
   options: SharedAccountOptions,
 ): SharedAccountResult {
-  const { capital, maxPositions, shareOf, rank, tradeOptions } = options;
+  const { capital, maxPositions, shareOf, rank, maxDrawdown, tradeOptions } = options;
   const { commission = 0, commissionRate = 0 } = tradeOptions;
   const taxLedger = createTaxLedger(tradeOptions);
 
@@ -112,6 +116,8 @@ export function runSharedAccount(
   let openPositions = 0;
   let peakConcurrentPositions = 0;
   let resizedEntryCount = 0;
+  let peakEquity = capital;
+  let haltedSince: number | undefined;
 
   /** Run one stage of a member and book what it did to the account. */
   function book(member: ActiveMember, stage: () => void): void {
@@ -128,6 +134,13 @@ export function runSharedAccount(
   // Every run counts from the account's capital, so its P&L is what it adds.
   function accountEquity(): number {
     return members.reduce((sum, m) => sum + (m.equity - capital), capital);
+  }
+
+  /** Halt entries at the drawdown limit; resume when it is below again. */
+  function checkDrawdown(equity: number, time: number): void {
+    if (maxDrawdown === undefined) return;
+    const halted = depthPercent(peakEquity, equity) >= maxDrawdown;
+    haltedSince = halted ? (haltedSince ?? time) : undefined;
   }
 
   /** Fill the waiting entries, best rank first, while slots and cash last. */
@@ -149,6 +162,10 @@ export function runSharedAccount(
       // Nothing is allocated to this symbol, so the account did not miss it.
       if (share <= 0) {
         stages.dropQueuedEntry();
+        continue;
+      }
+      if (haltedSince !== undefined) {
+        skip("drawdown");
         continue;
       }
       if (openPositions >= maxPositions) {
@@ -195,9 +212,11 @@ export function runSharedAccount(
     }
     // Known at the open: what the exits there brought in, and the last close of
     // every position still held.
+    const equityAtOpen = accountEquity();
+    checkDrawdown(equityAtOpen, time);
     fillEntries(
       active.filter((m) => m.stages.hasQueuedEntry()),
-      accountEquity(),
+      equityAtOpen,
       (m, funds) => m.stages.fillOpenEntry(m.next, funds),
     );
     const mark = (m: ActiveMember) => {
@@ -217,7 +236,9 @@ export function runSharedAccount(
     }
     if (tradeOptions.fillMode === "same-bar-close") {
       const waiting = active.filter((m) => m.stages.hasQueuedEntry());
-      fillEntries([...waiting], accountEquity(), (m, funds) =>
+      const equityAtClose = accountEquity();
+      checkDrawdown(equityAtClose, time);
+      fillEntries([...waiting], equityAtClose, (m, funds) =>
         m.stages.fillCloseEntry(m.next, funds),
       );
       waiting.forEach(mark);
@@ -228,7 +249,10 @@ export function runSharedAccount(
       m.equity = m.stages.equityAt(m.next);
     }
 
-    const equity = Math.round(accountEquity() * 100) / 100;
+    const equityAfter = accountEquity();
+    peakEquity = Math.max(peakEquity, equityAfter);
+    checkDrawdown(equityAfter, time);
+    const equity = Math.round(equityAfter * 100) / 100;
     const last = equityCurve[equityCurve.length - 1];
     // Candles may share a time; the curve has one point for it.
     if (last?.time === time) last.equity = equity;
@@ -243,5 +267,6 @@ export function runSharedAccount(
     peakConcurrentPositions,
     skippedEntries,
     resizedEntryCount,
+    ...(haltedSince !== undefined && { haltedSince }),
   };
 }

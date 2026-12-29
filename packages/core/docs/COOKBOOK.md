@@ -613,8 +613,10 @@ console.log(`Entries without a slot or cash: ${shared.skippedEntries?.length}`);
 ```
 
 See [One Account for All Symbols](API.md#one-account-for-all-symbols-maxpositions)
-for the rules. `maxPortfolioDrawdown` is declared on the options type but not
-supported yet, and passing it throws.
+for the rules. With `maxPositions` you can also set `maxPortfolioDrawdown: 15`
+to make no new entries while the account is 15% or more below its peak. It sells
+nothing, and a halt often lasts to the end of the run: check
+`shared.haltedSince`.
 
 ---
 

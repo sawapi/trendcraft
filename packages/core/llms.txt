@@ -440,8 +440,7 @@ const result = batchBacktest(
   { capital: 2_000_000, stopLoss: 5 }
 );
 
-// Phase 2: allocation + per-symbol exposure cap. maxPortfolioDrawdown is not
-// supported yet and throws.
+// Phase 2: allocation + per-symbol exposure cap.
 const portResult = portfolioBacktest(datasets, entry, exit, {
   capital: 3_000_000,
   allocation: { type: 'equal' },
@@ -457,7 +456,11 @@ const shared = portfolioBacktest(datasets, entry, exit, {
   maxPositions: 5,
   rank: (_indicators, candle, i, candles) => i >= 20 ? candle.close / candles[i - 20].close : null,
 });
-shared.skippedEntries; // [{ symbol, time, signalTime, reason: 'noSlot' | 'insufficientCash' }]
+shared.skippedEntries; // [{ symbol, time, signalTime, reason: 'drawdown' | 'noSlot' | 'insufficientCash' }]
+
+// maxPortfolioDrawdown (needs maxPositions): no new entries while equity is that
+// many % or more below its peak; sells nothing. haltedSince: set if the run
+// ended halted (usual once every position is closed).
 ```
 
 ### Series Utilities

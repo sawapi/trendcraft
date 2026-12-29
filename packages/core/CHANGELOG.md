@@ -16,6 +16,11 @@ and tax is netted across symbols. Without it, results are the same as before.
   `resizedEntryCount` counts the entries made smaller because cash was short.
 - `tradeOptions.margin` and limit or stop orders throw together with
   `maxPositions`.
+- `maxPortfolioDrawdown` now works too, together with `maxPositions`: no new
+  entries while the account is that many percent or more below its peak. It
+  sells nothing, so the drawdown can still grow past the limit. Signals during
+  a halt are in `skippedEntries` as `"drawdown"`, and `haltedSince` tells when
+  a halt began that lasted to the end of the run.
 
 See [One Account for All Symbols](https://github.com/sawapi/trendcraft/blob/main/packages/core/docs/API.md#one-account-for-all-symbols-maxpositions)
 for the rules.

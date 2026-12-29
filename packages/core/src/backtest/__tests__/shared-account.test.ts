@@ -337,6 +337,98 @@ describe("portfolioBacktest with maxPositions", () => {
     );
   });
 
+  describe("with maxPortfolioDrawdown", () => {
+    const at = (d: number) => START + d * DAY;
+    // A gets 500 of the 1000: at 8 the account is exactly 10% down, at 9 only 5%.
+    const falling = [
+      symbol("A", [10, 10, 10, 8, 9, 9, 9, 9]),
+      symbol("B", [20, 20, 20, 20, 20, 20, 20, 20]),
+    ];
+    const halt = { maxPositions: 2, maxPortfolioDrawdown: 10 };
+
+    it("makes no entry at the limit and resumes when the account recovers", () => {
+      const entry = on({ 10: [1], 20: [3, 4] });
+      const result = run(falling, entry, never, halt);
+      expect(result.skippedEntries).toEqual([
+        { symbol: "B", time: at(4), signalTime: at(3), reason: "drawdown" },
+      ]);
+      expect(result.allTrades.map((t) => [t.symbol, t.entryTime])).toEqual([
+        ["A", at(2)],
+        ["B", at(5)],
+      ]);
+      // A is not sold because of the halt.
+      expect(result.allTrades[0].exitReason).toBe("endOfData");
+      expect(result).not.toHaveProperty("haltedSince");
+      const above = run(falling, entry, never, { ...halt, maxPortfolioDrawdown: 10.1 });
+      expect(above.skippedEntries).toEqual([]);
+    });
+
+    it("stays halted to the end once nothing is open, and says since when", () => {
+      const datasets = [symbol("A", [10, 10, 10, 8, 8, 8, 8]), symbol("B", Array(7).fill(20))];
+      const result = run(datasets, on({ 10: [1], 20: [3, 4, 5] }), on({ 10: [3] }), halt);
+      expect(result.allTrades.map((t) => t.symbol)).toEqual(["A"]);
+      expect(result.skippedEntries?.map((s) => s.reason)).toEqual(Array(3).fill("drawdown"));
+      expect(result.haltedSince).toBe(at(3));
+    });
+
+    it("counts the exits at the same open", () => {
+      // The close at 8 halts; A is then sold at 11, so B may enter at that open.
+      const datasets = [symbol("A", [10, 10, 10, 8, 11, 11]), symbol("B", Array(6).fill(20))];
+      const result = run(datasets, on({ 10: [1], 20: [3] }), on({ 10: [3] }), halt);
+      expect(result.allTrades.map((t) => t.symbol)).toEqual(["A", "B"]);
+      expect(result.skippedEntries).toEqual([]);
+    });
+
+    it("measures from the highest close, not from the starting capital", () => {
+      // 1000, then 1500 at A's 20, then 1300: 13% below the peak.
+      const datasets = [symbol("A", [10, 10, 10, 20, 16, 16]), symbol("B", Array(6).fill(30))];
+      const result = run(datasets, on({ 10: [1], 30: [4] }), never, halt);
+      expect(result.skippedEntries).toMatchObject([{ symbol: "B", reason: "drawdown" }]);
+      expect(result.haltedSince).toBe(at(4));
+    });
+
+    it("takes the peak from the end of a bar, not from an exit at the open", () => {
+      // A's exit at 14 lifts the account to 1200 at the open; B, bought there,
+      // closes the bar 10% down. The highest close is 1080: C may still enter.
+      const datasets = [
+        symbol("A", [10, 10, 10, 10, 14, 14, 14]),
+        symbol("B", [20, 20, 20, 20, [20, 20, 16, 16], 16, 16]),
+        symbol("C", [30, 30, 30, 30, 30, 30, 30]),
+      ];
+      const result = run(datasets, on({ 10: [1], 20: [3], 30: [4] }), on({ 10: [3] }), halt);
+      expect(result.equityCurve[4].equity).toBe(1080);
+      expect(result.allTrades.map((t) => t.symbol)).toEqual(["A", "B", "C"]);
+    });
+
+    it("checks once for all entries of the same moment", () => {
+      // The commission of either entry takes the account past 2%.
+      const options = { ...halt, maxPortfolioDrawdown: 2, tradeOptions: { commission: 30 } };
+      const result = run(three, on({ 10: [1], 20: [1] }), never, options);
+      expect(result.allTrades.map((t) => t.symbol)).toEqual(["A", "B"]);
+      expect(result.haltedSince).toBe(at(2));
+    });
+
+    it("names the halt, not the slots, when both keep an entry out", () => {
+      const result = run(falling, on({ 10: [1], 20: [3] }), never, { ...halt, maxPositions: 1 });
+      expect(result.skippedEntries).toMatchObject([{ symbol: "B", reason: "drawdown" }]);
+    });
+
+    it("uses the equity at that close for an entry at the close", () => {
+      const tradeOptions = { fillMode: "same-bar-close" as const };
+      const result = run(falling, on({ 10: [1], 20: [3, 4] }), never, { ...halt, tradeOptions });
+      expect(result.skippedEntries).toEqual([
+        { symbol: "B", time: at(3), signalTime: at(3), reason: "drawdown" },
+      ]);
+      expect(result.allTrades.map((t) => t.entryTime)).toEqual([at(1), at(4)]);
+    });
+
+    it.each([0, -5, Number.NaN])("rejects %s", (maxPortfolioDrawdown) => {
+      expect(() => run(three, always, never, { maxPositions: 2, maxPortfolioDrawdown })).toThrow(
+        /maxPortfolioDrawdown must be a positive number/,
+      );
+    });
+  });
+
   it("rejects what a shared account does not support", () => {
     expect(() =>
       run(three, always, never, {
@@ -417,6 +509,22 @@ describe("portfolioBacktest with maxPositions on random data", () => {
       expect(result.equityCurve.at(-1)?.equity, label).toBeCloseTo(finalCapital, 1);
     }
     expect(trades).toBeGreaterThan(1000);
+  });
+
+  it("changes nothing before maxPortfolioDrawdown first turns an entry down", () => {
+    let halted = 0;
+    for (const { seed, datasets, entry, exit, tradeOptions } of cases) {
+      const options = { capital: 100_000, maxPositions: 2, tradeOptions };
+      const free = run(datasets, entry, exit, options);
+      const limited = run(datasets, entry, exit, { ...options, maxPortfolioDrawdown: 8 });
+      const first = limited.skippedEntries?.find((s) => s.reason === "drawdown")?.time;
+      const untilHalt = (curve: typeof free.equityCurve) =>
+        curve.filter((p) => first === undefined || p.time < first);
+      expect(untilHalt(limited.equityCurve), `seed ${seed}`).toEqual(untilHalt(free.equityCurve));
+      if (first !== undefined) halted++;
+    }
+    expect(halted).toBeGreaterThan(20);
+    expect(halted).toBeLessThan(cases.length);
   });
 
   it("matches runBacktest with one symbol and one slot", () => {

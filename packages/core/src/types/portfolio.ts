@@ -148,11 +148,12 @@ export type SkippedEntry = {
   /** Time of the bar the entry was signalled on */
   signalTime: number;
   /**
+   * - "drawdown": `maxPortfolioDrawdown` had halted entries
    * - "noSlot": `maxPositions` positions were open
    * - "insufficientCash": too little cash was left, or the entry's amount did
    *   not cover its commission
    */
-  reason: "noSlot" | "insufficientCash";
+  reason: "drawdown" | "noSlot" | "insufficientCash";
 };
 
 /**
@@ -202,10 +203,15 @@ export type PortfolioBacktestOptions = {
    */
   maxSymbolExposure?: number;
   /**
-   * Maximum portfolio drawdown in percent. Not supported yet: the backtest
-   * always runs to completion, so `portfolioBacktest` throws when this is set.
-   * Read `portfolio.maxDrawdown` instead. (The same-named option on the live
-   * `PortfolioGuardOptions` is enforced — this one is the backtest's.)
+   * Make no new entries while the account's equity is this many percent or
+   * more below its peak (above 0). Only with `maxPositions`. Entries resume once
+   * the drawdown is below the limit again, as with the same-named option of the
+   * live `PortfolioGuardOptions`.
+   *
+   * Open positions are kept and exit by their own rules, so the drawdown can
+   * grow past the limit. Once they are all closed the equity no longer moves:
+   * the halt then lasts to the end of the run, see
+   * {@link PortfolioBacktestResult.haltedSince}.
    */
   maxPortfolioDrawdown?: number;
   /**
@@ -246,8 +252,16 @@ export type PortfolioBacktestResult = {
    * high. A partially closed position still counts once.
    */
   peakConcurrentPositions: number;
-  /** Entries the account had no slot or cash for. Only with `maxPositions`. */
+  /**
+   * Entries the account had no slot or cash for, or that came during a halt by
+   * `maxPortfolioDrawdown`. Only with `maxPositions`.
+   */
   skippedEntries?: SkippedEntry[];
   /** Number of entries made smaller because cash was short. Only with `maxPositions`. */
   resizedEntryCount?: number;
+  /**
+   * Set when `maxPortfolioDrawdown` was still halting entries at the end of the
+   * run: the time that last halt began.
+   */
+  haltedSince?: number;
 };

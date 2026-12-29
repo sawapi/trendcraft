@@ -236,16 +236,15 @@ describe("portfolioBacktest", () => {
     }
   });
 
-  // It used to be accepted and silently ignored, so a run that asked for a
-  // drawdown limit reported the figures of a strategy with no such limit.
-  it("rejects maxPortfolioDrawdown, which is not supported yet", () => {
+  // Ignoring it would report the figures of a strategy with no such limit.
+  it("rejects maxPortfolioDrawdown without maxPositions", () => {
     expect(() =>
       portfolioBacktest(createDatasets(), goldenCross(5, 25), deadCross(5, 25), {
         capital: 3_000_000,
         allocation: { type: "equal" },
         maxPortfolioDrawdown: 15,
       }),
-    ).toThrow(/`maxPortfolioDrawdown`: not supported yet[^\n]*createPortfolioGuard/);
+    ).toThrow(/`maxPortfolioDrawdown` without `maxPositions`/);
   });
 
   it("names every unsupported option at once", () => {

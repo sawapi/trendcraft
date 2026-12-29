@@ -172,15 +172,17 @@ function assertSupportedPortfolioOptions(options: PortfolioBacktestOptions): voi
         "`tradeOptions.margin` with `maxPositions`: not supported — a shared account trades on its own cash only.",
       );
     }
-  } else if (options.rank !== undefined) {
-    problems.push(
-      "`rank` without `maxPositions`: each symbol trades its own capital, so entries never compete; set `maxPositions` as well.",
-    );
-  }
-  if (options.maxPortfolioDrawdown !== undefined) {
-    problems.push(
-      "`maxPortfolioDrawdown`: not supported yet — the run is never halted on drawdown; leave it unset and read `portfolio.maxDrawdown`, or halt live trading with `createPortfolioGuard({ maxPortfolioDrawdown })`.",
-    );
+  } else {
+    if (options.rank !== undefined) {
+      problems.push(
+        "`rank` without `maxPositions`: each symbol trades its own capital, so entries never compete; set `maxPositions` as well.",
+      );
+    }
+    if (options.maxPortfolioDrawdown !== undefined) {
+      problems.push(
+        "`maxPortfolioDrawdown` without `maxPositions`: each symbol trades its own capital, so there is no account whose drawdown could halt it; set `maxPositions` as well.",
+      );
+    }
   }
   // `rebalance` was removed from the type. A caller without types (or with
   // old ones) would otherwise have it silently ignored again.
@@ -220,13 +222,14 @@ function assertSupportedPortfolioOptions(options: PortfolioBacktestOptions): voi
  *   entries after it.
  * - Tax is netted across all symbols.
  *
- * `maxPortfolioDrawdown` is declared but not supported yet, and passing it
- * throws rather than running a backtest that silently ignores it.
+ * `maxPortfolioDrawdown` then halts new entries while the account is that far
+ * below its peak. It sells nothing, so the drawdown can grow past the limit,
+ * and a halt with nothing left open lasts to the end (`haltedSince`).
  *
  * @throws If `maxPositions` is not a positive integer, or is combined with
  *   `tradeOptions.margin` or a limit or stop `tradeOptions.orderType`; if
- *   `rank` is set without it; if `maxPortfolioDrawdown` or the removed
- *   `rebalance` is set
+ *   `rank` or `maxPortfolioDrawdown` is set without it; if
+ *   `maxPortfolioDrawdown` is not above 0; if the removed `rebalance` is set
  *
  * @param datasets - Array of symbol data
  * @param entryCondition - Entry condition
@@ -287,6 +290,7 @@ export function portfolioBacktest(
     allocation,
     maxPositions,
     maxSymbolExposure = 100,
+    maxPortfolioDrawdown,
     rank,
     tradeOptions = {},
   } = options;
@@ -305,6 +309,11 @@ export function portfolioBacktest(
         `portfolioBacktest: maxSymbolExposure must be a non-negative number, got ${maxSymbolExposure}`,
       );
     }
+    if (maxPortfolioDrawdown !== undefined && !(maxPortfolioDrawdown > 0)) {
+      throw new Error(
+        `portfolioBacktest: maxPortfolioDrawdown must be a positive number, got ${maxPortfolioDrawdown}`,
+      );
+    }
     const { symbols, finalCapital, equityCurve, ...rest } = runSharedAccount(
       datasets,
       entryCondition,
@@ -318,6 +327,7 @@ export function portfolioBacktest(
             maxSymbolExposure / 100,
           ),
         rank,
+        maxDrawdown: maxPortfolioDrawdown,
         tradeOptions,
       },
     );
