@@ -59,6 +59,12 @@ jobs:
       - run: pnpm build
 
       - run: pnpm test
+        env:
+          # The chart's timing tests run alone in the next step.
+          SKIP_PERF_TESTS: "1"
+
+      - name: Chart performance tests (alone)
+        run: cd packages/chart && pnpm test:perf
 
       - name: Bundle size check (core)
         run: cd packages/core && pnpm exec size-limit
@@ -97,6 +103,9 @@ jobs:
         if: ${{ inputs.chart }}
         working-directory: packages/chart
         run: pnpm run prepublishOnly
+        env:
+          # build-and-test has already run the timing tests, alone.
+          SKIP_PERF_TESTS: "1"
 
       - name: Check @trendcraft/mcp
         if: ${{ inputs.mcp }}
