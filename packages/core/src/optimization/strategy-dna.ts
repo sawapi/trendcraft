@@ -44,6 +44,7 @@ import type {
   WalkForwardResult,
 } from "../types/optimization";
 import { compareMetricBestFirst, isMinimizingMetric, isUnrankedRun } from "./metrics";
+import { countTestPeriods } from "./walkforward-shared";
 
 // ── Types ──────────────────────────────────────────────────────────
 
@@ -316,8 +317,8 @@ function snapToNearest(target: number, candidates: number[]): number {
  *
  * Confidence rules:
  * - `low` if any param sits on a sharp sensitivity peak.
- * - `high` if WF data exists, ≥half its periods were profitable, and
- *   no sharp peak was found.
+ * - `high` if at least half of the WF periods traded, at least half of
+ *   those were profitable, and no sharp peak was found.
  * - `medium` otherwise.
  *
  * Handles `gridSearch.bestParams === null` (PR-A2 contract) by
@@ -368,13 +369,10 @@ export function computeRecommendedParams(
   sources.push("Safe Zone center");
 
   // Step 2: Walk-Forward stable period override.
-  let wfStablePeriods = 0;
-  let wfTotalPeriods = 0;
+  const wf = countTestPeriods(walkForward?.periods ?? []);
 
   if (walkForward && walkForward.periods.length > 0) {
-    wfTotalPeriods = walkForward.periods.length;
     const stablePeriods = walkForward.periods.filter((p) => p.outOfSampleMetrics.returns > 0);
-    wfStablePeriods = stablePeriods.length;
 
     if (stablePeriods.length > 0) {
       for (const name of paramNames) {
@@ -390,7 +388,7 @@ export function computeRecommendedParams(
           ranges[name] = { min: Math.min(...values), max: Math.max(...values) };
         }
       }
-      sources.push(`${stablePeriods.length}/${wfTotalPeriods} stable WF periods`);
+      sources.push(`${wf.profitable}/${wf.traded} stable WF periods`);
     }
   }
 
@@ -432,8 +430,8 @@ export function computeRecommendedParams(
     }
   }
 
-  const hasWfData = wfStablePeriods > 0;
-  const wfMajorityStable = wfStablePeriods >= wfTotalPeriods / 2;
+  const hasWfData = wf.profitable > 0;
+  const wfMajorityStable = wf.enoughTraded && wf.profitableRatio >= 0.5;
 
   let confidence: "high" | "medium" | "low";
   if (hasSensitivityPenalty) {
@@ -449,7 +447,9 @@ export function computeRecommendedParams(
       ? "Safe Zone center confirmed by stable Walk-Forward periods with low sensitivity"
       : confidence === "medium"
         ? hasWfData
-          ? `Only ${wfStablePeriods}/${wfTotalPeriods} WF periods were profitable`
+          ? wf.enoughTraded
+            ? `Only ${wf.profitable}/${wf.traded} WF periods that traded were profitable`
+            : `Only ${wf.traded}/${wf.total} WF periods traded`
           : "Based on Grid Search Safe Zone only (no Walk-Forward data)"
         : "Parameters sit on a sharp sensitivity peak — use with caution";
 

@@ -17,7 +17,7 @@ import {
   walkForwardAnalysis,
   wfeRatio,
 } from "../walkforward";
-import { aggregateInOutMetrics } from "../walkforward-shared";
+import { aggregateInOutMetrics, countTestPeriods } from "../walkforward-shared";
 
 const MS_PER_YEAR = 365.25 * 24 * 60 * 60 * 1000;
 
@@ -789,6 +789,70 @@ describe("Walk-Forward Analysis — indicator warm-up", () => {
     expect(() =>
       walkForwardAnalysis(candles, crossStrategy, ranges, { ...options, warmupBars: -1 }),
     ).toThrow(/warmupBars/);
+  });
+});
+
+describe("Walk-Forward Analysis — test periods without a trade", () => {
+  /**
+   * A rule that wins, or loses, on every trade but signals only once every
+   * `every` bars: the price moves 3% over the ten bars after each signal and
+   * drifts back until the next.
+   */
+  function runSparse(every: number, isWin: (signal: number) => boolean = () => true) {
+    let price = 100;
+    const candles: NormalizedCandle[] = Array.from({ length: 1500 }, (_, i) => {
+      const k = i % every;
+      const drift = 0.03 / (every - 10);
+      const up = isWin(Math.floor(i / every));
+      if (i > 0) price *= k >= 2 && k < 12 ? (up ? 1.003 : 0.997) : up ? 1 - drift : 1 + drift;
+      const time = Date.UTC(2020, 0, 1) + i * 86_400_000;
+      return { time, open: price, high: price, low: price, close: price, volume: 1000 };
+    });
+    const phase = new Map(candles.map((c, i) => [c.time, i % every]));
+    const result = walkForwardAnalysis(
+      candles,
+      () => ({
+        entry: (_indicators, candle) => phase.get(candle.time) === 0,
+        exit: (_indicators, candle) => phase.get(candle.time) === 10,
+        options: { capital: 1_000_000 },
+      }),
+      [param("unused", 1, 1, 1)],
+    );
+    return { ...result.recommendation, ...countTestPeriods(result.periods) };
+  }
+
+  it("counts the profitable share among the periods that traded", () => {
+    // Every period trades: nothing changes.
+    expect(runSparse(25)).toMatchObject({ total: 19, traded: 19, useOptimizedParams: true });
+
+    const sparse = runSparse(100);
+    expect(sparse).toMatchObject({ total: 19, traded: 12, profitable: 12 });
+    expect(sparse.useOptimizedParams).toBe(true);
+    expect(sparse.reason).toContain("100% of the 12 periods that traded were profitable");
+  });
+
+  it.each([150, 250])(
+    "says it cannot judge when too few periods trade (every %i bars)",
+    (every) => {
+      const result = runSparse(every);
+      expect(result.profitable).toBe(result.traded);
+      expect(result.traded).toBeLessThan(result.total / 2);
+      expect(result.useOptimizedParams).toBe(false);
+      expect(result.reason).toContain(
+        `Not enough trades to judge: only ${result.traded} of 19 test periods traded`,
+      );
+      expect(result.reason).not.toMatch(/stability|overfitting|poor/i);
+    },
+  );
+
+  it("names the criterion that failed", () => {
+    const losing = runSparse(100, () => false);
+    expect(losing.useOptimizedParams).toBe(false);
+    expect(losing.reason).toContain("Poor out-of-sample performance (0% of the 12 periods");
+    // Stable enough, but fewer than half of the periods win.
+    const mixed = runSparse(25, (signal) => signal % 5 < 2);
+    expect(mixed.useOptimizedParams).toBe(false);
+    expect(mixed.reason).not.toContain("Low stability");
   });
 });
 

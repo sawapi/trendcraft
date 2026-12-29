@@ -25,6 +25,27 @@ and tax is netted across symbols. Without it, results are the same as before.
 See [One Account for All Symbols](https://github.com/sawapi/trendcraft/blob/main/packages/core/docs/API.md#one-account-for-all-symbols-maxpositions)
 for the rules.
 
+### Changed — walk-forward recommendations no longer count idle periods as losses
+
+`walkForwardAnalysis` and `anchoredWalkForwardAnalysis` recommend by the share
+of profitable test periods. A period without a trade counted against that
+share, so a strategy that trades rarely was turned down as "overfitting" even
+when every period it traded in was profitable.
+
+- The share now counts only the periods that traded. `useOptimizedParams` and
+  `useOptimized` can change from `false` to `true`.
+- When fewer than half of the periods traded, nothing is recommended and
+  `reason` says that there are not enough trades to judge.
+- `reason` names the criterion that failed: "Low stability" no longer appears
+  when the stability was fine and too few periods were profitable.
+- `computeRecommendedParams`, `calculateRobustnessScore` and `formatAWFResult`
+  count the same way, so the `confidence` of the first and the walk-forward
+  score of the second can change too. The robustness score takes that dimension
+  as neutral (50) when fewer than half of the periods traded.
+
+Where every test period traded, the verdict is the same as before; the wording
+of `reason` can differ. The metrics themselves are unchanged.
+
 ## [0.8.1] - 2026-12-28
 
 This release fixes three edge cases in live trading: the candle before UTC

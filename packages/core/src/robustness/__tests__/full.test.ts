@@ -486,3 +486,45 @@ describe("calculateRobustnessScore", () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 });
+
+describe("calculateRobustnessScore — test periods without a trade", () => {
+  /** A rule that wins every trade but signals only once every `every` bars */
+  function walkForwardScore(every: number) {
+    let price = 100;
+    const candles: NormalizedCandle[] = Array.from({ length: 1500 }, (_, i) => {
+      const k = i % every;
+      if (i > 0) price *= k >= 2 && k < 12 ? 1.003 : 1 - 0.03 / (every - 10);
+      const time = Date.UTC(2020, 0, 1) + i * 86_400_000;
+      return { time, open: price, high: price, low: price, close: price, volume: 1000 };
+    });
+    const phase = new Map(candles.map((c, i) => [c.time, i % every]));
+    const entry = (_: unknown, candle: NormalizedCandle) => phase.get(candle.time) === 0;
+    const exit = (_: unknown, candle: NormalizedCandle) => phase.get(candle.time) === 10;
+    const options = { capital: 100_000 };
+    const result = calculateRobustnessScore(
+      candles,
+      runBacktest(candles, entry, exit, options),
+      () => ({ entry, exit, options }),
+      [{ name: "unused", min: 1, max: 1, step: 1 }],
+      {
+        monteCarloSimulations: 10,
+        walkForwardWindowSize: 252,
+        walkForwardStepSize: 63,
+        walkForwardTestSize: 63,
+        seed: 42,
+      },
+    );
+    return result.dimensions.walkForward;
+  }
+
+  it("scores the profitable share among the periods that traded", () => {
+    expect(walkForwardScore(100).detail).toContain("OOS Profitable: 12/12");
+  });
+
+  it("is neutral when too few periods traded", () => {
+    expect(walkForwardScore(250)).toMatchObject({
+      score: 50,
+      detail: "Only 4 of 19 test periods traded",
+    });
+  });
+});

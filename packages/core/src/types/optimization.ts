@@ -162,11 +162,15 @@ export type WalkForwardResult = {
   };
   /** Recommendation based on analysis */
   recommendation: {
-    /** Whether optimized parameters are recommended */
+    /**
+     * Whether optimized parameters are recommended. Test periods without a
+     * trade count neither as profitable nor as losing; `false` when fewer than
+     * half of the periods traded, since that is too little to judge by.
+     */
     useOptimizedParams: boolean;
     /** Reason for recommendation */
     reason: string;
-    /** Suggested parameters (if recommended) */
+    /** Median of every period's best parameters, idle periods included (if recommended) */
     suggestedParams?: Record<string, number>;
   };
 };
@@ -562,7 +566,10 @@ export type AWFResult = {
   };
   /** Final recommendation */
   recommendation: {
-    /** Whether to use optimized conditions */
+    /**
+     * Whether to use optimized conditions (test periods without a trade count
+     * as in {@link WalkForwardResult}'s recommendation)
+     */
     useOptimized: boolean;
     /** Recommended entry conditions */
     entryConditions: string[];

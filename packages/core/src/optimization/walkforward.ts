@@ -25,6 +25,9 @@ import { assertOptimizerKeywords, calculateAllMetrics, isMinimizingMetric } from
 import {
   aggregateInOutMetrics,
   assertNoOwnWarmup,
+  countTestPeriods,
+  describeProfitable,
+  describeTooFewTrades,
   testWindowTaxCarry,
   validateWarmupBars,
   warmWindow,
@@ -150,6 +153,10 @@ function withWarmup(createStrategy: StrategyFactory, warmupBars: number): Strate
  * parameter set: each test window settles with its own
  * `createStrategy(bestParams).options`, and a window with `taxRate` 0
  * passes the ledger on unchanged.
+ *
+ * `recommendation` weighs the stability ratio and the share of profitable test
+ * windows. Windows without a trade are left out of that share; when fewer than
+ * half of the windows traded, nothing is recommended and `reason` says so.
  *
  * @param candles Candle data
  * @param createStrategy Strategy factory function
@@ -365,9 +372,11 @@ function generateRecommendation(
 ): WalkForwardResult["recommendation"] {
   const { avgInSample, avgOutOfSample, stabilityRatio } = aggregateMetrics;
 
-  // Count profitable out-of-sample periods
-  const profitablePeriods = periods.filter((p) => p.outOfSampleMetrics.returns > 0).length;
-  const profitableRatio = periods.length > 0 ? profitablePeriods / periods.length : 0;
+  const count = countTestPeriods(periods);
+  const { profitableRatio } = count;
+  if (!count.enoughTraded) {
+    return { useOptimizedParams: false, reason: describeTooFewTrades(count) };
+  }
 
   // Analyze parameter stability
   const paramKeys = Object.keys(periods[0]?.bestParams || {});
@@ -399,16 +408,16 @@ function generateRecommendation(
     ? avgOutOfSample.returns
     : avgOutOfSample[metric];
 
-  // Good: stability ratio > 0.5, profitable > 60%, out-of-sample positive
+  // Good: stability ratio >= 0.5, profitable >= 60%, out-of-sample positive
   if (stabilityRatio >= 0.5 && profitableRatio >= 0.6 && outOfSampleValue > 0) {
     return {
       useOptimizedParams: true,
-      reason: `Strong out-of-sample performance (${(stabilityRatio * 100).toFixed(1)}% stability, ${(profitableRatio * 100).toFixed(0)}% profitable periods)`,
+      reason: `Strong out-of-sample performance (${(stabilityRatio * 100).toFixed(1)}% stability, ${describeProfitable(count)})`,
       suggestedParams,
     };
   }
 
-  // Moderate: stability ratio > 0.3, profitable > 50%
+  // Moderate: stability ratio >= 0.3, profitable >= 50%
   if (stabilityRatio >= 0.3 && profitableRatio >= 0.5) {
     return {
       useOptimizedParams: true,
@@ -417,18 +426,18 @@ function generateRecommendation(
     };
   }
 
-  // Weak: some profit but low stability
-  if (profitableRatio > 0.4) {
+  // Too few profitable periods
+  if (profitableRatio < 0.5) {
     return {
       useOptimizedParams: false,
-      reason: `Low stability (${(stabilityRatio * 100).toFixed(1)}%). Optimization may be overfitting to historical data.`,
+      reason: `Poor out-of-sample performance (${describeProfitable(count)}). Strategy may not be robust.`,
     };
   }
 
-  // Poor: negative out-of-sample or very low profitability
+  // Profitable often enough, but far from the in-sample result
   return {
     useOptimizedParams: false,
-    reason: `Poor out-of-sample performance (${(profitableRatio * 100).toFixed(0)}% profitable). Strategy may not be robust.`,
+    reason: `Low stability (${(stabilityRatio * 100).toFixed(1)}%). Optimization may be overfitting to historical data.`,
   };
 }
 
