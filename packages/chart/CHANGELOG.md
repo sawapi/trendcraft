@@ -24,6 +24,14 @@ A pane divider dragged past the smallest pane height stays at that limit until
 the pointer comes back to it. Before, it moved back as soon as the pointer
 turned around, and one large move could squeeze a pane below the limit.
 
+### Fixed — a pane with its indicator hidden kept a scale for nothing
+
+Hiding the only indicator of a pane, from the legend or with `setVisible()`,
+left reference lines and a made-up 0–100 scale in a pane without a title. The
+pane now keeps its place and its title, dimmed, and shows no scale, reference
+lines or crosshair value until an indicator in it is shown again. A pane that a
+primitive names as its own keeps its scale.
+
 ## [0.9.1] - 2026-12-28
 
 This release fixes custom renderers and primitives: a renderer's `priceRange`

@@ -50,6 +50,7 @@ let _watermarkFont = "";
 /** Reused Maps — avoids per-frame allocation */
 const _rightScaleMap = new Map<string, PriceScale>();
 const _seriesByPane = new Map<string, InternalSeries[]>();
+const _hiddenByPane = new Map<string, InternalSeries[]>();
 
 /**
  * Candle decimation cache — avoids re-decimating every frame when the viewport
@@ -116,6 +117,8 @@ export type RenderResult = {
   crosshairIndex: number | null;
   paneRects: readonly PaneRect[];
   seriesByPane: Map<string, InternalSeries[]>;
+  /** Panes whose every series is hidden, with those series */
+  hiddenByPane: Map<string, InternalSeries[]>;
   drawHelper: DrawHelper | null;
 };
 
@@ -265,6 +268,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
   _rightScaleMap.clear();
   for (const [id, dual] of rc.priceScales) _rightScaleMap.set(id, dual.right);
   _seriesByPane.clear();
+  _hiddenByPane.clear();
 
   // Resolve which candle the current-price badge points at. In "visible"
   // badge mode it follows the right edge of the viewport so all badges share
@@ -311,11 +315,20 @@ export function renderFrame(rc: RenderContext): RenderResult {
     // Density-aware tick count — short sub-panes would otherwise crowd labels.
     const paneMaxTicks = Math.max(2, Math.floor(pane.height / 32));
 
+    // With every series of the pane hidden there is nothing to read against
+    // a scale: no ticks, reference lines or crosshair value, unless a
+    // primitive draws in the pane.
+    const hiddenSeries = data.getHiddenPaneSeries(pane.id);
+    if (hiddenSeries.length > 0) _hiddenByPane.set(pane.id, hiddenSeries);
+    const blank = hiddenSeries.length > 0 && !rc.rendererRegistry.hasPrimitiveFor(pane.id);
+    if (blank) _rightScaleMap.delete(pane.id);
+    const axisScale = blank ? null : ps;
+
     withPaneClip(ctx, pane, () => {
       // Grid
       renderGrid(
         ctx,
-        ps,
+        axisScale,
         pane.x,
         pane.y,
         pane.width,
@@ -328,7 +341,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
       );
 
       // Reference lines
-      if (pane.config.referenceLines?.length) {
+      if (!blank && pane.config.referenceLines?.length) {
         renderReferenceLines(
           ctx,
           pane.config.referenceLines,
@@ -339,7 +352,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
           pane.config.referenceLineColor ?? theme.textSecondary,
         );
       }
-      if (pane.config.leftScale?.referenceLines?.length) {
+      if (!blank && pane.config.leftScale?.referenceLines?.length) {
         renderReferenceLines(
           ctx,
           pane.config.leftScale.referenceLines,
@@ -549,7 +562,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
     // Right price axis
     renderPriceAxis(
       ctx,
-      ps,
+      axisScale,
       pane.x + pane.width,
       pane.y,
       layout.priceAxisWidth,
@@ -734,6 +747,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
     crosshairIndex: rc.viewportState.crosshairIndex,
     paneRects,
     seriesByPane: _seriesByPane,
+    hiddenByPane: _hiddenByPane,
     drawHelper,
   };
 }

@@ -339,6 +339,19 @@ export class DataLayer {
     return result;
   }
 
+  /**
+   * The series of a pane that shows nothing because all of them are hidden;
+   * empty for any other pane. The candles, the volume bars and a backtest's
+   * equity curve are content of their own, so their panes never count.
+   * @internal
+   */
+  getHiddenPaneSeries(paneId: string): InternalSeries[] {
+    if (paneId === "main" || paneId === "volume") return [];
+    if (paneId === "equity" && this._backtestResult) return [];
+    const all = this.getAllSeries().filter((s) => s.paneId === paneId);
+    return all.some((s) => s.visible) ? [] : all;
+  }
+
   /** Get series assigned to a specific pane and scale */
   getSeriesForScale(paneId: string, scaleId: "left" | "right"): InternalSeries[] {
     const result: InternalSeries[] = [];

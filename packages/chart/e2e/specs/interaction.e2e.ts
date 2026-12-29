@@ -217,3 +217,44 @@ test.describe("a drag that leaves the canvas", () => {
     await page.mouse.up();
   });
 });
+
+test("hiding a pane's indicator from the legend clears its scale", async ({ page }) => {
+  await openChart(page);
+  await page.evaluate(() => {
+    const { chart, candles } = window.__tc;
+    const wave = candles.map((c, i) => ({ time: c.time, value: 50 + 30 * Math.sin(i / 6) }));
+    chart.addIndicator(wave, { label: "Wave", pane: "wave", referenceLines: [30, 70] });
+  });
+  await frames(page, 3);
+  // Where the pane's title is, and the pixels of its axis strip that differ
+  // from the background.
+  const painted = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector("#chart canvas") as HTMLCanvasElement;
+      const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+      const title = [...document.querySelectorAll<HTMLElement>("#chart span")].find(
+        (s) => s.textContent === "Wave" && !s.closest(".tc-legend"),
+      ) as HTMLElement;
+      const top = title.getBoundingClientRect().top - canvas.getBoundingClientRect().top;
+      const [x, y, w, h] = [canvas.width - 55, Math.round(top), 50, 60];
+      const d = ctx.getImageData(x, y, w, h).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (Math.abs(d[i] - d[0]) + Math.abs(d[i + 1] - d[1]) + Math.abs(d[i + 2] - d[2]) > 60) n++;
+      }
+      return { axis: n, top };
+    });
+  const before = await painted();
+  expect(before.axis).toBeGreaterThan(20);
+
+  const button = page.locator(".tc-legend-btn", { hasText: "Wave" });
+  await button.click();
+  await frames(page, 3);
+  expect(await painted()).toEqual({ axis: 0, top: before.top });
+  await button.click();
+  await frames(page, 3);
+  // Not an exact count: glyph edges can differ by a pixel between paints.
+  const after = await painted();
+  expect(after.axis).toBeGreaterThan(20);
+  expect(after.top).toBe(before.top);
+});
