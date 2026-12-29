@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — `infoOverlay: false` hides the crosshair readout
+
+The O/H/L/C, volume and indicator values at the top left of the chart, and the
+values next to the titles of the other panes, had no switch to hide them.
+`createChart(el, { infoOverlay: false })` now does it, for example when your
+page shows the values itself from `crosshairMove`. The titles stay.
+`applyOptions({ infoOverlay })` switches it at any time.
+
 ## [0.10.0] - 2026-12-30
 
 This release fixes how the chart looks and responds: mouse drags, the legend on

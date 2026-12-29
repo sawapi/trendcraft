@@ -4,9 +4,9 @@
  * Mounts one chart built from the package source (not dist) with
  * deterministic candles, and exposes it on `window.__tc` so specs can drive
  * the public API and read state back. `?bars=N` sets the candle count,
- * `?volume=0` hides the volume pane, and `?sessionGaps=1` turns on the
- * time-proportional layout (which also switches intraday data to the
- * two-row time axis).
+ * `?volume=0` hides the volume pane, `?infoOverlay=0` hides the crosshair
+ * readout, and `?sessionGaps=1` turns on the time-proportional layout (which
+ * also switches intraday data to the two-row time axis).
  */
 
 import type { CandleData, ChartInstance } from "../../src/index";
@@ -57,6 +57,7 @@ const candles = makeCandles(bars);
 const container = document.getElementById("chart") as HTMLElement;
 const chart = createChart(container, {
   volume: params.get("volume") !== "0",
+  infoOverlay: params.get("infoOverlay") !== "0",
   timeScale: { sessionGaps: params.get("sessionGaps") === "1" },
 });
 chart.setCandles(candles);

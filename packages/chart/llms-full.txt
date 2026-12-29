@@ -198,6 +198,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — `infoOverlay: false` hides the crosshair readout
+
+The O/H/L/C, volume and indicator values at the top left of the chart, and the
+values next to the titles of the other panes, had no switch to hide them.
+`createChart(el, { infoOverlay: false })` now does it, for example when your
+page shows the values itself from `crosshairMove`. The titles stay.
+`applyOptions({ infoOverlay })` switches it at any time.
+
 ## [0.10.0] - 2026-12-30
 
 This release fixes how the chart looks and responds: mouse drags, the legend on
@@ -3661,10 +3669,11 @@ All fields optional.
 | `timeZone` | `string` | `"UTC"` | IANA zone (`"America/New_York"`, `"UTC"`) the time axis, its day boundaries and the crosshair time label read the clock in. `""` returns to the UTC default via `applyOptions` (also from the React/Vue wrappers: pass `""`, not `undefined`); an unknown name is ignored with an `INVALID_OPTION` warning. Runtime-updatable. For the viewer's own zone pass `Intl.DateTimeFormat().resolvedOptions().timeZone`; for bars stamped at an exchange's local midnight, pass that exchange's zone ([Time zones](#time-zones)) |
 | `watermark` | `string` | — | Background watermark text |
 | `legend` | `boolean` | `true` | Show series legend |
+| `infoOverlay` | `boolean` | `true` | Show the crosshair readout: O/H/L/C, volume and indicator values at the top left, and the values next to the other panes' titles. `false` hides them and keeps those titles; the crosshair's price and time labels and `crosshairMove` events stay. Runtime-updatable via `applyOptions` |
 | `volume` | `boolean` | `true` | Show volume pane |
 | `scrollSensitivity` | `number` | `0.3` | Scroll/pan sensitivity multiplier (clamped to a minimum of 0.1). Runtime-updatable via `applyOptions`; applies from the next gesture |
 | `chartType` | `'candlestick' \| 'line' \| 'mountain' \| 'ohlc' \| 'heikinAshi'` | `'candlestick'` | Base chart type. Runtime-updatable (`setChartType`). See [Heikin-Ashi](#heikin-ashi) |
-| `formatInfoOverlay` | `(data: InfoOverlayData) => string \| null` | — | Custom main-pane info text (one-time). The string is shown as plain text: markup is displayed literally, not interpreted. Return `null` to use default. `data.candle` is the bar as drawn: the Heikin-Ashi bar with `chartType: 'heikinAshi'`. |
+| `formatInfoOverlay` | `(data: InfoOverlayData) => string \| null` | — | Custom main-pane info text (one-time). The string is shown as plain text: markup is displayed literally, not interpreted. Return `null` to use default. Not called with `infoOverlay: false`. `data.candle` is the bar as drawn: the Heikin-Ashi bar with `chartType: 'heikinAshi'`. |
 | `animationDuration` | `number` | `300` | Range transition duration (ms). `0` disables |
 | `locale` | `Partial<ChartLocale>` | — | i18n string overrides (one-time) |
 | `maxCandles` | `number` | — | Cap on retained candles in live mode. The series lose their points from before the first candle kept; points after the last candle stay for the bars still to come |

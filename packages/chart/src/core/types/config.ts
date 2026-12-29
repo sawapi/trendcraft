@@ -43,6 +43,12 @@ export type ChartOptions = {
   watermark?: string;
   /** Show legend widget (default: true) */
   legend?: boolean;
+  /**
+   * Show the crosshair readout: the O/H/L/C, volume and indicator values at
+   * the top left of the price pane, and the values next to the other panes'
+   * titles (default: true). With `false` those titles stay, without values.
+   */
+  infoOverlay?: boolean;
   /** Show volume pane (default: true) */
   volume?: boolean;
   /**
@@ -68,7 +74,7 @@ export type ChartOptions = {
   /**
    * Custom main-pane info overlay formatter. The returned string is shown as
    * plain text (set via `textContent`, so markup appears literally). Return
-   * null to use the default.
+   * null to use the default. Not called with `infoOverlay: false`.
    */
   formatInfoOverlay?: (data: InfoOverlayData) => string | null;
   /** Animation duration in ms for range transitions (default: 300, 0 to disable) */

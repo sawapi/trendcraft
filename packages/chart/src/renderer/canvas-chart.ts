@@ -225,6 +225,7 @@ export class CanvasChart implements ChartInstance {
   private _locale: ChartLocale;
   /** Raw creation value, kept so applyOptions can tell a re-supplied value from a change. */
   private _formatInfoOverlay: ChartOptions["formatInfoOverlay"];
+  private _showInfoOverlay: boolean;
   private _crosshairOpts: import("../core/types").CrosshairOptions;
   private _sessionGapsOpts: ResolvedSessionGapsOptions;
   /**
@@ -598,6 +599,7 @@ export class CanvasChart implements ChartInstance {
 
     // Info overlay (DOM-based OHLCV + indicator values)
     this._formatInfoOverlay = options?.formatInfoOverlay;
+    this._showInfoOverlay = options?.infoOverlay !== false;
     this._infoOverlay = new InfoOverlay(
       container,
       this._theme,
@@ -1518,8 +1520,8 @@ export class CanvasChart implements ChartInstance {
    *
    * Runtime-capable fields: theme, chartType, volume, fontSize, fontFamily,
    * watermark, showSeriesBadges, seriesBadgeMode, animationDuration,
-   * maxCandles, legend, priceFormatter, timeFormatter, timeZone, width, height,
-   * priceAxisWidth, timeAxisHeight, crosshair, hotkeys, interaction,
+   * maxCandles, legend, infoOverlay, priceFormatter, timeFormatter, timeZone,
+   * width, height, priceAxisWidth, timeAxisHeight, crosshair, hotkeys, interaction,
    * scrollSensitivity, timeScale.sessionGaps, timeScale.rightOffset.
    *
    * Creation-only fields — pixelRatio, locale, formatInfoOverlay — cannot be
@@ -1627,6 +1629,11 @@ export class CanvasChart implements ChartInstance {
         );
         this._wireLegend(this._legendOverlay);
       }
+      this._needsRender = true;
+    }
+
+    if (opts.infoOverlay !== undefined) {
+      this._showInfoOverlay = opts.infoOverlay !== false;
       this._needsRender = true;
     }
 
@@ -1958,7 +1965,8 @@ export class CanvasChart implements ChartInstance {
     const shown =
       this._chartType === "heikinAshi" ? heikinAshiBars(this._data.candles) : this._data.candles;
     this._infoOverlay?.update(
-      result.crosshairIndex,
+      // Without an index it shows the pane titles alone
+      this._showInfoOverlay ? result.crosshairIndex : null,
       shown,
       result.paneRects,
       result.seriesByPane,
