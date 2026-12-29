@@ -5,9 +5,14 @@ All notable changes to `@trendcraft/chart` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.10.0] - 2026-12-30
 
-### Changed — size limits for the next release
+This release fixes how the chart looks and responds: mouse drags, the legend on
+a phone, panes with a hidden indicator, Volume Profile colours and the
+sparkline tooltip. No code needs to change. Volume Profile looks different: its
+bars are now under the candles.
+
+### Changed — bundle size limits
 
 The budget for 0.10.0: the main entry goes from 50 kB to 52 kB, the React
 and Vue wrappers, which include main, from 42 kB to 44 kB, and the headless
@@ -2866,6 +2871,7 @@ Initial public release.
 - `react` (optional, `>=19.0.0`) — required only when using the React wrapper.
 - `vue` (optional, `>=3.3.0`) — required only when using the Vue wrapper.
 
+[0.10.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.10.0
 [0.9.1]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.9.1
 [0.9.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.9.0
 [0.8.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.8.0
