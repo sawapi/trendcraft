@@ -1,6 +1,11 @@
 # Changelog
 
-## [Unreleased]
+## [0.9.0] - 2026-12-30
+
+This release lets `portfolioBacktest` trade all symbols from one account, and
+stops walk-forward analysis from turning down a strategy because it trades
+rarely. Indicators, signals and single-symbol backtests give the same results
+as in 0.8.1.
 
 ### Added — `portfolioBacktest` can trade all symbols from one account
 
