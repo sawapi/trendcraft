@@ -6311,7 +6311,7 @@ const portfolioResult = portfolioBacktest(datasets, deadCrossCondition(5, 25), g
 });
 ```
 
-`portfolioBacktest` backtests each symbol independently against a fixed allocation, unless you set `maxPositions` (below); nothing rebalances. `maxPortfolioDrawdown` is declared but not supported yet, and passing it throws: read `portfolio.maxDrawdown`, or halt live trading with `createPortfolioGuard`.
+`portfolioBacktest` backtests each symbol independently against a fixed allocation, unless you set `maxPositions` (below); nothing rebalances.
 
 ### One Account for All Symbols (`maxPositions`)
 
@@ -6347,10 +6347,21 @@ console.log(result.skippedEntries?.length);  // signals without a slot or cash
 - **`sizing`** works from the account's equity, up to the amount above. A `custom` sizing gets the closed trades of all symbols.
 - **More signals than slots:** `rank` scores each signal on the bar it appears, and the highest score is filled first; `null` and `NaN` come last. Without `rank`, the order of `datasets` decides.
 - **The order of `datasets` can change the result a lot.** On 70 US stocks over ten years, a 5/25 moving average cross with `maxPositions: 3` returned between about 200% and 790%, depending only on the order. Set `rank`, or run the datasets in several orders to see the spread.
-- **`skippedEntries`** lists the signals the account had no slot or cash for: `symbol`, `time` (the bar it would have filled on), `signalTime` and `reason` (`"noSlot"` or `"insufficientCash"`). An entry that `sizing` or `volumeConstraint` turns down is not listed. A condition that stays true signals again on the next bar.
+- **`skippedEntries`** lists the signals the account had no slot or cash for: `symbol`, `time` (the bar it would have filled on), `signalTime` and `reason` (`"noSlot"`, `"insufficientCash"`, or `"drawdown"` for a [halt](#halting-on-drawdown-maxportfoliodrawdown)). An entry that `sizing` or `volumeConstraint` turns down is not listed. A condition that stays true signals again on the next bar.
 - **Order within one timestamp:** exits signalled on the bar before, at the open; entries at the open; stops and targets during the bar (also when the open gaps through them) and exits at the close; entries at the close; and last, positions whose data ends. An exit frees its cash and slot for the entries after it, not for those before.
 - **Different calendars:** a symbol without a bar at some time does not trade then, and counts at its last close. An open position is closed on its symbol's last bar, and the cash is free again.
 - **Not supported:** `tradeOptions.margin` and limit or stop orders (`tradeOptions.orderType`) throw.
+
+#### Halting on Drawdown (`maxPortfolioDrawdown`)
+
+With `maxPortfolioDrawdown: 15`, the account makes no new entry while its current equity is 15% or more below its peak: the starting capital, or the highest point of the equity curve so far. Entries resume once the drawdown is below the limit again, which is also the rule of `createPortfolioGuard` in live trading. It needs `maxPositions`. The signals left out are in `skippedEntries` with the reason `"drawdown"`, also when no slot was free.
+
+The drawdown is checked before the entries at the open, before the entries at the close, and at the end of the bar. Entries at the same moment share one check: the cost of the first does not halt the second.
+
+- **It does not cap the drawdown.** Open positions are kept and exit by their own rules, so losses can grow past the limit. Use `stopLoss` to limit those.
+- **A halt often lasts to the end.** Once every position is closed, the equity no longer moves and cannot recover. `haltedSince` is the time the last halt began, and is unset when the run did not end halted. Check it before comparing returns: such a run opened nothing from then on.
+
+On 12 random sets of 20 US stocks over ten years (`maxPositions: 5`, limits of 10% and 20%, three strategies), 63 of 72 runs ended halted with nothing open. With an RSI 30/60 strategy and a 10% limit, the median maximum drawdown was still 38%.
 
 ### Short Strategy Recipes
 
