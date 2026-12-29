@@ -7,6 +7,9 @@
  * Value Area (VAH/VAL) are highlighted separately so the fair-value band
  * reads at a glance.
  *
+ * The bars draw under the candles; the POC / VAH / VAL lines and their labels
+ * draw over them.
+ *
  * @example
  * ```typescript
  * import { createChart, connectVolumeProfile } from '@trendcraft/chart';
@@ -89,36 +92,36 @@ const DEFAULT_VALUE_AREA_BOUNDS_COLOR = "rgba(100,149,237,0.75)";
 
 // ---- Render ----
 
-function renderVolumeProfile(
-  { ctx, pane, priceScale, fontFamily }: PrimitiveRenderContext,
+/** The largest `volumePercent`, or 0 when there is nothing to draw. */
+function maxVolumePercent(profile: VolumeProfileData): number {
+  let max = 0;
+  for (const lvl of profile.levels) {
+    if (lvl.volumePercent > max) max = lvl.volumePercent;
+  }
+  return max;
+}
+
+/** Width in px of the histogram strip on the right side of the pane. */
+function stripWidth(paneWidth: number, widthFraction = 0.18): number {
+  return widthFraction > 1 ? Math.min(widthFraction, paneWidth) : paneWidth * widthFraction;
+}
+
+/** Bars and the divider, under the candles so they never tint one. */
+function renderBars(
+  { ctx, pane, priceScale }: PrimitiveRenderContext,
   state: VolumeProfileState,
 ): void {
   const {
     profile,
-    widthFraction = 0.18,
+    widthFraction,
     highlightValueArea = true,
-    showPoc = true,
-    showValueAreaBounds = true,
     barColor = DEFAULT_BAR_COLOR,
     valueAreaColor = DEFAULT_VALUE_AREA_COLOR,
-    pocColor = DEFAULT_POC_COLOR,
-    valueAreaBoundsColor = DEFAULT_VALUE_AREA_BOUNDS_COLOR,
   } = state;
 
-  if (profile.levels.length === 0) return;
-
-  // Max percent for normalization. Falls back to any positive value so a
-  // single-level profile still renders.
-  let maxPercent = 0;
-  for (const lvl of profile.levels) {
-    if (lvl.volumePercent > maxPercent) maxPercent = lvl.volumePercent;
-  }
-  if (maxPercent <= 0) return;
-
-  // Reserve a strip on the right side of the pane for the histogram.
-  const reservedWidth =
-    widthFraction > 1 ? Math.min(widthFraction, pane.width) : pane.width * widthFraction;
-  if (reservedWidth <= 0) return;
+  const maxPercent = maxVolumePercent(profile);
+  const reservedWidth = stripWidth(pane.width, widthFraction);
+  if (maxPercent <= 0 || reservedWidth <= 0) return;
   const rightEdge = pane.x + pane.width;
   const stripLeft = rightEdge - reservedWidth;
 
@@ -138,6 +141,34 @@ function renderVolumeProfile(
       ctx.fillRect(rightEdge - barLen, topY, barLen, barHeight);
     }
 
+    // Subtle divider between chart and histogram strip.
+    ctx.strokeStyle = "rgba(128,128,128,0.2)";
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(stripLeft, pane.y);
+    ctx.lineTo(stripLeft, pane.y + pane.height);
+    ctx.stroke();
+  });
+}
+
+/** POC / VAH / VAL lines and labels, over the candles so none hides them. */
+function renderLevels(
+  { ctx, pane, priceScale, fontFamily }: PrimitiveRenderContext,
+  state: VolumeProfileState,
+): void {
+  const {
+    profile,
+    widthFraction,
+    showPoc = true,
+    showValueAreaBounds = true,
+    pocColor = DEFAULT_POC_COLOR,
+    valueAreaBoundsColor = DEFAULT_VALUE_AREA_BOUNDS_COLOR,
+  } = state;
+
+  if (maxVolumePercent(profile) <= 0 || stripWidth(pane.width, widthFraction) <= 0) return;
+  const rightEdge = pane.x + pane.width;
+
+  withPaneClip(ctx, pane, () => {
     // VAH / VAL — boundary lines for the value area. Drawn before POC so a
     // POC that sits exactly on VAH or VAL gets the brighter highlight on top.
     if (showValueAreaBounds) {
@@ -186,14 +217,6 @@ function renderVolumeProfile(
       ctx.textBaseline = "bottom";
       ctx.fillText("POC", rightEdge - 4, pocY - 2);
     }
-
-    // Subtle divider between chart and histogram strip.
-    ctx.strokeStyle = "rgba(128,128,128,0.2)";
-    ctx.lineWidth = 0.5;
-    ctx.beginPath();
-    ctx.moveTo(stripLeft, pane.y);
-    ctx.lineTo(stripLeft, pane.y + pane.height);
-    ctx.stroke();
   });
 }
 
@@ -208,9 +231,10 @@ export function createVolumeProfile(
   return definePrimitive<VolumeProfileState>({
     name: "volumeProfile",
     pane: "main",
-    zOrder: "above",
+    zOrder: "below",
     defaultState: { profile, ...options },
-    render: renderVolumeProfile,
+    render: renderBars,
+    renderAbove: renderLevels,
   });
 }
 

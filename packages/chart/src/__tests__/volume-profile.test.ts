@@ -44,6 +44,12 @@ const mockPane: PaneRect = {
 const makeCtx = (ctx: CanvasRenderingContext2D) =>
   ({ ctx, pane: mockPane, timeScale: mockTs(), priceScale: mockPs() }) as PrimitiveRenderContext;
 
+/** Both passes, in the order the chart runs them. */
+const draw = (plugin: ReturnType<typeof createVolumeProfile>, ctx: CanvasRenderingContext2D) => {
+  plugin.render(makeCtx(ctx), plugin.defaultState);
+  plugin.renderAbove?.(makeCtx(ctx), plugin.defaultState);
+};
+
 const profile: VolumeProfileData = {
   periodLow: 90,
   periodHigh: 110,
@@ -64,13 +70,13 @@ describe("createVolumeProfile", () => {
     const plugin = createVolumeProfile(profile);
     expect(plugin.name).toBe("volumeProfile");
     expect(plugin.pane).toBe("main");
-    expect(plugin.zOrder).toBe("above");
+    expect(plugin.zOrder).toBe("below");
   });
 
   it("renders a bar per level plus POC and VAH/VAL bounds by default", () => {
     const plugin = createVolumeProfile(profile);
     const ctx = mockCtx();
-    plugin.render(makeCtx(ctx), plugin.defaultState);
+    draw(plugin, ctx);
 
     // One fillRect per level.
     expect(ctx.fillRect).toHaveBeenCalledTimes(profile.levels.length);
@@ -81,10 +87,23 @@ describe("createVolumeProfile", () => {
     expect(ctx.fillText).toHaveBeenCalledWith("POC", expect.any(Number), expect.any(Number));
   });
 
+  it("draws the bars in the pass under the candles, the levels in the one over them", () => {
+    const plugin = createVolumeProfile(profile);
+    const under = mockCtx();
+    plugin.render(makeCtx(under), plugin.defaultState);
+    expect(under.fillRect).toHaveBeenCalledTimes(profile.levels.length);
+    expect(under.fillText).not.toHaveBeenCalled();
+
+    const over = mockCtx();
+    plugin.renderAbove?.(makeCtx(over), plugin.defaultState);
+    expect(over.fillRect).not.toHaveBeenCalled();
+    expect(over.fillText).toHaveBeenCalledTimes(3);
+  });
+
   it("omits the POC line when showPoc is false", () => {
     const plugin = createVolumeProfile(profile, { showPoc: false });
     const ctx = mockCtx();
-    plugin.render(makeCtx(ctx), plugin.defaultState);
+    draw(plugin, ctx);
 
     // VAH + VAL + divider remain. POC label gone.
     expect(ctx.stroke).toHaveBeenCalledTimes(3);
@@ -96,7 +115,7 @@ describe("createVolumeProfile", () => {
   it("omits the value-area bounds when showValueAreaBounds is false", () => {
     const plugin = createVolumeProfile(profile, { showValueAreaBounds: false });
     const ctx = mockCtx();
-    plugin.render(makeCtx(ctx), plugin.defaultState);
+    draw(plugin, ctx);
 
     // POC + divider only.
     expect(ctx.stroke).toHaveBeenCalledTimes(2);
@@ -111,7 +130,7 @@ describe("createVolumeProfile", () => {
       showValueAreaBounds: false,
     });
     const ctx = mockCtx();
-    plugin.render(makeCtx(ctx), plugin.defaultState);
+    draw(plugin, ctx);
 
     // Only the divider line, no labels.
     expect(ctx.stroke).toHaveBeenCalledTimes(1);
@@ -125,7 +144,7 @@ describe("createVolumeProfile", () => {
     };
     const plugin = createVolumeProfile(empty);
     const ctx = mockCtx();
-    plugin.render(makeCtx(ctx), plugin.defaultState);
+    draw(plugin, ctx);
 
     expect(ctx.fillRect).not.toHaveBeenCalled();
     expect(ctx.stroke).not.toHaveBeenCalled();
@@ -152,7 +171,7 @@ describe("createVolumeProfile", () => {
   it("draws VAH and VAL lines at the prices reported by the profile", () => {
     const plugin = createVolumeProfile(profile);
     const ctx = mockCtx();
-    plugin.render(makeCtx(ctx), plugin.defaultState);
+    draw(plugin, ctx);
 
     // mockPs: priceToY(p) = 400 - p*2 → vah=105 → 190, val=95 → 210.
     const vahY = 400 - profile.vah * 2;

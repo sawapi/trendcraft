@@ -95,6 +95,7 @@ unfixed bug is a `test.fail` until the bug is fixed.
 | Rendering | Series `lineWidth` / `channelColors` / `markers` reach band, MACD, ichimoku, line | covered by unit tests (`series-config-reaches-renderer.test.ts`) |
 | Rendering | Hidden series keep their pane | covered by unit tests (`pane-teardown.test.ts`) |
 | Rendering | hmmRegime draws; volume-profile levels stay put on scroll | covered (hmmRegime); volume profile by unit tests (`heatmap-series.test.ts`) |
+| Rendering | Volume Profile bars draw under the candles, its lines over them | covered |
 | Pan / zoom | Wheel up zooms in | covered |
 | Pan / zoom | Mouse drag pans | covered |
 | Pan / zoom | A horizontal wheel flick starts a fling | covered |
