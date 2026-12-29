@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import {
   chartBox,
   frames,
@@ -6,6 +6,7 @@ import {
   isMoving,
   logicalRange,
   openChart,
+  scrollbarThumb,
   wheelFlick,
 } from "./helpers";
 
@@ -113,5 +114,106 @@ test.describe("pan and zoom", () => {
     const later = await logicalRange(page);
     await page.mouse.up();
     expect(Math.abs(later.from - held.from)).toBeLessThan(0.01);
+  });
+});
+
+test.describe("a drag that leaves the canvas", () => {
+  /** Add a labelled line; return its legend button's left edge and centre. */
+  async function legendButton(page: Page): Promise<{ left: number; x: number; y: number }> {
+    await page.evaluate(() => {
+      const { chart, candles } = window.__tc;
+      const line = candles.map((c) => ({ time: c.time, value: c.close }));
+      chart.addIndicator(line, { label: "Close line" });
+    });
+    const box = await page.locator(".tc-legend-btn").boundingBox();
+    expect(box).not.toBeNull();
+    const b = box as { x: number; y: number; width: number; height: number };
+    return { left: b.x, x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  }
+
+  const from = async (page: Page) => (await logicalRange(page)).from;
+
+  test("a pan goes on over the legend, and releasing there hides nothing", async ({ page }) => {
+    await openChart(page);
+    const legend = await legendButton(page);
+    await page.mouse.move(legend.x - 300, legend.y);
+    await page.mouse.down();
+    // Measure from the button's edge, so that only the move over it counts.
+    await page.mouse.move(legend.left - 1, legend.y, { steps: 5 });
+    const before = await from(page);
+    await page.mouse.move(legend.x, legend.y, { steps: 5 });
+    await expect.poll(() => from(page)).toBeLessThan(before - 1);
+    await page.mouse.up();
+    await expect(page.locator(".tc-legend-btn")).toHaveAttribute("aria-pressed", "true");
+
+    // Released: moving on does not pan, and the legend still takes clicks.
+    const released = await from(page);
+    await page.mouse.move(legend.x - 200, legend.y, { steps: 5 });
+    await frames(page, 3);
+    expect(await from(page)).toBeCloseTo(released, 3);
+    await page.mouse.click(legend.x, legend.y);
+    await expect(page.locator(".tc-legend-btn")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  /** Leave room above the chart, so that a drag can go out of it. */
+  const roomAbove = (page: Page) =>
+    page.evaluate(() => {
+      document.body.style.paddingTop = "80px";
+    });
+
+  test("a scrollbar drag goes on outside the chart", async ({ page }) => {
+    await openChart(page);
+    await roomAbove(page);
+    const thumb = await scrollbarThumb(page);
+    const { y: top } = await chartBox(page);
+    expect(top).toBeGreaterThan(40);
+    await page.mouse.move(thumb.x, thumb.y);
+    await page.mouse.down();
+    await page.mouse.move(thumb.x - 20, top - 20, { steps: 5 });
+    const before = await from(page);
+    await page.mouse.move(thumb.x - 120, top - 30, { steps: 5 });
+    await expect.poll(() => from(page)).toBeLessThan(before - 10);
+
+    await page.mouse.up();
+    const released = await from(page);
+    await page.mouse.move(thumb.x, thumb.y - 100, { steps: 5 });
+    await frames(page, 3);
+    expect(await from(page)).toBeCloseTo(released, 3);
+  });
+
+  test("a pane divider dragged out of the chart comes back with the pointer", async ({ page }) => {
+    await openChart(page);
+    await roomAbove(page);
+    await page.evaluate(() => {
+      const heights: number[] = [];
+      Object.assign(window, { heights });
+      window.__tc.chart.on("paneResize", (d) => {
+        if (d.paneId === "main") heights.push(d.height);
+      });
+    });
+    const mainHeight = () =>
+      page.evaluate(() => (window as unknown as { heights: number[] }).heights.at(-1) ?? -1);
+    const box = await chartBox(page);
+    const x = box.x + 200;
+    // The cursor tells where the divider is.
+    let y = box.y + box.height / 2;
+    const cursor = () =>
+      page.evaluate(() => (document.querySelector("#chart canvas") as HTMLElement).style.cursor);
+    await page.mouse.move(x, y);
+    while ((await cursor()) !== "ns-resize" && y < box.y + box.height) {
+      y += 2;
+      await page.mouse.move(x, y);
+    }
+    expect(await cursor()).toBe("ns-resize");
+
+    await page.mouse.down();
+    await page.mouse.move(x, y - 20, { steps: 3 });
+    const start = await mainHeight();
+    expect(start).toBeGreaterThan(100);
+    await page.mouse.move(x, box.y - 60, { steps: 10 });
+    expect(await mainHeight()).toBe(30);
+    await page.mouse.move(x, y - 20, { steps: 10 });
+    expect(Math.abs((await mainHeight()) - start)).toBeLessThanOrEqual(1);
+    await page.mouse.up();
   });
 });

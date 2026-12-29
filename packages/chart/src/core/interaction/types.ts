@@ -56,7 +56,8 @@ export type DragState = {
 /** Pane-resize gap drag state — only used by mouse handlers. */
 export type PaneResizeState = {
   gap: number | null;
-  startY: number;
+  /** Where inside the gap it was grabbed: pixels below the upper pane */
+  grabOffset: number;
 };
 
 /** Pan inertia (touch flick + wheel handoff + bounce-back). */

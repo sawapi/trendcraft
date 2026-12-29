@@ -198,9 +198,13 @@ export class LayoutEngine {
     const totalHeight = this._paneRects[gapIndex].height + this._paneRects[gapIndex + 1].height;
     if (totalHeight <= 0) return;
 
-    const newTopHeight = Math.max(30, this._paneRects[gapIndex].height + deltaY);
-    const newBottomHeight = Math.max(30, totalHeight - newTopHeight);
-    const ratio = newTopHeight / (newTopHeight + newBottomHeight);
+    // Each pane keeps 30 px, or half of what the two share when that is less.
+    const min = Math.min(30, totalHeight / 2);
+    const newTopHeight = Math.min(
+      totalHeight - min,
+      Math.max(min, this._paneRects[gapIndex].height + deltaY),
+    );
+    const ratio = newTopHeight / totalHeight;
 
     panes[gapIndex].flex = totalFlex * ratio;
     panes[gapIndex + 1].flex = totalFlex * (1 - ratio);

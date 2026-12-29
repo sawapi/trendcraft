@@ -15,7 +15,30 @@ export function attachMouseHandlers(
 ): () => void {
   const { el, timeScale, panes, scrollbar, gapAtY, resizePanes } = ctx;
 
+  // Whether the running gesture began with a mouse press. The drag state in
+  // `ctx` is shared with touch, whose drags are not ours to end.
+  let mousePressed = false;
+
+  const dividerY = (gap: number) => {
+    const upper = panes()[gap];
+    return upper ? upper.y + upper.height : 0;
+  };
+
+  // Keep the mouse events of a drag on the canvas until the button is
+  // released, also over the legend or outside the chart, where the drag would
+  // otherwise end in a mouseleave. Only for a plain primary press: one that
+  // opens the context menu may never deliver the release.
+  const onPointerDown = (e: PointerEvent) => {
+    if (e.pointerType === "touch" || e.button !== 0 || e.ctrlKey) return;
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      // No such pointer (a scripted event): the drag ends at the canvas edge.
+    }
+  };
+
   const onMouseDown = (e: MouseEvent) => {
+    mousePressed = true;
     // Grabbing the chart stops a running fling, as a finger down does
     // (touch-handler's onTouchStart). Also drop the wheel session's pending
     // velocity, or its settle timer would restart the fling after the press.
@@ -35,7 +58,7 @@ export function attachMouseHandlers(
       const gap = gapAtY(my);
       if (gap !== null) {
         ctx.paneResize.gap = gap;
-        ctx.paneResize.startY = e.clientY;
+        ctx.paneResize.grabOffset = my - dividerY(gap);
         return;
       }
     }
@@ -71,9 +94,11 @@ export function attachMouseHandlers(
     ctx.viewState.mouseY = e.clientY - rect.top;
 
     if (ctx.paneResize.gap !== null && resizePanes) {
-      const delta = e.clientY - ctx.paneResize.startY;
-      resizePanes(ctx.paneResize.gap, delta);
-      ctx.paneResize.startY = e.clientY;
+      // Measured from where the divider is now, not from the last event: past
+      // the panes' minimum height it stays put, and the pointer has to come
+      // back to it before it moves again.
+      const { gap, grabOffset } = ctx.paneResize;
+      resizePanes(gap, ctx.viewState.mouseY - grabOffset - dividerY(gap));
       ctx.onUpdate();
       return;
     }
@@ -128,11 +153,12 @@ export function attachMouseHandlers(
   };
 
   // Shared gesture-end: mouseup AND a mouseleave that interrupts a drag.
-  // Releasing the button outside the canvas never delivers mouseup here, so
-  // without this the drag's grant/overscroll would go unresolved — leaving
+  // An uncaptured drag (see onPointerDown) released outside the canvas never
+  // delivers mouseup here; unsettled, its grant/overscroll would leave
   // a stale envelope (a consumed margin re-enterable without resistance)
   // and, when overscrolled, no bounce-back.
   const endDragGesture = () => {
+    mousePressed = false;
     // Only a gesture that actually MOVED the viewport settles the clamp
     // envelope: a plain click (mousedown+up without movement) or an
     // untouched scrollbar thumb must not dissolve an in-bounds grant. A
@@ -162,6 +188,14 @@ export function attachMouseHandlers(
     ctx.paneResize.gap = null;
   };
 
+  // A move with no button down means the release was lost (it went to a dialog
+  // or another window): end the drag, or it would go on without a button.
+  const onPointerMove = (e: PointerEvent) => {
+    if (e.pointerType !== "mouse" || e.buttons !== 0) return;
+    if (el.hasPointerCapture?.(e.pointerId)) el.releasePointerCapture(e.pointerId);
+    if (mousePressed) endDragGesture();
+  };
+
   const onMouseUp = () => {
     endDragGesture();
   };
@@ -175,12 +209,16 @@ export function attachMouseHandlers(
     ctx.onUpdate();
   };
 
+  el.addEventListener("pointerdown", onPointerDown);
+  el.addEventListener("pointermove", onPointerMove);
   el.addEventListener("mousedown", onMouseDown);
   el.addEventListener("mousemove", onMouseMove);
   el.addEventListener("mouseup", onMouseUp);
   el.addEventListener("mouseleave", onMouseLeave);
 
   return () => {
+    el.removeEventListener("pointerdown", onPointerDown);
+    el.removeEventListener("pointermove", onPointerMove);
     el.removeEventListener("mousedown", onMouseDown);
     el.removeEventListener("mousemove", onMouseMove);
     el.removeEventListener("mouseup", onMouseUp);
