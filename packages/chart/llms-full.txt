@@ -230,6 +230,16 @@ the dates and the scrollbar. It is now one row at the top, as on a wider
 screen, that scrolls sideways when it does not fit. While the crosshair readout
 takes several lines, the legend moves below it.
 
+### Fixed — Volume Profile bars tinted the candles
+
+`connectVolumeProfile()` and `createVolumeProfile()` drew their
+semi-transparent bars over the candles and the indicator lines, which muddied
+their colours. The bars now draw under them. The POC / VAH / VAL lines and
+labels stay on top. To keep the old look, pass
+`{ ...createVolumeProfile(profile, options), zOrder: "above" }` to
+`chart.registerPrimitive()` in place of `connectVolumeProfile()`, and again
+for each new profile.
+
 ## [0.9.1] - 2026-12-28
 
 This release fixes custom renderers and primitives: a renderer's `priceRange`
@@ -4287,7 +4297,7 @@ Tree-shakeable visualization primitives bundled with the library:
 | `createTradeAnalysis` / `connectTradeAnalysis` | MFE/MAE, holding period, streak annotations for backtest results |
 | `createSessionZones` / `connectSessionZones` | Session backgrounds (Asian/London/NY). The shading draws under the candles and the zone labels over them |
 | `createAndrewsPitchfork` / `connectAndrewsPitchfork` | Andrew's Pitchfork — median line + upper/lower handles from three swing anchors, extending forward |
-| `createVolumeProfile` / `connectVolumeProfile` | Horizontal volume-by-price histogram along the right edge, with highlighted Value Area and dashed POC line |
+| `createVolumeProfile` / `connectVolumeProfile` | Horizontal volume-by-price histogram along the right edge, with highlighted Value Area. The bars draw under the candles and the dashed POC / VAH / VAL lines and labels over them |
 | `createMarketProfile` / `connectMarketProfile` | TPO (Time Price Opportunity) market profile — one time-at-price histogram per session, drawn over that session's bars, with Value Area and POC. The rows draw under the candles and the POC / VAH / VAL lines and labels over them |
 | `createPricePatterns` / `connectPricePatterns` | Chart pattern outlines (double top/bottom, head & shoulders, triangles, etc.). A head-and-shoulders neckline runs through its two troughs (peaks, for the inverse) to the breakout bar; a pattern with `confirmed: false` is drawn faded. `filterPricePatterns` narrows a `PricePatternSignal[]` set before connecting |
 | `createSqueezeDots` / `connectSqueezeDots` | Squeeze dots along the pane baseline: red on squeeze bars, green on the bar the squeeze releases. Takes a per-bar state (`{ time, value: boolean }`, e.g. Bollinger Bands inside Keltner) or squeeze events such as `bollingerSqueeze()` output, which get no release dots (see `SqueezeDotsInput`) |
@@ -5064,7 +5074,7 @@ const srZones = definePrimitive<SrState>({
 chart.registerPrimitive(srZones);
 ```
 
-A `'below'` primitive draws under the candles, so a bar covers whatever it draws at the bar's prices. Put the parts that must stay readable — lines, labels, markers — in `renderAbove`, which runs with the `'above'` primitives. The fill stays a background and the annotations stay visible. The built-in S/R Confluence, SMC, Regime Heatmap, Session Zones and Market Profile layers are split the same way.
+A `'below'` primitive draws under the candles, so a bar covers whatever it draws at the bar's prices. Put the parts that must stay readable — lines, labels, markers — in `renderAbove`, which runs with the `'above'` primitives. The fill stays a background and the annotations stay visible. The built-in S/R Confluence, SMC, Regime Heatmap, Session Zones, Volume Profile and Market Profile layers are split the same way.
 
 To update the primitive's state after registration, call `registerPrimitive` again with the same `name` — the chart replaces the state. Or use the update function:
 

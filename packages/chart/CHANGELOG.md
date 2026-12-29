@@ -39,6 +39,16 @@ the dates and the scrollbar. It is now one row at the top, as on a wider
 screen, that scrolls sideways when it does not fit. While the crosshair readout
 takes several lines, the legend moves below it.
 
+### Fixed — Volume Profile bars tinted the candles
+
+`connectVolumeProfile()` and `createVolumeProfile()` drew their
+semi-transparent bars over the candles and the indicator lines, which muddied
+their colours. The bars now draw under them. The POC / VAH / VAL lines and
+labels stay on top. To keep the old look, pass
+`{ ...createVolumeProfile(profile, options), zOrder: "above" }` to
+`chart.registerPrimitive()` in place of `connectVolumeProfile()`, and again
+for each new profile.
+
 ## [0.9.1] - 2026-12-28
 
 This release fixes custom renderers and primitives: a renderer's `priceRange`
