@@ -1,5 +1,7 @@
 # Changelog
 
+## [Unreleased]
+
 ## [0.9.0] - 2026-12-30
 
 This release lets `portfolioBacktest` trade all symbols from one account, and
