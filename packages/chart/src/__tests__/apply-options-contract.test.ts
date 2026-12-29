@@ -328,6 +328,7 @@ describe("applyOptions — every ChartOptions key is applied or warned", () => {
     timeZone: { value: "UTC", outcome: "applied" },
     watermark: { value: "WM", outcome: "applied" },
     legend: { value: false, outcome: "applied" },
+    infoOverlay: { value: false, outcome: "applied" },
     volume: { value: false, outcome: "applied" },
     showSeriesBadges: { value: true, outcome: "applied" },
     seriesBadgeMode: { value: "visible", outcome: "applied" },

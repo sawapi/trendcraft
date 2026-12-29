@@ -20,8 +20,8 @@ chromium`).
 - `fixture/` — `index.html` mounts a chart built from `src/` (not `dist/`)
   with deterministic candles and exposes it as `window.__tc`
   (`chart`, `candles`, `events`, `ready`). Query params: `?bars=N`,
-  `?volume=0`, `?sessionGaps=1` (time-proportional layout; intraday data
-  then uses the two-row time axis). `sparkline.html` is an empty page with
+  `?volume=0`, `?infoOverlay=0`, `?sessionGaps=1` (time-proportional layout;
+  intraday data then uses the two-row time axis). `sparkline.html` is an empty page with
   the sparkline API on `window.__spark`; specs build the canvases, and its
   `.fluid` class is a stylesheet-sized canvas.
 - `specs/*.e2e.ts` — the tests. `helpers.ts` holds `openChart`,
@@ -106,6 +106,7 @@ unfixed bug is a `test.fail` until the bug is fixed.
 | Pan / zoom | Scrollbar thumb stays inside the track | covered by unit tests (`scrollbar-geometry.test.ts`) |
 | Crosshair | Pointer move emits `crosshairMove` with the bar index | covered |
 | Crosshair | Over the empty margin, one `crosshairMove` with no candle (pane kept) | covered |
+| Crosshair | `infoOverlay: false` hides the readout values and keeps the pane titles | covered |
 | Touch | Lifting one finger after a pinch leaves the other able to pan | covered |
 | Legend | On a narrow screen: one row clear of the time axis, swiped sideways, below a readout of several lines, with a whole focus ring | covered |
 | Animation | An animation started from another's `onDone` runs | covered |
