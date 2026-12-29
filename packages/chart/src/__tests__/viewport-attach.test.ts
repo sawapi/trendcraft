@@ -176,6 +176,51 @@ describe("Viewport.attach() — mouse pan", () => {
     expect(s.vp.state.activePaneId).toBe(null);
   });
 
+  it("captures the pointer on a plain primary press only", () => {
+    const capture = vi.fn();
+    s.el.setPointerCapture = capture;
+    const press = (init: PointerEventInit) =>
+      s.el.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 7, ...init }));
+    press({ pointerType: "mouse", button: 2 });
+    press({ pointerType: "mouse", button: 0, ctrlKey: true });
+    press({ pointerType: "touch", button: 0 });
+    expect(capture).not.toHaveBeenCalled();
+    press({ pointerType: "mouse", button: 0 });
+    expect(capture.mock.calls).toEqual([[7]]);
+
+    s.detach();
+    press({ pointerType: "mouse", button: 0 });
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it("still drags when the pointer cannot be captured", () => {
+    s.el.setPointerCapture = () => {
+      throw new Error("NotFoundError");
+    };
+    s.el.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 7, pointerType: "mouse" }));
+    const before = s.ts.startIndex;
+    fireMouse(s.el, "mousedown", 400, 200);
+    fireMouse(s.el, "mousemove", 350, 200);
+    expect(s.ts.startIndex).toBeGreaterThan(before);
+  });
+
+  it("ends a drag whose release was lost", () => {
+    fireMouse(s.el, "mousedown", 400, 200);
+    fireMouse(s.el, "mousemove", 380, 200);
+    const move = (init: PointerEventInit) =>
+      s.el.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", ...init }));
+    move({ buttons: 1 });
+    expect(s.vp.state.isDragging).toBe(true);
+    move({ buttons: 0 });
+    expect(s.vp.state.isDragging).toBe(false);
+
+    // A mouse moving during a touch pan leaves the pan alone.
+    fireTouch(s.el, "touchstart", [makeTouch(400, 200)]);
+    expect(s.vp.state.isDragging).toBe(true);
+    move({ buttons: 0 });
+    expect(s.vp.state.isDragging).toBe(true);
+  });
+
   it("updates crosshair and activePane on move (no drag)", () => {
     fireMouse(s.el, "mousemove", 200, 100);
     expect(s.vp.state.activePaneId).toBe("main");

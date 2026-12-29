@@ -45,6 +45,14 @@ describe("Pane Resize", () => {
     }
   });
 
+  it.each([9999, -9999])("a large move (%i px) leaves both panes the minimum height", (delta) => {
+    const le = new LayoutEngine();
+    le.setDimensions(800, 600, 60, 24);
+    le.resizePanes(0, delta);
+    const heights = le.paneRects.slice(0, 2).map((r) => r.height);
+    expect(Math.min(...heights)).toBe(30);
+  });
+
   it("resizePanes ignores invalid gap index", () => {
     const le = new LayoutEngine();
     le.setDimensions(800, 600, 60, 24);

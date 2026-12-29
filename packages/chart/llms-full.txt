@@ -205,6 +205,16 @@ and Vue wrappers, which include main, from 42 kB to 44 kB, and the headless
 entry from 13.5 kB to 14 kB. At 0.9.0 main and headless were each within
 0.1 kB of their limits. The other entries keep their limits.
 
+### Fixed — a drag stopped when the pointer crossed the legend
+
+Dragging the chart, its scrollbar or a pane divider with the mouse ended as
+soon as the pointer passed over the legend or left the chart. The drag now
+goes on until the button is released, wherever the pointer is.
+
+A pane divider dragged past the smallest pane height stays at that limit until
+the pointer comes back to it. Before, it moved back as soon as the pointer
+turned around, and one large move could squeeze a pane below the limit.
+
 ## [0.9.1] - 2026-12-28
 
 This release fixes custom renderers and primitives: a renderer's `priceRange`

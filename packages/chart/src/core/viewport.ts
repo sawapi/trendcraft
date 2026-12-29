@@ -272,7 +272,7 @@ export class Viewport {
       },
       viewState: this._state,
       drag: this._drag,
-      paneResize: { gap: null, startY: 0 },
+      paneResize: { gap: null, grabOffset: 0 },
       pan: { velocity: 0, raf: null, lastTouchX: 0, lastTouchMoveTime: 0 },
       zoom: { velocity: 0, raf: null, lastTime: 0, anchorX: null },
       wheel: { dir: null, timer: null, panVelocity: 0, lastPanTime: 0, viewportMutated: false },
