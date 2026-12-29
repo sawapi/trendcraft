@@ -490,7 +490,7 @@ export function createSparklineGroup(groupOpts: SparklineGroupOptions): Sparklin
       tooltip.hide();
       return;
     }
-    tooltip.show(ev.clientX, ev.clientY, hoverConfig.format(payload));
+    tooltip.show(ev.clientX, ev.clientY, hoverConfig.format(payload), canvasEl);
   };
   const onLeave = () => tooltip?.hide();
 

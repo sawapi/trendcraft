@@ -49,6 +49,16 @@ labels stay on top. To keep the old look, pass
 `chart.registerPrimitive()` in place of `connectVolumeProfile()`, and again
 for each new profile.
 
+### Fixed — the sparkline tooltip was cut off, or showed an old value
+
+Near the left, right or top edge of the window, part of the tooltip was
+outside it. The tooltip now stays inside, and goes below the pointer when there
+is no room above.
+
+Scrolling the page or a table with the pointer at rest left the tooltip with
+the value of a sparkline that had moved away. It now goes away when a scroll
+moves its sparkline, and comes back with the next pointer move.
+
 ## [0.9.1] - 2026-12-28
 
 This release fixes custom renderers and primitives: a renderer's `priceRange`
