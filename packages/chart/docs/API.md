@@ -503,6 +503,8 @@ type SeriesUpdateOptions = {
 
 `update(point)` places the point by its `time`: it replaces the point the series has at that time, or follows the last point when newer. A candle the series skipped is left empty, so the point lands on the candle with its time. A point after the last candle waits for its bar, and a newer one after the last candle takes its place, so a series holds at most one such point; when the next candle arrives with another time, the waiting point is dropped. A point at an earlier time the series has no point for, or at a time between two candles, is ignored.
 
+`setVisible(false)`, like a click on the legend row, hides the series but keeps its place: a pane whose every series is hidden keeps its height and its title, dimmed, and shows no scale, reference lines or crosshair value. The price and volume panes, the equity pane of a backtest and a pane that a primitive names as its own (not `pane: "all"`) keep their scale. Use `remove()` to take the pane away with its last series.
+
 ## `Drawing` types
 
 `Drawing` is a discriminated union. Every drawing has `id`, `type`, and optional `color` / `lineWidth`.

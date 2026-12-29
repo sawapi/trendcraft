@@ -1956,7 +1956,13 @@ export class CanvasChart implements ChartInstance {
     // the bars on screen; crosshairMove events keep the real candle.
     const shown =
       this._chartType === "heikinAshi" ? heikinAshiBars(this._data.candles) : this._data.candles;
-    this._infoOverlay?.update(result.crosshairIndex, shown, result.paneRects, result.seriesByPane);
+    this._infoOverlay?.update(
+      result.crosshairIndex,
+      shown,
+      result.paneRects,
+      result.seriesByPane,
+      result.hiddenByPane,
+    );
     // The legend rows change only with the series (any change to them bumps
     // the data version) or the volume pane; the theme rebuilds them itself.
     const legendKey = this._data.version * 2 + (this._layout.hasPane("volume") ? 1 : 0);

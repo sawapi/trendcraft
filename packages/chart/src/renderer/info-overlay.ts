@@ -11,6 +11,7 @@ import { type ChartLocale, DEFAULT_LOCALE } from "../core/i18n";
 import type { RendererRegistry } from "../core/renderer-registry";
 import { defaultRegistry } from "../core/series-registry";
 import type { CandleData, InfoOverlayData, PaneRect, ThemeColors } from "../core/types";
+import { HIDDEN_TITLE_OPACITY } from "./overlay-renderer";
 import { seriesColor } from "./series-color";
 
 export class InfoOverlay {
@@ -90,6 +91,8 @@ export class InfoOverlay {
     candles: readonly CandleData[],
     paneRects: readonly PaneRect[],
     seriesByPane: Map<string, InternalSeries[]>,
+    /** Panes whose every series is hidden: they keep a dimmed title */
+    hiddenByPane?: Map<string, InternalSeries[]>,
   ): void {
     const hasIndex = index !== null && index >= 0 && index < candles.length;
 
@@ -161,12 +164,10 @@ export class InfoOverlay {
       el.style.top = `${pane.y + 6}px`;
       el.style.left = "4px";
 
-      const paneHtml = this.buildPaneHtml(
-        pane.id,
-        seriesByPane,
-        hasIndex ? (index as number) : null,
-        candles,
-      );
+      const hidden = hiddenByPane?.get(pane.id);
+      const paneHtml = hidden
+        ? `<span style="opacity:${HIDDEN_TITLE_OPACITY}">${this.seriesLabels(hidden)}</span>`
+        : this.buildPaneHtml(pane.id, seriesByPane, hasIndex ? (index as number) : null, candles);
       if (paneHtml !== this._lastPaneHtml.get(pane.id)) {
         el.innerHTML = paneHtml;
         this._lastPaneHtml.set(pane.id, paneHtml);
@@ -211,15 +212,18 @@ export class InfoOverlay {
     }
 
     if (index === null) {
-      // Labels only
-      return paneSeries
-        .map((s) => this.seriesLabel(s))
-        .filter(Boolean)
-        .join("&nbsp;&nbsp;");
+      return this.seriesLabels(paneSeries);
     }
     // Labels + values
     return paneSeries
       .map((s) => this.formatSeriesValue(s, index))
+      .filter(Boolean)
+      .join("&nbsp;&nbsp;");
+  }
+
+  private seriesLabels(series: readonly InternalSeries[]): string {
+    return series
+      .map((s) => this.seriesLabel(s))
       .filter(Boolean)
       .join("&nbsp;&nbsp;");
   }

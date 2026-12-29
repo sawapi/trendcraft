@@ -48,10 +48,11 @@ export type PriceAxisOptions = {
 /**
  * Render the price axis for a pane.
  * Supports both left and right positioning for dual-scale panes.
+ * A `null` scale draws the axis area and its border, without ticks.
  */
 export function renderPriceAxis(
   ctx: CanvasRenderingContext2D,
-  priceScale: PriceScale,
+  priceScale: PriceScale | null,
   x: number,
   y: number,
   width: number,
@@ -66,11 +67,6 @@ export function renderPriceAxis(
   const opts: PriceAxisOptions = typeof options === "string" ? { position: options } : options;
   const position = opts.position ?? "right";
   const maxTicks = Math.max(2, opts.maxTicks ?? 6);
-  const ticks = priceScale.getTicks(maxTicks);
-  // Without a formatter from the caller, every tick label gets the decimals
-  // the tick step needs, or on a log axis its own digits. A caller's own
-  // formatter is used as given.
-  const formatTick = priceFormatter ?? tickPriceFormatter(ticks, priceScale.mode === "log");
 
   // Suppress labels too close to pane edges (avoids visual collision with the
   // adjacent pane's edge label) or overlapping foreground labels like the
@@ -99,6 +95,13 @@ export function renderPriceAxis(
     ctx.lineTo(x, y + height);
   }
   ctx.stroke();
+
+  if (!priceScale) return;
+  const ticks = priceScale.getTicks(maxTicks);
+  // Without a formatter from the caller, every tick label gets the decimals
+  // the tick step needs, or on a log axis its own digits. A caller's own
+  // formatter is used as given.
+  const formatTick = priceFormatter ?? tickPriceFormatter(ticks, priceScale.mode === "log");
 
   // Tick labels. Near pane edges, flip the baseline to "top" / "bottom" so
   // the label nudges inward instead of being clipped or hidden — important
@@ -327,7 +330,8 @@ function renderTwoRowAxis(
  */
 export function renderGrid(
   ctx: CanvasRenderingContext2D,
-  priceScale: PriceScale,
+  /** `null` draws the vertical lines only */
+  priceScale: PriceScale | null,
   x: number,
   y: number,
   width: number,
@@ -339,19 +343,19 @@ export function renderGrid(
   /** Times of the slots after the last candle, as for `renderTimeAxis` */
   future: readonly number[] = [],
 ): void {
-  const ticks = priceScale.getTicks(Math.max(2, maxTicks ?? 6));
-
   ctx.strokeStyle = theme.grid;
   ctx.lineWidth = 1;
 
   // Horizontal grid lines
-  for (const tick of ticks) {
-    const tickY = Math.round(priceScale.priceToY(tick) + y) + 0.5;
-    if (tickY < y || tickY > y + height) continue;
-    ctx.beginPath();
-    ctx.moveTo(x, tickY);
-    ctx.lineTo(x + width, tickY);
-    ctx.stroke();
+  if (priceScale) {
+    for (const tick of priceScale.getTicks(Math.max(2, maxTicks ?? 6))) {
+      const tickY = Math.round(priceScale.priceToY(tick) + y) + 0.5;
+      if (tickY < y || tickY > y + height) continue;
+      ctx.beginPath();
+      ctx.moveTo(x, tickY);
+      ctx.lineTo(x + width, tickY);
+      ctx.stroke();
+    }
   }
 
   // Vertical grid lines (aligned with time axis labels)

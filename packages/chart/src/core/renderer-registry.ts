@@ -135,6 +135,14 @@ export class RendererRegistry {
     return result;
   }
 
+  /**
+   * Whether a primitive names this pane as its own (`"all"` does not count).
+   * @internal
+   */
+  hasPrimitiveFor(paneId: string): boolean {
+    return [...this._primitives.values()].some((p) => p.plugin.pane === paneId);
+  }
+
   /** Check if any renderers or primitives are registered */
   get isEmpty(): boolean {
     return this._renderers.size === 0 && this._primitives.size === 0;

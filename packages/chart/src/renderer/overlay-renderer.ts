@@ -255,6 +255,9 @@ export function renderTimeframeOverlays(
   ctx.restore();
 }
 
+/** Opacity of the title of a pane whose series are all hidden */
+export const HIDDEN_TITLE_OPACITY = 0.5;
+
 /**
  * Render pane titles (label text in top-left of each subchart pane).
  */
@@ -290,14 +293,17 @@ export function renderPaneTitles(
     }
 
     // Render each series label in its own color, matching the DOM InfoOverlay.
-    const paneSeries = dataLayer.getSeriesForPane(pane.id);
-    for (const s of paneSeries) {
+    // With all of them hidden, the pane keeps its title dimmed.
+    const hidden = dataLayer.getHiddenPaneSeries(pane.id);
+    if (hidden.length > 0) ctx.globalAlpha = HIDDEN_TITLE_OPACITY;
+    for (const s of hidden.length > 0 ? hidden : dataLayer.getSeriesForPane(pane.id)) {
       const label = s.config.label;
       if (!label) continue;
       ctx.fillStyle = seriesColor(s.config, theme, s._rule);
       ctx.fillText(label, x, y);
       x += ctx.measureText(label).width + GAP;
     }
+    ctx.globalAlpha = 1;
   }
 }
 

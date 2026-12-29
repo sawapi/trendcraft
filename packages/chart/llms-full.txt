@@ -215,6 +215,14 @@ A pane divider dragged past the smallest pane height stays at that limit until
 the pointer comes back to it. Before, it moved back as soon as the pointer
 turned around, and one large move could squeeze a pane below the limit.
 
+### Fixed — a pane with its indicator hidden kept a scale for nothing
+
+Hiding the only indicator of a pane, from the legend or with `setVisible()`,
+left reference lines and a made-up 0–100 scale in a pane without a title. The
+pane now keeps its place and its title, dimmed, and shows no scale, reference
+lines or crosshair value until an indicator in it is shown again. A pane that a
+primitive names as its own keeps its scale.
+
 ## [0.9.1] - 2026-12-28
 
 This release fixes custom renderers and primitives: a renderer's `priceRange`
@@ -4040,6 +4048,8 @@ type SeriesUpdateOptions = {
 ```
 
 `update(point)` places the point by its `time`: it replaces the point the series has at that time, or follows the last point when newer. A candle the series skipped is left empty, so the point lands on the candle with its time. A point after the last candle waits for its bar, and a newer one after the last candle takes its place, so a series holds at most one such point; when the next candle arrives with another time, the waiting point is dropped. A point at an earlier time the series has no point for, or at a time between two candles, is ignored.
+
+`setVisible(false)`, like a click on the legend row, hides the series but keeps its place: a pane whose every series is hidden keeps its height and its title, dimmed, and shows no scale, reference lines or crosshair value. The price and volume panes, the equity pane of a backtest and a pane that a primitive names as its own (not `pane: "all"`) keep their scale. Use `remove()` to take the pane away with its last series.
 
 ## `Drawing` types
 
