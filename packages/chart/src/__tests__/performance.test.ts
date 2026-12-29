@@ -36,32 +36,22 @@ function generateLineData(count: number): DataPoint<number>[] {
 /**
  * Timing policy. These tests catch a gross regression, such as an
  * accidental O(n^2) loop, not a constant-factor drift: that needs a benchmark.
- * The budgets leave wide headroom on a developer machine, but shared CI runners
- * run this file alongside the other test files and swing by far more: LTTB on
- * 100k points takes ~2ms locally and has measured 57ms on CI (when it ran
- * Node 20) against a 50ms budget, for a change that did not touch the chart.
- * So on CI every budget is multiplied by CI_SLACK.
+ * The budgets leave wide headroom on a developer machine and on CI alike.
  *
- * CI now runs this file alone, in its own step after the other tests
- * (`pnpm test:perf`), and prints each measured time. Once those numbers have
- * been collected over some runs, CI_SLACK can be narrowed to fit them.
+ * CI runs this file alone, in its own step after the other tests
+ * (`pnpm test:perf`): next to the other test files the same code has measured
+ * several times slower there. It also prints each measured time, so read
+ * those numbers from several runs before changing a budget.
  */
 const IN_CI = Boolean(process.env.CI && process.env.CI !== "false");
-const CI_SLACK = IN_CI ? 3 : 1;
 
-/** A time budget in ms, widened on CI (see CI_SLACK). */
-function budget(ms: number): number {
-  return ms * CI_SLACK;
-}
-
-/** Each test's measured time against its limit (budget x CI_SLACK), printed on CI. */
+/** Each test's measured time against its budget, printed on CI. */
 const measured: { test: string; ms: number; budgetMs: number }[] = [];
 
 /** Assert that `ms` is under the budget, and record it for the CI report. */
 function expectWithin(ms: number, budgetMs: number): void {
-  const limit = budget(budgetMs);
-  measured.push({ test: expect.getState().currentTestName ?? "", ms, budgetMs: limit });
-  expect(ms).toBeLessThan(limit);
+  measured.push({ test: expect.getState().currentTestName ?? "", ms, budgetMs });
+  expect(ms).toBeLessThan(budgetMs);
 }
 
 afterAll(() => {
@@ -69,7 +59,7 @@ afterAll(() => {
   const rows = measured.map(
     (m) => `${m.ms.toFixed(2).padStart(9)} ms / ${String(m.budgetMs).padStart(5)} ms  ${m.test}`,
   );
-  console.log(`Chart performance (measured / limit on CI):\n${rows.join("\n")}`);
+  console.log(`Chart performance (measured / budget):\n${rows.join("\n")}`);
 });
 
 /** Run fn multiple times and return the median elapsed ms (avoids JIT warm-up outliers) */
