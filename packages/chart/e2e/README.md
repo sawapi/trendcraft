@@ -47,7 +47,7 @@ chromium`).
 - Pixel checks sample colours or coverage rather than comparing full
   screenshots, so they survive font and antialiasing differences between
   machines.
-- A known, unfixed bug is written as `test.fail(...)` naming its ops issue.
+- A known, unfixed bug is written as `test.fail(...)` with a comment on the cause.
   When the fix lands the test starts passing, Playwright reports that as a
   failure, and the fix PR drops `.fail`.
 - A `test.fail` must not be able to fail before the assertion that names the
@@ -113,5 +113,6 @@ unfixed bug is a `test.fail` until the bug is fixed.
 | Axis | The axis and crosshair label read the `timeZone` option, identically in any browser zone | covered |
 | Sizing | A zero-width data area does not lose the live edge | covered |
 | Rendering | A theme or series colour cannot inject CSS into the legend or info overlay | covered |
+| Sparkline | The hover tooltip stays inside the window, and goes away when a scroll moves its sparkline | covered |
 | Sparkline | Re-attach keeps its CSS size (bitmap does not grow) | covered by unit tests (`sparkline-hidden.test.ts`) |
 | Sparkline | A CSS-sized canvas follows its container; one sized by its bitmap keeps its CSS size at any DPR, hidden or not | covered |

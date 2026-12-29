@@ -9,7 +9,8 @@
  * dark default.
  */
 export type Tooltip = {
-  show(x: number, y: number, text: string): void;
+  /** Show `text` at a pointer position (viewport px) over `target`. */
+  show(x: number, y: number, text: string, target: Element): void;
   hide(): void;
   destroy(): void;
 };
@@ -37,21 +38,47 @@ export function createTooltip(): Tooltip {
     "white-space: nowrap",
     "z-index: 99999",
     "display: none",
-    "transform: translate(-50%, -100%)",
   ].join(";");
   document.body.appendChild(el);
 
+  let shownOver: { target: Element; left: number; top: number } | null = null;
+
+  const hide = () => {
+    el.style.display = "none";
+    shownOver = null;
+    window.removeEventListener("scroll", onScroll, true);
+  };
+
+  // A scroll may send no mousemove, so the text would stay while another
+  // sparkline moves under the pointer. Scrolls elsewhere on the page do not
+  // move the target and leave the tooltip alone.
+  const onScroll = () => {
+    if (!shownOver) return;
+    const { left, top } = shownOver.target.getBoundingClientRect();
+    if (left !== shownOver.left || top !== shownOver.top) hide();
+  };
+
   return {
-    show(x, y, text) {
+    show(x, y, text, target) {
       el.textContent = text;
-      el.style.left = `${x}px`;
-      el.style.top = `${y - 8}px`;
       el.style.display = "block";
+      // Above the pointer and centred on it, but inside the window: moved
+      // sideways at the left and right edges, below the pointer at the top
+      // unless the window is too low for that.
+      const { width, height } = el.getBoundingClientRect();
+      const { clientWidth, clientHeight } = document.documentElement;
+      const maxLeft = clientWidth - width;
+      const above = y - 8 - height;
+      const below = y + 20;
+      el.style.left = `${Math.max(0, Math.min(x - width / 2, maxLeft))}px`;
+      el.style.top = `${above < 0 && below + height <= clientHeight ? below : Math.max(0, above)}px`;
+      const rect = target.getBoundingClientRect();
+      shownOver = { target, left: rect.left, top: rect.top };
+      window.addEventListener("scroll", onScroll, true);
     },
-    hide() {
-      el.style.display = "none";
-    },
+    hide,
     destroy() {
+      hide();
       if (el.parentNode) el.parentNode.removeChild(el);
     },
   };
