@@ -96,6 +96,52 @@ export function testWindowTaxCarry(
   return {};
 }
 
+/** How the test periods of a walk-forward ended, see {@link countTestPeriods}. */
+export type TestPeriodCount = {
+  total: number;
+  /** Periods with at least one trade */
+  traded: number;
+  /** Periods with a positive return */
+  profitable: number;
+  /** `profitable / traded` (0-1), or 0 when none traded */
+  profitableRatio: number;
+  /** Whether at least half of the periods traded */
+  enoughTraded: boolean;
+};
+
+/**
+ * Count the test periods that traded and that made a profit.
+ *
+ * A period without a trade returns 0. That is no loss, only no evidence, so it
+ * stays out of the profitable share. When fewer than half of the periods
+ * traded, the share rests on too little to recommend anything by.
+ */
+export function countTestPeriods(
+  periods: readonly { outOfSampleMetrics: Record<OptimizationMetric, number> }[],
+): TestPeriodCount {
+  const total = periods.length;
+  // Results built or stored without a trade count are taken as traded.
+  const traded = periods.filter((p) => p.outOfSampleMetrics.tradeCount !== 0).length;
+  const profitable = periods.filter((p) => p.outOfSampleMetrics.returns > 0).length;
+  return {
+    total,
+    traded,
+    profitable,
+    profitableRatio: traded > 0 ? profitable / traded : 0,
+    enoughTraded: traded > 0 && traded * 2 >= total,
+  };
+}
+
+/** The profitable share in words, for a recommendation's reason */
+export function describeProfitable({ profitableRatio, traded }: TestPeriodCount): string {
+  return `${(profitableRatio * 100).toFixed(0)}% of the ${traded} ${traded === 1 ? "period" : "periods"} that traded were profitable`;
+}
+
+/** The reason given when `enoughTraded` is false */
+export function describeTooFewTrades({ total, traded }: TestPeriodCount): string {
+  return `Not enough trades to judge: only ${traded} of ${total} test periods traded. Use longer test periods, or a strategy that trades more often.`;
+}
+
 // A Record keyed by the union makes the compiler reject a missing metric: a
 // key omitted from the averaging is never set, so aggregate[key] reads back
 // undefined and any run optimised on it (e.g. "mar") silently collapses

@@ -13,6 +13,7 @@ import { mulberry32 } from "../core/random";
 import { DEFAULT_BACKTEST_CAPITAL } from "../optimization/constants";
 import { runMonteCarloSimulation } from "../optimization/monte-carlo";
 import { walkForwardAnalysis } from "../optimization/walkforward";
+import { countTestPeriods } from "../optimization/walkforward-shared";
 import type { BacktestOptions, BacktestResult, NormalizedCandle } from "../types";
 import type { Condition } from "../types/backtest";
 import type { ParameterRange } from "../types/optimization";
@@ -335,6 +336,16 @@ function scoreWalkForward(
       };
     }
 
+    const count = countTestPeriods(wf.periods);
+    if (!count.enoughTraded) {
+      return {
+        name: "Walk-Forward Efficiency",
+        score: 50,
+        weight: 0.25,
+        detail: `Only ${count.traded} of ${count.total} test periods traded`,
+      };
+    }
+
     // WF Efficiency = OOS performance / IS performance
     const isReturn = wf.aggregateMetrics.avgInSample.returns;
     const oosReturn = wf.aggregateMetrics.avgOutOfSample.returns;
@@ -343,10 +354,8 @@ function scoreWalkForward(
     // efficiency > 0.5 is good, > 0.8 is excellent
     const efficiencyScore = Math.max(0, Math.min(100, efficiency * 125));
 
-    // OOS profitability
-    const oosProfitable = wf.periods.filter((p) => p.outOfSampleMetrics.returns > 0).length;
-    const oosProfitRate = oosProfitable / wf.periods.length;
-    const profitScore = oosProfitRate * 100;
+    // OOS profitability, among the periods that traded
+    const profitScore = count.profitableRatio * 100;
 
     const score = efficiencyScore * 0.6 + profitScore * 0.4;
 
@@ -354,7 +363,7 @@ function scoreWalkForward(
       name: "Walk-Forward Efficiency",
       score: Math.round(Math.max(0, Math.min(100, score)) * 10) / 10,
       weight: 0.25,
-      detail: `WF Efficiency: ${(efficiency * 100).toFixed(0)}%, OOS Profitable: ${oosProfitable}/${wf.periods.length}`,
+      detail: `WF Efficiency: ${(efficiency * 100).toFixed(0)}%, OOS Profitable: ${count.profitable}/${count.traded}`,
     };
   } catch {
     return {

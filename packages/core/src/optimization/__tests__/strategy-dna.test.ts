@@ -251,6 +251,26 @@ describe("computeRecommendedParams", () => {
     expect(rec.sources.some((s) => s.includes("stable WF"))).toBe(true);
   });
 
+  it("counts profitable WF periods among those that traded", () => {
+    const recommend = (returns: (number | null)[]) =>
+      computeRecommendedParams(baseGridResult, {
+        periods: returns.map((r) => ({
+          bestParams: { fast: 9, slow: 35 },
+          outOfSampleMetrics: { returns: r ?? 0, tradeCount: r === null ? 0 : 3 },
+        })),
+      } as unknown as WalkForwardResult);
+    expect(recommend([5, 4, null, null, -1]).confidence).toBe("high");
+    expect(recommend([5, 4, null, null, -1]).sources).toContain("2/3 stable WF periods");
+    const losing = recommend([5, -1, -2]);
+    expect(losing).toMatchObject({
+      confidence: "medium",
+      reason: "Only 1/3 WF periods that traded were profitable",
+    });
+    // Two wins out of two, but in five periods: not enough to confirm it.
+    const few = recommend([5, 4, null, null, null]);
+    expect(few).toMatchObject({ confidence: "medium", reason: "Only 2/5 WF periods traded" });
+  });
+
   it("recomputes ranges from WF stable periods when the override applies (regression)", () => {
     // WF override picks fast=9 (outside the top-25% safe zone of 5..7).
     // Without recomputing `ranges`, the viewer would show fast=9 with

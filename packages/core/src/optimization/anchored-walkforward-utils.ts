@@ -6,7 +6,12 @@
 
 import type { AWFPeriod, AWFResult, OptimizationMetric } from "../types/optimization";
 import { DEFAULT_BACKTEST_CAPITAL } from "./constants";
-import { aggregateInOutMetrics } from "./walkforward-shared";
+import {
+  aggregateInOutMetrics,
+  countTestPeriods,
+  describeProfitable,
+  describeTooFewTrades,
+} from "./walkforward-shared";
 
 /**
  * Calculate aggregate metrics across all AWF periods
@@ -84,9 +89,15 @@ export function generateAWFRecommendation(
   const { stabilityRatio } = aggregateMetrics;
   const { stableEntryConditions, stableExitConditions, consistencyScore } = stabilityAnalysis;
 
-  // Count profitable OOS periods
-  const profitablePeriods = periods.filter((p) => p.outOfSampleMetrics.returns > 0).length;
-  const profitableRatio = profitablePeriods / periods.length;
+  const count = countTestPeriods(periods);
+  const { profitableRatio } = count;
+  const reject = (reason: string): AWFResult["recommendation"] => ({
+    useOptimized: false,
+    entryConditions: [],
+    exitConditions: [],
+    reason,
+  });
+  if (!count.enoughTraded) return reject(describeTooFewTrades(count));
 
   // Use most frequent conditions from last period if no stable ones
   const lastPeriod = periods[periods.length - 1];
@@ -101,7 +112,7 @@ export function generateAWFRecommendation(
       useOptimized: true,
       entryConditions,
       exitConditions,
-      reason: `Strong stability (ratio=${stabilityRatio.toFixed(2)}, ${(profitableRatio * 100).toFixed(0)}% profitable periods, ${consistencyScore.toFixed(0)}% consistency). Recommended conditions show robustness across expanding training periods.`,
+      reason: `Strong stability (ratio=${stabilityRatio.toFixed(2)}, ${describeProfitable(count)}, ${consistencyScore.toFixed(0)}% consistency). Recommended conditions show robustness across expanding training periods.`,
     };
   }
 
@@ -114,12 +125,11 @@ export function generateAWFRecommendation(
     };
   }
 
-  return {
-    useOptimized: false,
-    entryConditions: [],
-    exitConditions: [],
-    reason: `Low stability (ratio=${stabilityRatio.toFixed(2)}, ${(profitableRatio * 100).toFixed(0)}% profitable). Optimization may be overfitting. Avoid using optimized conditions.`,
-  };
+  return reject(
+    profitableRatio < 0.5
+      ? `Poor out-of-sample performance (${describeProfitable(count)}). Avoid using optimized conditions.`
+      : `Low stability (ratio=${stabilityRatio.toFixed(2)}). Optimization may be overfitting. Avoid using optimized conditions.`,
+  );
 }
 
 /**
@@ -161,7 +171,13 @@ export function summarizeAWFResult(result: AWFResult): {
  * Format AWF result for display
  */
 export function formatAWFResult(result: AWFResult): string {
-  const profitablePeriods = result.periods.filter((p) => p.outOfSampleMetrics.returns > 0).length;
+  const { total, traded, profitable, profitableRatio } = countTestPeriods(result.periods);
+  const profitableText =
+    traded === 0
+      ? "none traded"
+      : `${profitable}/${traded} that traded (${(profitableRatio * 100).toFixed(0)}%)${
+          traded < total ? `, ${total - traded} without a trade` : ""
+        }`;
 
   const lines = [
     "=== Anchored Walk-Forward Analysis Results ===",
@@ -180,7 +196,7 @@ export function formatAWFResult(result: AWFResult): string {
     `  Stable Entry: ${result.stabilityAnalysis.stableEntryConditions.join(", ") || "None"}`,
     `  Stable Exit:  ${result.stabilityAnalysis.stableExitConditions.join(", ") || "None"}`,
     "",
-    `Profitable Periods: ${profitablePeriods}/${result.periods.length} (${((profitablePeriods / result.periods.length) * 100).toFixed(0)}%)`,
+    `Profitable Periods: ${profitableText}`,
     "",
     "Recommendation:",
     `  ${result.recommendation.useOptimized ? "USE OPTIMIZED" : "DO NOT USE"}`,

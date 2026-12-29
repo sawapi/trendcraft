@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mulberry32 } from "../../core/random";
 import type { NormalizedCandle } from "../../types";
+import type { AWFPeriod, AWFResult } from "../../types/optimization";
 import {
   anchoredWalkForwardAnalysis,
   anchoredWalkForwardAnalysisSafe,
@@ -10,6 +11,7 @@ import {
   getAWFEquityCurve,
   summarizeAWFResult,
 } from "../anchored-walkforward";
+import { generateAWFRecommendation } from "../anchored-walkforward-utils";
 import type { ConditionDefinition } from "../combination-search";
 import { combinationSearch } from "../combination-search";
 import { DEFAULT_BACKTEST_CAPITAL } from "../constants";
@@ -374,6 +376,42 @@ describe("Anchored Walk-Forward Analysis", () => {
   });
 
   describe("formatAWFResult", () => {
+    it("counts profitable periods among those that traded", () => {
+      const result = {
+        periods: [
+          { returns: 5, tradeCount: 2 },
+          { returns: 0, tradeCount: 0 },
+        ].map((oos) => ({
+          bestEntryConditions: [],
+          bestExitConditions: [],
+          trainStart: 0,
+          trainEnd: 0,
+          testStart: 0,
+          testEnd: 0,
+          inSampleMetrics: { returns: 0 },
+          outOfSampleMetrics: oos,
+        })),
+        skippedPeriods: [],
+        aggregateMetrics: {
+          avgInSample: { returns: 0 },
+          avgOutOfSample: { returns: 0 },
+          stabilityRatio: 1,
+          oosReturnStdDev: 0,
+        },
+        stabilityAnalysis: {
+          consistencyScore: 0,
+          stableEntryConditions: [],
+          stableExitConditions: [],
+        },
+        recommendation: { useOptimized: false, reason: "" },
+      } as unknown as AWFResult;
+      expect(formatAWFResult(result)).toContain(
+        "Profitable Periods: 1/1 that traded (100%), 1 without a trade",
+      );
+      result.periods.shift();
+      expect(formatAWFResult(result)).toContain("Profitable Periods: none traded");
+    });
+
     it("should format result as string", () => {
       const candles = generateTestCandles(1000);
       const entryConditions = createSimpleEntryConditions();
@@ -554,6 +592,62 @@ describe("Anchored Walk-Forward Analysis", () => {
   });
 
   describe("recommendation logic", () => {
+    /** One period per return; `null` is a period without a trade */
+    function recommend(returns: (number | null)[], stabilityRatio = 0.8, consistencyScore = 80) {
+      const periods = returns.map((r) => ({
+        bestEntryConditions: ["in"],
+        bestExitConditions: ["out"],
+        outOfSampleMetrics: { returns: r ?? 0, tradeCount: r === null ? 0 : 3 },
+      })) as unknown as AWFPeriod[];
+      return generateAWFRecommendation(
+        periods,
+        { stabilityRatio } as AWFResult["aggregateMetrics"],
+        {
+          stableEntryConditions: [],
+          stableExitConditions: [],
+          consistencyScore,
+        } as unknown as AWFResult["stabilityAnalysis"],
+      );
+    }
+
+    it("counts the profitable share among the periods that traded", () => {
+      const sparse = recommend([5, null, 4, null, 3, null]);
+      expect(sparse.useOptimized).toBe(true);
+      expect(sparse.reason).toContain("100% of the 3 periods that traded were profitable");
+    });
+
+    it("says it cannot judge when too few periods trade", () => {
+      const result = recommend([5, null, null, 4, null]);
+      expect(result.useOptimized).toBe(false);
+      expect(result.entryConditions).toEqual([]);
+      expect(result.reason).toContain("Not enough trades to judge: only 2 of 5 test periods");
+      expect(recommend([null, null]).reason).toContain("only 0 of 2 test periods");
+    });
+
+    it.each([
+      // profitable of 10, stability, consistency, start of the reason
+      [6, 0.5, 40, "Strong stability"],
+      [6, 0.49, 40, "Moderate stability"],
+      [6, 0.5, 39, "Moderate stability"],
+      [5, 0.3, 0, "Moderate stability"],
+      [5, 0.29, 80, "Low stability"],
+      [4, 0.9, 80, "Poor out-of-sample performance"],
+    ])("%i of 10 profitable, stability %f, consistency %i: %s", (wins, stability, score, start) => {
+      const returns = Array.from({ length: 10 }, (_, i) => (i < wins ? 5 : -5));
+      const result = recommend(returns, stability, score);
+      expect(result.reason.startsWith(start), result.reason).toBe(true);
+      expect(result.useOptimized).toBe(/^(Strong|Moderate)/.test(start));
+    });
+
+    it("names the criterion that failed", () => {
+      const fewWins = recommend([5, -1, -2, -3]);
+      expect(fewWins.reason).toContain("25% of the 4 periods that traded were profitable");
+      expect(fewWins.reason).not.toContain("Low stability");
+      const unstable = recommend([5, 4, 3, -1], 0.1);
+      expect(unstable.reason).toContain("Low stability (ratio=0.10)");
+      expect(unstable.reason).not.toContain("profitable");
+    });
+
     it("should provide useOptimized boolean", () => {
       const candles = generateTestCandles(1000);
       const entryConditions = createSimpleEntryConditions();
