@@ -289,6 +289,7 @@ export class CanvasChart implements ChartInstance {
    */
   private _wireLegend(legend: LegendOverlay): void {
     this._legendKey = -1;
+    if (this._infoOverlay) legend.avoid(this._infoOverlay.mainElement);
     legend.setOnToggle((seriesId, visible) => {
       const series = this._data.getAllSeries().find((s) => s.id === seriesId);
       if (series) {

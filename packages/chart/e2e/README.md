@@ -106,6 +106,7 @@ unfixed bug is a `test.fail` until the bug is fixed.
 | Crosshair | Pointer move emits `crosshairMove` with the bar index | covered |
 | Crosshair | Over the empty margin, one `crosshairMove` with no candle (pane kept) | covered |
 | Touch | Lifting one finger after a pinch leaves the other able to pan | covered |
+| Legend | On a narrow screen: one row clear of the time axis, swiped sideways, below a readout of several lines, with a whole focus ring | covered |
 | Animation | An animation started from another's `onDone` runs | covered |
 | Axis | Labels do not overlap at any start offset, on the single- and two-row axes; DST does not add times | covered (overlap); DST by unit tests (`format-daily-dst.test.ts`) |
 | Axis | The axis and crosshair label read the `timeZone` option, identically in any browser zone | covered |

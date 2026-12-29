@@ -30,6 +30,9 @@ export class LegendOverlay {
   private _locale: ChartLocale;
 
   private _styleEl: HTMLStyleElement | null = null;
+  private _readout: HTMLElement | null = null;
+  private _readoutObserver: ResizeObserver | null = null;
+  private _top = 0;
 
   constructor(
     container: HTMLElement,
@@ -54,12 +57,17 @@ export class LegendOverlay {
       ".tc-legend-action{padding:2px 4px;line-height:1;min-height:24px;min-width:20px;opacity:.65}" +
       ".tc-legend-action:hover,.tc-legend-action:focus-visible{opacity:1;outline:none}" +
       "@media(pointer:coarse){.tc-legend-btn{min-height:36px;padding:6px 10px;font-size:13px}.tc-legend-action{min-height:36px;min-width:32px;padding:6px 8px;font-size:13px}.tc-legend-actions{opacity:1}}" +
-      "@media(max-width:480px){.tc-legend{right:4px;top:auto;bottom:4px;gap:4px;font-size:10px;justify-content:flex-start}}";
+      // A narrow screen gets one row that scrolls sideways, below the readout
+      // (see `avoid`). Wrapped rows would cover the candles.
+      "@media(max-width:480px){.tc-legend{top:var(--tc-legend-top,22px);gap:4px;font-size:10px;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}.tc-legend::-webkit-scrollbar{display:none}.tc-legend-row{flex:none}.tc-legend-btn:focus-visible{outline-offset:-3px}}";
     container.appendChild(this._styleEl);
 
     this._el = document.createElement("div");
     this._el.className = "tc-legend";
     this._el.style.fontFamily = fontFamily;
+    // Its buttons take the focus; without this a scrolling row can be a tab
+    // stop of its own.
+    this._el.tabIndex = -1;
     container.appendChild(this._el);
 
     // Single delegated click handler — never leaked across `update()` calls.
@@ -82,7 +90,36 @@ export class LegendOverlay {
       this._onToggle?.(id, !series.visible);
     };
     this._el.addEventListener("click", this._handleClick);
+    this._el.addEventListener("mouseleave", this._handleLeave);
   }
+
+  /**
+   * On a narrow screen, keep the legend below the crosshair readout, which
+   * wraps to several lines there.
+   */
+  avoid(readout: HTMLElement): void {
+    if (typeof ResizeObserver === "undefined") return;
+    this._readout = readout;
+    this._readoutObserver = new ResizeObserver(this._placeBelowReadout);
+    this._readoutObserver.observe(readout);
+  }
+
+  // Leaving the legend for the chart brings the readout back in the next
+  // frame, so wait for it: moving up first would put the legend under the
+  // pointer again.
+  private _handleLeave = (): void => {
+    requestAnimationFrame(() => requestAnimationFrame(this._placeBelowReadout));
+  };
+
+  private _placeBelowReadout = (): void => {
+    if (!this._readout) return;
+    const top = Math.max(22, this._readout.offsetTop + this._readout.offsetHeight);
+    // Pointing at the legend clears the readout. Moving up then would take
+    // the row from under the pointer; `mouseleave` catches up.
+    if (top < this._top && this._el.matches(":hover")) return;
+    this._top = top;
+    this._el.style.setProperty("--tc-legend-top", `${top}px`);
+  };
 
   setOnToggle(cb: (seriesId: string, visible: boolean) => void): void {
     this._onToggle = cb;
@@ -174,7 +211,8 @@ export class LegendOverlay {
       actions += `<button type="button" class="tc-legend-action" data-series-id="${id}" data-action="remove" aria-label="${aria}" title="${aria}">✕</button>`;
     }
     const actionsSpan = actions ? `<span class="tc-legend-actions">${actions}</span>` : "";
-    // A row that names its lines may wrap between them on a narrow chart.
+    // A row that names its lines may wrap between them when the chart is
+    // narrow but the screen is not.
     const multi = Object.keys(s.config.channelLabels ?? {}).length > 0 ? " tc-legend-multi" : "";
     return `<span class="tc-legend-row" style="color:${t}"><button type="button" class="tc-legend-btn${multi}" data-series-id="${id}" data-action="toggle" aria-pressed="${s.visible}" aria-label="${visAria}" style="${style}">${this._swatches(s, label, t)}</button>${actionsSpan}</span>`;
   }
@@ -206,7 +244,10 @@ export class LegendOverlay {
   }
 
   destroy(): void {
+    this._readoutObserver?.disconnect();
     this._el.removeEventListener("click", this._handleClick);
+    this._el.removeEventListener("mouseleave", this._handleLeave);
+    this._readout = null;
     this._el.remove();
     this._styleEl?.remove();
   }

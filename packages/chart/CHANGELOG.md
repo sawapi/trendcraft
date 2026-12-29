@@ -32,6 +32,13 @@ pane now keeps its place and its title, dimmed, and shows no scale, reference
 lines or crosshair value until an indicator in it is shown again. A pane that a
 primitive names as its own keeps its scale.
 
+### Fixed — the legend covered the time axis on a narrow screen
+
+On a screen of 480 px or less the legend sat at the bottom of the chart, over
+the dates and the scrollbar. It is now one row at the top, as on a wider
+screen, that scrolls sideways when it does not fit. While the crosshair readout
+takes several lines, the legend moves below it.
+
 ## [0.9.1] - 2026-12-28
 
 This release fixes custom renderers and primitives: a renderer's `priceRange`

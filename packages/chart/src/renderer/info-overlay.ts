@@ -60,6 +60,11 @@ export class InfoOverlay {
     container.appendChild(this._mainInfo);
   }
 
+  /** The price pane's readout, empty without a crosshair */
+  get mainElement(): HTMLElement {
+    return this._mainInfo;
+  }
+
   private createInfoElement(): HTMLElement {
     const el = document.createElement("div");
     el.className = "tc-info";
