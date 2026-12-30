@@ -13,6 +13,15 @@
 import type { InertiaController } from "./inertia";
 import type { InteractionContext } from "./types";
 
+/**
+ * Browsers report a trackpad pinch as Ctrl + wheel, with a deltaY of about the
+ * percent zoomed: a few per event. A mouse wheel turned with Ctrl held usually
+ * sends 100 or 120 per notch, so from here on it is a notch and zooms like one
+ * without Ctrl. The two overlap a little: a wheel that reports finer steps
+ * still counts as a pinch.
+ */
+const PINCH_MAX_DELTA = 30;
+
 export function attachWheelHandlers(
   ctx: InteractionContext,
   inertia: InertiaController,
@@ -127,7 +136,8 @@ export function attachWheelHandlers(
     } else {
       // Zoom: proportional to deltaY magnitude for smooth trackpad support
       const clampedDelta = Math.max(-50, Math.min(50, e.deltaY));
-      const zoomDelta = e.ctrlKey ? clampedDelta * 0.01 : (clampedDelta / 500) * ctx.settings.sens;
+      const pinch = e.ctrlKey && Math.abs(e.deltaY) < PINCH_MAX_DELTA;
+      const zoomDelta = pinch ? e.deltaY * 0.01 : (clampedDelta / 500) * ctx.settings.sens;
       const factor = 1 - zoomDelta;
 
       const rect = el.getBoundingClientRect();

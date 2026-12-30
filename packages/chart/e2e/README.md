@@ -97,6 +97,7 @@ unfixed bug is a `test.fail` until the bug is fixed.
 | Rendering | hmmRegime draws; volume-profile levels stay put on scroll | covered (hmmRegime); volume profile by unit tests (`heatmap-series.test.ts`) |
 | Rendering | Volume Profile bars draw under the candles, its lines over them | covered |
 | Pan / zoom | Wheel up zooms in | covered |
+| Pan / zoom | A wheel notch with Ctrl zooms as far as one without | covered |
 | Pan / zoom | Mouse drag pans | covered |
 | Pan / zoom | A horizontal wheel flick starts a fling | covered |
 | Pan / zoom | Mouse press stops a wheel fling | covered |

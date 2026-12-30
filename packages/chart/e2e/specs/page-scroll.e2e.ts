@@ -72,10 +72,11 @@ test.describe("pageScroll: true", () => {
     for (const key of ["Control", "Meta"] as const) {
       await page.evaluate(() => window.__tc.chart.setVisibleLogicalRange(150, 210));
       await expect.poll(async () => (await settled()).bars).toBeCloseTo(60, 1);
-      await wheel(page, 0, -40, key);
+      await wheel(page, 0, -100, key);
       const zoomed = await settled();
       expect(zoomed.page).toBe(0);
-      expect(zoomed.bars).toBeLessThan(59);
+      expect(zoomed.bars).toBeLessThan(55);
+      expect(zoomed.bars).toBeGreaterThan(35); // a step, not all the way in
     }
   });
 
