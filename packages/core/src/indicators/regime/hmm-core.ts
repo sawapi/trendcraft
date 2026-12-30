@@ -7,7 +7,7 @@
  * @module
  */
 
-import { mulberry32, randNormal } from "../../ml/tensor";
+import { mulberry32, randNormal } from "../../core/random";
 import { assertInteger, assertPositive } from "../../utils/validate-number";
 import { assertPeriod } from "../../utils/validate-period";
 

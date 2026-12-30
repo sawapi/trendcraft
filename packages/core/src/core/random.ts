@@ -3,9 +3,9 @@
  *
  * A seeded uniform RNG is a foundational numeric primitive (reproducible Monte
  * Carlo, bootstrap resampling, model initialization), so it lives in `core`
- * with a single owner rather than being re-implemented per consumer. The HMM /
- * CandleFormer ML code, the optimization Monte Carlo and the analysis event
- * study all draw from here.
+ * with a single owner rather than being re-implemented per consumer. The HMM
+ * code, the optimization Monte Carlo and the analysis event study all draw from
+ * here.
  */
 
 /**

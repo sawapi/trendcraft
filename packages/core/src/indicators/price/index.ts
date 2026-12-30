@@ -16,6 +16,7 @@
  * - **Zigzag**: Significant price movements filter
  * - **Opening Range**: Opening range breakout detection
  * - **Gap Analysis**: Price gap detection and fill tracking
+ * - **Candle Shape**: Single-candle shape classification
  *
  * @module
  */
@@ -26,6 +27,7 @@ export type { AutoTrendLineOptions, AutoTrendLineValue } from "./auto-trend-line
 export { autoTrendLine } from "./auto-trend-line";
 export type { BosOptions, BosValue } from "./break-of-structure";
 export { breakOfStructure, changeOfCharacter } from "./break-of-structure";
+export { classifyShape, SHAPE_NAMES } from "./candle-shape";
 export type { ChannelLineOptions, ChannelLineValue } from "./channel-line";
 export { channelLine } from "./channel-line";
 export type { FvgGap, FvgOptions, FvgValue } from "./fair-value-gap";

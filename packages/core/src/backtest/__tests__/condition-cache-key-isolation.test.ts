@@ -15,9 +15,6 @@
 import { describe, expect, it } from "vitest";
 import { atrPercentSeries } from "../../indicators/volatility/atr-filter";
 import { volatilityRegime } from "../../indicators/volatility/regime";
-import { candleFormerBullish } from "../../ml/conditions";
-import { trainCandleFormer } from "../../ml/train";
-import type { CandleFormerWeights } from "../../ml/types";
 import type { NormalizedCandle } from "../../types";
 import { bollingerBreakout } from "../conditions/bollinger";
 import { perfectOrderBullishConfirmed } from "../conditions/po-enhanced";
@@ -174,31 +171,5 @@ describe("condition cache-key isolation", () => {
     const hiSecond = volumeExtreme(3.0, 20).evaluate(shared2, candles2[30], 30, candles2);
     expect(loFirst).toBe(true);
     expect(hiSecond).toBe(false);
-  });
-
-  it("candleFormer conditions: model weights participate in the cache key", () => {
-    const candles = generateCandles(60, 23);
-    const { weights } = trainCandleFormer(candles, { epochs: 2, seqLen: 8, seed: 42 });
-    // Second "model": same shape, output bias forced to always favor bullish
-    const weightsB = JSON.parse(JSON.stringify(weights)) as CandleFormerWeights;
-    (weightsB as unknown as { outB: number[] }).outB = (
-      weightsB as unknown as { outB: number[] }
-    ).outB.map((_, i) => (i === 0 ? 50 : -50));
-
-    const condA = candleFormerBullish(weights, 0);
-    const condB = candleFormerBullish(weightsB, 0);
-
-    const freshA = evaluateAll(condA, {}, candles);
-    const freshB = evaluateAll(condB, {}, candles);
-    // The forced-bias model must actually behave differently
-    expect(freshB).not.toEqual(freshA);
-
-    const shared: Record<string, unknown> = {};
-    evaluateAll(condA, shared, candles);
-    const poisonedB = evaluateAll(condB, shared, candles);
-
-    expect(poisonedB).toEqual(freshB);
-    const cfKeys = Object.keys(shared).filter((k) => k.startsWith("candleFormer_"));
-    expect(cfKeys.length).toBe(2);
   });
 });
