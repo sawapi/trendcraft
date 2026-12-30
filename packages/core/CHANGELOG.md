@@ -1,5 +1,7 @@
 # Changelog
 
+## [Unreleased]
+
 ## [0.10.0] - 2026-12-30
 
 This release stops walk-forward analysis from testing, and recommending,
