@@ -196,7 +196,14 @@ All notable changes to `@trendcraft/chart` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.11.0] - 2026-12-30
+
+This release makes the chart easier to embed: a page can scroll past it, it
+takes plain `{ time, value }` data, and its crosshair readout can be hidden. It
+also fixes zooming with Ctrl and a mouse wheel, and quick swipes that reset the
+zoom. The time axis labels of intraday charts look different. Existing
+JavaScript needs no change; for TypeScript, see the note on `candles` under
+[price data](#added--price-data-as--time-value--points).
 
 ### Added — `interaction.pageScroll` leaves vertical scrolling to the page
 
@@ -209,7 +216,7 @@ inside a scrolling page" in the guide.
 
 ### Changed — bundle size limits
 
-The budget for the next release: the main entry goes from 52 kB to 53 kB, and the
+The budget for 0.11.0: the main entry goes from 52 kB to 53 kB, and the
 headless entry from 14 kB to 14.5 kB, as it includes the wheel and touch
 handling. The other entries keep their limits.
 
@@ -232,11 +239,11 @@ reads a candle's fields back from those types needs its own `CandleData[]`.
 On intraday bars the time axis labelled every Nth bar, so hourly labels read
 "Mar 19 02:00", "Mar 20 05:00", "Mar 21 08:00". Labels, and the vertical grid
 lines with them, now sit on the first bar of a day and then on 12, 6, 3 and 1
-hours, 30, 15, 5 and 1 minutes and the same in seconds, in the chart's `timeZone`, as daily and
-coarser bars already sat on years, months and days. The first bar of a day shows
-its date alone, and the date is not repeated on that day's other labels. The
-two-row axis of `timeScale.sessionGaps` keeps its own labels; its grid lines
-move.
+hours, 30, 15, 5 and 1 minutes and the same in seconds, in the chart's
+`timeZone`, as daily and coarser bars already sat on years, months and days. The
+first bar of a day shows its date alone (or the month or year that starts with
+it), and the date is not repeated on that day's other labels. The two-row axis of
+`timeScale.sessionGaps` keeps its own labels; its grid lines move.
 
 ### Fixed — Ctrl with a mouse wheel zoomed to the limit
 
@@ -3134,6 +3141,7 @@ Initial public release.
 - `react` (optional, `>=19.0.0`) — required only when using the React wrapper.
 - `vue` (optional, `>=3.3.0`) — required only when using the Vue wrapper.
 
+[0.11.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.11.0
 [0.10.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.10.0
 [0.9.1]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.9.1
 [0.9.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.9.0

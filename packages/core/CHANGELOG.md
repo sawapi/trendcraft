@@ -1,14 +1,25 @@
 # Changelog
 
-## [Unreleased]
+## [0.10.0] - 2026-12-30
+
+This release stops walk-forward analysis from testing, and recommending,
+parameters that the training data did not select. Everything else gives the same
+results as in 0.9.0.
+
+**Most likely to affect you**
+
+| What | Was | Now |
+| --- | --- | --- |
+| `walkForwardAnalysis` when no combination passes the `constraints` in a training window | Tested the lowest value of every range | Skips the period and lists it in `skippedPeriods`; throws when every period is skipped |
+| Recommendations of `walkForwardAnalysis` and `anchoredWalkForwardAnalysis` with many skipped periods | Judged only by the periods that were tested | None when fewer than half of all periods traded |
 
 ### Breaking — walk-forward no longer tests parameters it did not select
 
 When no parameter combination passed the `constraints` in a training window,
 `walkForwardAnalysis` tested the lowest value of every range instead (or the
 first combination the `paramFilter` accepts), and reported the result as
-optimized. It could recommend those values even when no
-window had selected anything.
+optimized. It could recommend those values even when no window had selected
+anything.
 
 - Such a period is now left out of `periods` and `aggregateMetrics`, and listed
   in the new `skippedPeriods` with the reason. `walkForwardAnalysisFromJSON`
