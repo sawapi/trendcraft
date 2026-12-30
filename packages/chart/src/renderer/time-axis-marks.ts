@@ -13,11 +13,34 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 /** Minimum horizontal distance, in px, between two time-axis marks. */
 const MIN_MARK_SPACING = 80;
 
+/**
+ * Boundaries within a day, largest first: 12, 6, 3 and 1 hours, then 30, 15,
+ * 5 and 1 minutes, then the same in seconds.
+ */
+const TIME_STEPS_MS = [
+  43_200_000, 21_600_000, 10_800_000, 3_600_000, 1_800_000, 900_000, 300_000, 60_000, 30_000,
+  15_000, 5_000, 1_000,
+];
+
+/** Ranks of the boundaries a bar can start; {@link TIME_STEPS_MS} follow the day. */
+const YEAR = 0;
+const MONTH = 1;
+const DAY = 2;
+const HOUR = DAY + 4;
+/** A bar that starts none of them (under a second apart, or an hour repeated by DST) */
+const NONE = DAY + TIME_STEPS_MS.length + 1;
+
 type MarksEntry = {
   key: string;
   barIntervalMs: number;
-  byWeight: number[][];
+  /** Bar indexes by the rank of the largest boundary each bar starts */
+  byRank: number[][];
   marks: Map<number, number[]>;
+  /** Bars ranked so far, and the times of the first and last of them */
+  count: number;
+  first: number;
+  last: number;
+  timeZone: string | undefined;
 };
 
 /**
@@ -28,19 +51,78 @@ type MarksEntry = {
  */
 const marksCache = new WeakMap<readonly CandleData[], MarksEntry>();
 
+/** Rank of the largest boundary between two wall-clock readings. */
+function boundaryRank(prev: Date, d: Date): number {
+  if (d.getUTCFullYear() !== prev.getUTCFullYear()) return YEAR;
+  if (d.getUTCMonth() !== prev.getUTCMonth()) return MONTH;
+  if (d.getUTCDate() !== prev.getUTCDate()) return DAY;
+  const a = prev.getTime();
+  const b = d.getTime();
+  const step = TIME_STEPS_MS.findIndex((ms) => Math.floor(a / ms) !== Math.floor(b / ms));
+  return step < 0 ? NONE : DAY + 1 + step;
+}
+
+/** Rank the bars, or only the ones appended since the last call. */
+function rankBars(
+  candles: readonly CandleData[],
+  future: readonly number[],
+  key: string,
+  timeZone: string | undefined,
+  cached: MarksEntry | undefined,
+): MarksEntry {
+  const n = candles.length;
+  const total = n + future.length;
+  const appended =
+    cached !== undefined &&
+    future.length === 0 &&
+    cached.count > 1 &&
+    cached.count <= n &&
+    cached.timeZone === timeZone &&
+    cached.first === candles[0].time &&
+    cached.last === candles[cached.count - 1].time;
+  const barIntervalMs = estimateBarIntervalMs(candles);
+  const keep = appended && cached.barIntervalMs === barIntervalMs;
+  const byRank = keep ? cached.byRank : Array.from({ length: NONE + 1 }, (): number[] => []);
+  const from = keep ? cached.count : 0;
+  const timeAt = (i: number) => (i < n ? candles[i].time : future[i - n]);
+  let prev = from > 0 ? wallClock(timeAt(from - 1), timeZone) : null;
+  for (let i = from; i < total; i++) {
+    const d = wallClock(timeAt(i), timeZone);
+    // The first bar has no bar before it. A daily one counts as a day; an
+    // intraday one counts as the boundary it sits on, if any.
+    const rank = prev
+      ? boundaryRank(prev, d)
+      : barIntervalMs >= DAY_MS
+        ? DAY
+        : Math.max(DAY, boundaryRank(new Date(d.getTime() - 1), d));
+    byRank[rank].push(i);
+    prev = d;
+  }
+  return {
+    key,
+    barIntervalMs,
+    byRank,
+    marks: new Map(),
+    // Slots after the last bar move with it, so they are never carried over
+    count: future.length > 0 ? 0 : n,
+    first: candles[0]?.time,
+    last: candles[n - 1]?.time,
+    timeZone,
+  };
+}
+
 /**
  * Bar indexes that get a time-axis label and a vertical grid line.
  *
- * Daily and coarser bars are marked on calendar boundaries: each bar is
- * weighted by the largest boundary it starts (year > month > day) against
- * the bar before it, and marks are kept from the heaviest weight down while
- * they stay at least MIN_MARK_SPACING from every mark already kept. A
- * lighter mark is not added in a gap where a heavier one was left out. The
- * marks are picked over all the data and then cut to the visible bars, so
- * they stay put while panning. Labels at a fixed bar interval put "2017" on
- * whichever bar of 2017 the interval reached first, months into the year.
- *
- * Intraday bars keep marks at a fixed bar interval.
+ * Bars are marked on calendar and clock boundaries: each bar is ranked by
+ * the largest boundary it starts against the bar before it (year, month,
+ * day, and for intraday bars the {@link TIME_STEPS_MS}), and marks are kept
+ * from the largest boundary down while they stay at least MIN_MARK_SPACING
+ * from every mark already kept. A day is not marked in a gap where a month
+ * was left out, nor a time among days left out, nor a minute where an hour was. The marks are picked over all the data and then cut to the visible
+ * bars, so they stay put while panning. Labels at a fixed bar interval put
+ * "2017" on whichever bar of 2017 the interval reached first, months into
+ * the year, and hourly labels on another hour every day.
  */
 export function timeAxisMarks(
   candles: readonly CandleData[],
@@ -59,74 +141,91 @@ export function timeAxisMarks(
   const key = `${n}:${candles[0]?.time}:${candles[n - 1]?.time}:${tz}:${future.length}:${future[future.length - 1]}`;
   let cache = marksCache.get(candles);
   if (cache?.key !== key) {
-    cache = { key, barIntervalMs: estimateBarIntervalMs(candles), byWeight: [], marks: new Map() };
+    cache = rankBars(candles, future, key, tz, cache);
     marksCache.set(candles, cache);
-  }
-  if (cache.barIntervalMs < DAY_MS) {
-    const marks: number[] = [];
-    for (let i = Math.ceil(start / interval) * interval; i < end; i += interval) marks.push(i);
-    return marks;
-  }
-
-  if (cache.byWeight.length === 0) {
-    // byWeight[w] lists the bars of weight w: 3 year, 2 month, 1 day. The
-    // first bar has no bar before it and counts as a day.
-    cache.byWeight = [[], [], [], []];
-    let prev: Date | null = null;
-    for (let i = 0; i < n + future.length; i++) {
-      const d = wallClock(i < n ? candles[i].time : future[i - n], tz);
-      const weight = !prev
-        ? 1
-        : d.getUTCFullYear() !== prev.getUTCFullYear()
-          ? 3
-          : d.getUTCMonth() !== prev.getUTCMonth()
-            ? 2
-            : d.getUTCDate() !== prev.getUTCDate()
-              ? 1
-              : 0;
-      cache.byWeight[weight].push(i);
-      prev = d;
-    }
   }
 
   let all = cache.marks.get(interval);
   if (!all) {
-    all = [];
-    // Heavier candidates left out for lack of room, sorted. A lighter mark
-    // may not fill a gap that one of them falls in: with Jul and Aug left
-    // out between "Jun" and "2023", a day mark there ("Jun · Sep 15 · 2023")
-    // reads as a stray date among months.
-    let dropped: number[] = [];
-    for (let weight = 3; weight >= 1; weight--) {
-      // One pass per weight, left to right: a candidate must clear the kept
-      // marks on both sides and the last one this pass kept.
-      const kept: number[] = [];
-      const droppedNow: number[] = [];
-      let p = 0;
-      let q = 0;
-      let last = Number.NEGATIVE_INFINITY;
-      for (const i of cache.byWeight[weight]) {
-        while (p < all.length && all[p] < i) p++;
-        const leftKept = p > 0 ? all[p - 1] : Number.NEGATIVE_INFINITY;
-        const left = Math.max(leftKept, last);
-        const right = p < all.length ? all[p] : Number.POSITIVE_INFINITY;
-        while (q < dropped.length && dropped[q] <= leftKept) q++;
-        const gapHasDropped = q < dropped.length && dropped[q] < right;
-        if (!gapHasDropped && i - left >= interval && right - i >= interval) {
-          kept.push(i);
-          last = i;
-        } else {
-          droppedNow.push(i);
-        }
-      }
-      all = [...all, ...kept].sort((a, b) => a - b);
-      dropped = [...dropped, ...droppedNow].sort((a, b) => a - b);
-    }
+    const { byRank, barIntervalMs } = cache;
+    // Bars from `i` to the next boundary larger than its own, by the clock
+    const barsToNext = (i: number, rank: number) => {
+      const wall = wallClock(i < n ? candles[i].time : future[i - n], tz).getTime();
+      const step = rank === DAY + 1 ? DAY_MS : TIME_STEPS_MS[rank - DAY - 2];
+      return (step - (wall % step)) / barIntervalMs;
+    };
+    all = pickMarks(byRank, interval, barIntervalMs < DAY_MS ? NONE : DAY, barsToNext);
     // One entry per zoom level seen; a long zoom session must not grow it forever.
     if (cache.marks.size >= 32) cache.marks.clear();
     cache.marks.set(interval, all);
   }
   return all.filter((i) => i >= start && i < end);
+}
+
+/** The marks at least `interval` bars apart, from the largest boundary down to `lastRank`. */
+function pickMarks(
+  byRank: readonly number[][],
+  interval: number,
+  lastRank: number,
+  barsToNext: (i: number, rank: number) => number,
+): number[] {
+  let all: number[] = [];
+  // Larger boundaries left out for lack of room, sorted. A smaller one may
+  // not fill a gap that one of them falls in: with Jul and Aug left out
+  // between "Jun" and "2023", a day mark there ("Jun · Sep 15 · 2023") reads
+  // as a stray date among months. Hours do not hold back each other:
+  // where 15:00 is too close to the next day, 14:00 is as good a mark.
+  let dropped: number[] = [];
+  let droppedHours: number[] = [];
+  for (let rank = YEAR; rank <= lastRank; rank++) {
+    // One pass per rank, left to right: a candidate must clear the kept
+    // marks on both sides and the last one this pass kept.
+    const kept: number[] = [];
+    const droppedNow: number[] = [];
+    let p = 0;
+    let q = 0;
+    let last = Number.NEGATIVE_INFINITY;
+    for (const i of byRank[rank]) {
+      while (p < all.length && all[p] < i) p++;
+      const leftKept = p > 0 ? all[p - 1] : Number.NEGATIVE_INFINITY;
+      const left = Math.max(leftKept, last);
+      // After the last kept mark, a time leaves room for the larger boundary
+      // still to come: it would go again when that bar arrives.
+      const right =
+        p < all.length ? all[p] : rank > DAY ? i + barsToNext(i, rank) : Number.POSITIVE_INFINITY;
+      while (q < dropped.length && dropped[q] <= leftKept) q++;
+      const gapHasDropped = q < dropped.length && dropped[q] < right;
+      if (!gapHasDropped && i - left >= interval && right - i >= interval) {
+        kept.push(i);
+        last = i;
+      } else {
+        droppedNow.push(i);
+      }
+    }
+    if (kept.length > 0) all = [...all, ...kept].sort((a, b) => a - b);
+    if (rank === DAY) {
+      // Days hold back times only among days too short to be marked one by
+      // one. Next to a day with room, times stay: a Sunday evening's few bars
+      // may leave Monday's start no room, and Monday would have no mark at all.
+      const starts = byRank
+        .slice(YEAR, DAY + 1)
+        .flat()
+        .sort((a, b) => a - b);
+      const marked = new Set(all);
+      dropped = starts.filter(
+        (s, k) =>
+          !marked.has(s) &&
+          s - (starts[k - 1] ?? 0) < interval &&
+          (starts[k + 1] ?? Number.POSITIVE_INFINITY) - s < interval,
+      );
+    } else if (rank > DAY && rank < HOUR) {
+      droppedHours = droppedHours.concat(droppedNow);
+    } else {
+      dropped = [...dropped, ...droppedHours, ...droppedNow].sort((a, b) => a - b);
+      droppedHours = [];
+    }
+  }
+  return all;
 }
 
 /** Span of gapless intraday data that shows the market never closes */

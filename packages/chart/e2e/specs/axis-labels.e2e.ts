@@ -89,6 +89,33 @@ test.describe("time axis labels", () => {
     expect(await overlapsAcrossOffsets(page, 1, 80)).toEqual([]);
   });
 
+  test("single-row axis: hourly labels sit on days and round times", async ({ page }) => {
+    await openChart(page, "?volume=0");
+    const visible = async (bars: number) => {
+      await page.evaluate((n) => {
+        const { chart } = window.__tc;
+        const from = Date.UTC(2026, 2, 2, 5);
+        const hour = 3_600_000;
+        const bar = { open: 100, high: 101, low: 99, close: 100, volume: 1000 };
+        chart.setCandles(
+          Array.from({ length: 720 }, (_, i) => ({ time: from + i * hour, ...bar })),
+        );
+        chart.setVisibleLogicalRange(720 - n, 720);
+      }, bars);
+      await expect
+        .poll(async () => (await logicalRange(page)).from, { intervals: [50] })
+        .toBeCloseTo(720 - bars, 1);
+      return (await axisLabels(page)).map((l) => l.text);
+    };
+    const twoWeeks = await visible(336);
+    expect(twoWeeks.length).toBeGreaterThan(3);
+    for (const text of twoWeeks) expect(text).toMatch(/^(Mar \d+|Apr)$/);
+    const twoDays = await visible(48);
+    expect(twoDays).toContain("Mar 31");
+    expect(twoDays).toContain("12:00");
+    for (const text of twoDays.slice(1)) expect(text).toMatch(/^(Mar \d+|Apr|\d\d:00)$/);
+  });
+
   test("two-row axis: neither row overlaps, at any start offset", async ({ page }) => {
     // The time-proportional layout puts intraday data on the two-row axis
     // (times above, dates below). A 200-bar view spans 2-3 sessions, so the

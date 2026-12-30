@@ -112,6 +112,7 @@ unfixed bug is a `test.fail` until the bug is fixed.
 | Legend | On a narrow screen: one row clear of the time axis, swiped sideways, below a readout of several lines, with a whole focus ring | covered |
 | Animation | An animation started from another's `onDone` runs | covered |
 | Axis | Labels do not overlap at any start offset, on the single- and two-row axes; DST does not add times | covered (overlap); DST by unit tests (`format-daily-dst.test.ts`) |
+| Axis | Intraday labels on the single-row axis sit on days and round times | covered |
 | Axis | The axis and crosshair label read the `timeZone` option, identically in any browser zone | covered |
 | Sizing | A zero-width data area does not lose the live edge | covered |
 | Rendering | A theme or series colour cannot inject CSS into the legend or info overlay | covered |

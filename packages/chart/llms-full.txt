@@ -212,6 +212,17 @@ For TypeScript: `candles` in `UseTrendChartOptions` and `TrendChartProps` is now
 `CandleData[] | DataPoint<number>[]`. Passing candles needs no change; code that
 reads a candle's fields back from those types needs its own `CandleData[]`.
 
+### Changed — intraday time axis labels sit on round times
+
+On intraday bars the time axis labelled every Nth bar, so hourly labels read
+"Mar 19 02:00", "Mar 20 05:00", "Mar 21 08:00". Labels, and the vertical grid
+lines with them, now sit on the first bar of a day and then on 12, 6, 3 and 1
+hours, 30, 15, 5 and 1 minutes and the same in seconds, in the chart's `timeZone`, as daily and
+coarser bars already sat on years, months and days. The first bar of a day shows
+its date alone, and the date is not repeated on that day's other labels. The
+two-row axis of `timeScale.sessionGaps` keeps its own labels; its grid lines
+move.
+
 ### Fixed — a channel drawn over flat bars had no width
 
 The channel tool sizes a new channel from the average high-low range of the
@@ -3747,6 +3758,15 @@ The time axis and the crosshair label read each bar's wall clock in
 `timeZone`, UTC by default, so every viewer sees the same labels whatever zone
 their browser is in. Daily and coarser bars show the date alone: their hour is
 only the zone's offset from the timestamp, not a time of day.
+
+Labels and vertical grid lines sit on calendar and clock boundaries in that
+zone: the first bar of a year, month or day, then for intraday bars 12, 6, 3 and
+1 hours, then 30, 15, 5 and 1 minutes (and the same in seconds), as far as
+there is room. A bar gets the
+label of the boundary it is the first to reach, so 09:30, 10:30, … bars read
+12:30, not 12:00. The first bar of a day shows the date alone.
+With `timeScale.sessionGaps`, the grid lines follow this rule and the two-row
+labels stay at even steps of time.
 
 Which date a daily bar belongs to depends on how the data was recorded, and a
 Unix timestamp cannot tell the chart. Check how your data provider stamps its
