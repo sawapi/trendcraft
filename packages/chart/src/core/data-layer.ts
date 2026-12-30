@@ -19,6 +19,11 @@ import type {
 } from "./types";
 
 export class DataLayer {
+  /**
+   * The candles are flat bars made from close-only `{ time, value }` points.
+   * @internal
+   */
+  closeOnly = false;
   private _nextSeriesId = 1;
   private _candles: CandleData[] = [];
   private _series: Map<string, InternalSeries> = new Map();

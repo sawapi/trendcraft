@@ -51,7 +51,7 @@ export { useTrendChart } from "./useTrendChart";
 export const TrendChart = defineComponent({
   name: "TrendChart",
   props: {
-    candles: { type: Array as PropType<CandleData[]>, required: true },
+    candles: { type: Array as PropType<CandleData[] | DataPoint<number>[]>, required: true },
     indicators: {
       type: Array as PropType<(DataPoint<unknown>[] | IndicatorInput)[]>,
       default: undefined,

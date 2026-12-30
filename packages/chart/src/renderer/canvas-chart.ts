@@ -4,6 +4,7 @@
  */
 
 import { ViewTransition } from "../core/animation";
+import { detectCloseOnly, pointToBar } from "../core/close-points";
 import { DataLayer, futureOf, type InternalSeries } from "../core/data-layer";
 import { safeDevicePixelRatio } from "../core/dpr";
 import type { DrawHelper } from "../core/draw-helper";
@@ -184,6 +185,10 @@ export class CanvasChart implements ChartInstance {
   private _showSeriesBadges = false;
   private _seriesBadgeMode: "absolute" | "visible" = "absolute";
   private _chartType: import("../core/types").ChartType;
+  /** The volume pane is the default one: the app asked neither for it nor against it. */
+  private _defaultVolume = true;
+  /** The default volume pane while close-only data hide it. */
+  private _heldVolumePane: PaneConfig | undefined;
   private _drawingTool: DrawingTool | null = null;
   /** Optional features attached through `@trendcraft/chart/features`. */
   private _features: ChartFeatures = {};
@@ -628,6 +633,7 @@ export class CanvasChart implements ChartInstance {
     this._chartType = options?.chartType ?? "candlestick";
 
     // Volume pane visibility
+    this._defaultVolume = options?.volume === undefined;
     if (options?.volume === false) {
       this._layout.setLayout(DEFAULT_LAYOUT_NO_VOLUME);
     }
@@ -707,11 +713,37 @@ export class CanvasChart implements ChartInstance {
 
   // ---- Public API: Data ----
 
-  setCandles(candles: CandleData[]): void {
-    if (!Array.isArray(candles)) {
-      this._warn("setCandles: expected an array", typeof candles, "INVALID_INPUT");
+  /** Bring back the default volume pane that close-only data took out. */
+  private _restoreVolumePane(): void {
+    if (this._heldVolumePane) this._layout.addPane(this._heldVolumePane, 1);
+    this._heldVolumePane = undefined;
+  }
+
+  /**
+   * Close-only data have no volume, so the default volume pane goes and
+   * returns with it, unless a series is drawn there.
+   */
+  private _setCloseOnly(closeOnly: boolean): void {
+    if (closeOnly === this._data.closeOnly) return;
+    this._data.closeOnly = closeOnly;
+    if (!closeOnly) {
+      this._restoreVolumePane();
+    } else if (this._defaultVolume && !this._data.hasSeriesInPane("volume")) {
+      this._heldVolumePane = this._layout.getPane("volume");
+      this._layout.removePane("volume");
+      this._priceScales.delete("volume");
+    }
+    this._updateAriaLabel();
+  }
+
+  setCandles(input: CandleData[] | DataPoint<number>[]): void {
+    if (!Array.isArray(input)) {
+      this._warn("setCandles: expected an array", typeof input, "INVALID_INPUT");
       return;
     }
+    this._setCloseOnly(detectCloseOnly(input) ?? this._data.closeOnly);
+    const closeOnly = this._data.closeOnly;
+    const candles = closeOnly ? input.map(pointToBar) : (input as CandleData[]);
     // Filter invalid candles (NaN, missing fields)
     const valid = candles.filter(
       (c) =>
@@ -736,13 +768,17 @@ export class CanvasChart implements ChartInstance {
     if (removed > 0) {
       this._emit("dataFiltered", { total: candles.length, valid: valid.length, removed });
       console.warn(
-        `[@trendcraft/chart] ${removed} invalid candle(s) filtered from ${candles.length} total. Candles must have finite numeric time, open, high, low, close, and volume fields.`,
+        `[@trendcraft/chart] ${removed} invalid candle(s) filtered from ${candles.length} total. ${closeOnly ? "Close-only points must have finite numeric time and value" : "Candles must have finite numeric time, open, high, low, close, and volume"} fields.`,
       );
     }
     this._updateAriaLabel();
   }
 
-  updateCandle(candle: CandleData): void {
+  updateCandle(input: CandleData | DataPoint<number>): void {
+    // The first bar of an empty chart decides the kind of data
+    const closeOnly =
+      (this._data.candleCount === 0 ? detectCloseOnly([input]) : undefined) ?? this._data.closeOnly;
+    const candle = closeOnly ? pointToBar(input) : (input as CandleData);
     if (
       !candle ||
       typeof candle.time !== "number" ||
@@ -750,9 +786,10 @@ export class CanvasChart implements ChartInstance {
       // high or low is rejected rather than stored.
       !isFiniteOHLC(candle)
     ) {
-      this._warn("updateCandle: invalid candle data ignored", candle, "BAD_CANDLE");
+      this._warn("updateCandle: invalid candle data ignored", input, "BAD_CANDLE");
       return;
     }
+    this._setCloseOnly(closeOnly);
     // Auto-follow: if the window reached (or nearly reached) the last bar
     // before the update, keep following by re-establishing the viewer's
     // distance from the live edge after the append. A scrollToEnd snap here
@@ -873,6 +910,7 @@ export class CanvasChart implements ChartInstance {
     // Resolve pane. A chart without a volume pane gives a volume-pane series
     // a pane of its own: adding the volume pane would bring the bars back.
     let paneId = result.pane;
+    if (paneId === "volume") this._restoreVolumePane();
     if (paneId === "volume" && !this._layout.hasPane("volume")) paneId = "sub";
     if (paneId === "sub") {
       // Auto-generate a new subchart pane
@@ -1170,6 +1208,8 @@ export class CanvasChart implements ChartInstance {
       this._warn('setLayout: scale mode "percent" is not implemented and renders as "linear"');
     }
     this._layout.setLayout(layout);
+    this._defaultVolume = false;
+    this._heldVolumePane = undefined;
     // The app's layout now owns the pane list: an "equity" pane it lists is
     // its own, and one it leaves out is already gone.
     this._equityPaneAdded = false;
@@ -1486,6 +1526,11 @@ export class CanvasChart implements ChartInstance {
     return n;
   }
 
+  /** The type on screen: close-only data have no bars to draw, so a bar type gives the line. */
+  private _drawnType(): import("../core/types").ChartType {
+    return this._data.closeOnly && this._chartType !== "mountain" ? "line" : this._chartType;
+  }
+
   setChartType(type: import("../core/types").ChartType): void {
     this._chartType = type;
     this._needsRender = true;
@@ -1502,6 +1547,8 @@ export class CanvasChart implements ChartInstance {
   }
 
   setShowVolume(show: boolean): void {
+    this._defaultVolume = false;
+    this._restoreVolumePane();
     if (show && !this._layout.hasPane("volume")) {
       this._layout.addPane({ id: "volume", flex: 0.7 });
     } else if (!show && this._layout.hasPane("volume")) {
@@ -1936,7 +1983,7 @@ export class CanvasChart implements ChartInstance {
       theme: this._theme,
       fontSize: this._fontSize,
       fontFamily: this._fontFamily,
-      chartType: this._chartType,
+      chartType: this._drawnType(),
       watermark: this._watermark,
       showSeriesBadges: this._showSeriesBadges,
       seriesBadgeMode: this._seriesBadgeMode,
@@ -1963,7 +2010,7 @@ export class CanvasChart implements ChartInstance {
     // Update DOM overlays. With Heikin-Ashi the readout gives the values of
     // the bars on screen; crosshairMove events keep the real candle.
     const shown =
-      this._chartType === "heikinAshi" ? heikinAshiBars(this._data.candles) : this._data.candles;
+      this._drawnType() === "heikinAshi" ? heikinAshiBars(this._data.candles) : this._data.candles;
     this._infoOverlay?.update(
       // Without an index it shows the pane titles alone
       this._showInfoOverlay ? result.crosshairIndex : null,
@@ -1971,6 +2018,7 @@ export class CanvasChart implements ChartInstance {
       result.paneRects,
       result.seriesByPane,
       result.hiddenByPane,
+      this._data.closeOnly,
     );
     // The legend rows change only with the series (any change to them bumps
     // the data version) or the volume pane; the theme rebuilds them itself.
@@ -1981,7 +2029,12 @@ export class CanvasChart implements ChartInstance {
     }
 
     // Debounced aria-live announcement for crosshair data
-    this._aria?.updateLive(result.crosshairIndex, shown, this._priceFormatter);
+    this._aria?.updateLive(
+      result.crosshairIndex,
+      shown,
+      this._priceFormatter,
+      this._data.closeOnly,
+    );
 
     // crosshairMove is emitted from the interaction callback rather than
     // here, so mirrored charts pick up the change inside the same rAF tick
@@ -2035,7 +2088,7 @@ export class CanvasChart implements ChartInstance {
   private _updateAriaLabel(): void {
     this._aria?.updateLabel(
       this._canvas,
-      this._chartType,
+      this._drawnType(),
       this._data.candleCount,
       this._data.getAllSeries().length,
     );

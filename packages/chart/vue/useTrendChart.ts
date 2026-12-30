@@ -86,7 +86,8 @@ export type IndicatorInput<T = unknown> = {
 type Reactive<T> = MaybeRefOrGetter<T>;
 
 export type UseTrendChartOptions = {
-  candles: Reactive<CandleData[]>;
+  /** Candles, or `{ time, value }` points for close-only data */
+  candles: Reactive<CandleData[] | DataPoint<number>[]>;
   indicators?: Reactive<(DataPoint<unknown>[] | IndicatorInput)[] | undefined>;
   signals?: Reactive<SignalMarker[] | undefined>;
   trades?: Reactive<TradeMarker[] | undefined>;

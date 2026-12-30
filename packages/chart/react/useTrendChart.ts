@@ -78,7 +78,8 @@ export type IndicatorInput<T = unknown> = {
 type IndicatorEntry = DataPoint<unknown>[] | IndicatorInput;
 
 export type UseTrendChartOptions = {
-  candles: CandleData[];
+  /** Candles, or `{ time, value }` points for close-only data */
+  candles: CandleData[] | DataPoint<number>[];
   indicators?: (DataPoint<unknown>[] | IndicatorInput)[];
   signals?: SignalMarker[];
   trades?: TradeMarker[];

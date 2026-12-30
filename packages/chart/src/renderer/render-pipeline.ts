@@ -533,7 +533,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
       if (pane.id === "volume") {
         const idx = searchUpTo ?? candles.length - 1;
         const c = candles[idx];
-        if (c && Number.isFinite(c.volume)) {
+        if (c && Number.isFinite(c.volume) && !data.closeOnly) {
           const isUp = c.close >= c.open;
           // Use solid up/down color (not translucent volumeUp/Down) so the
           // white pill text stays readable.
@@ -701,6 +701,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
     currentPriceIndex,
     rc.fontFamily,
     ha,
+    data.closeOnly,
   );
   // Last-value series badges (opt-in). Drawn after renderPriceLine so the
   // candle current-price badge stays on top visually, and above the axis so

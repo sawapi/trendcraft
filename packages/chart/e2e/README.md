@@ -106,6 +106,7 @@ unfixed bug is a `test.fail` until the bug is fixed.
 | Pan / zoom | Scrollbar thumb stays inside the track | covered by unit tests (`scrollbar-geometry.test.ts`) |
 | Crosshair | Pointer move emits `crosshairMove` with the bar index | covered |
 | Crosshair | Over the empty margin, one `crosshairMove` with no candle (pane kept) | covered |
+| Data | `{ time, value }` points draw a line with no volume pane and a close-only readout; candles bring both back | covered |
 | Crosshair | `infoOverlay: false` hides the readout values and keeps the pane titles | covered |
 | Touch | Lifting one finger after a pinch leaves the other able to pan | covered |
 | Legend | On a narrow screen: one row clear of the time axis, swiped sideways, below a readout of several lines, with a whole focus ring | covered |

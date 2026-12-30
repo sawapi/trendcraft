@@ -3,6 +3,7 @@
  * Positioned over the canvas, updated on crosshair move.
  */
 
+import { isUpBar } from "../core/close-points";
 import type { InternalSeries } from "../core/data-layer";
 import { DEFAULT_FONT_FAMILY } from "../core/font";
 import { autoFormatPrice, formatVolume } from "../core/format";
@@ -98,6 +99,8 @@ export class InfoOverlay {
     seriesByPane: Map<string, InternalSeries[]>,
     /** Panes whose every series is hidden: they keep a dimmed title */
     hiddenByPane?: Map<string, InternalSeries[]>,
+    /** The candles are close-only points: the readout gives the close alone */
+    closeOnly = false,
   ): void {
     const hasIndex = index !== null && index >= 0 && index < candles.length;
 
@@ -107,7 +110,7 @@ export class InfoOverlay {
     if (hasIndex) {
       const i = index as number;
       const candle = candles[i];
-      const isUp = candle.close >= candle.open;
+      const isUp = isUpBar(candles, i, closeOnly);
       // Theme values are caller-supplied: sanitise before they enter innerHTML.
       const color = cssColor(isUp ? this._theme.upColor : this._theme.downColor);
       const muted = cssColor(this._theme.textSecondary);
@@ -136,14 +139,14 @@ export class InfoOverlay {
       } else {
         const indicatorParts = mainSeries.map((s) => this.formatSeriesValue(s, i)).filter(Boolean);
         const l = this._locale;
-        mainHtml = [
+        const ohlcv = [
           `<span style="color:${muted}">${escapeHtml(l.open)}</span> <span style="color:${color}">${fmtP(candle.open)}</span>`,
           `<span style="color:${muted}">${escapeHtml(l.high)}</span> <span style="color:${color}">${fmtP(candle.high)}</span>`,
           `<span style="color:${muted}">${escapeHtml(l.low)}</span> <span style="color:${color}">${fmtP(candle.low)}</span>`,
           `<span style="color:${muted}">${escapeHtml(l.close)}</span> <span style="color:${color}">${fmtP(candle.close)}</span>`,
           `<span style="color:${muted}">${escapeHtml(l.volume)}</span> <span style="color:${text}">${fmtVol(candle.volume)}</span>`,
-          ...indicatorParts,
-        ].join("&nbsp;&nbsp;");
+        ];
+        mainHtml = [...(closeOnly ? [ohlcv[3]] : ohlcv), ...indicatorParts].join("&nbsp;&nbsp;");
       }
     }
 
@@ -172,7 +175,12 @@ export class InfoOverlay {
       const hidden = hiddenByPane?.get(pane.id);
       const paneHtml = hidden
         ? `<span style="opacity:${HIDDEN_TITLE_OPACITY}">${this.seriesLabels(hidden)}</span>`
-        : this.buildPaneHtml(pane.id, seriesByPane, hasIndex ? (index as number) : null, candles);
+        : this.buildPaneHtml(
+            pane.id,
+            seriesByPane,
+            hasIndex ? (index as number) : null,
+            closeOnly ? [] : candles,
+          );
       if (paneHtml !== this._lastPaneHtml.get(pane.id)) {
         el.innerHTML = paneHtml;
         this._lastPaneHtml.set(pane.id, paneHtml);

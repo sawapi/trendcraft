@@ -22,7 +22,14 @@ import type { ThemeColors } from "./theme";
 export type ChartInstance = {
   // Data
   /**
-   * Replace the chart's candle dataset.
+   * Replace the chart's price data: candles, or `{ time, value }` points when
+   * all you have is a price per time.
+   *
+   * **Close-only data**: points draw as a line (or `"mountain"`), whatever
+   * other `chartType` is set, the readout shows the close alone, and the
+   * default volume pane is left out unless a series is placed in it. The set `chartType` applies again once
+   * candles replace them. One dataset is one kind: the first entry decides,
+   * and entries of the other kind are dropped like invalid candles.
    *
    * **Primitive lifecycle note**: primitives registered via
    * `registerPrimitive` are not removed by `setCandles`. They capture
@@ -38,8 +45,12 @@ export type ChartInstance = {
    * Series, indicators, drawings, and the chart's own overlays are
    * managed independently and update automatically.
    */
-  setCandles(candles: CandleData[]): void;
-  updateCandle(candle: CandleData): void;
+  setCandles(candles: CandleData[] | DataPoint<number>[]): void;
+  /**
+   * Append a bar, or replace the last one when the time is the same. Pass the
+   * kind of data the chart holds: a candle, or a `{ time, value }` point.
+   */
+  updateCandle(candle: CandleData | DataPoint<number>): void;
   /** Batch multiple updates into a single render frame.
    *  All mutations inside `fn` are deferred until the batch ends. */
   batchUpdates(fn: () => void): void;

@@ -7,6 +7,7 @@
  */
 
 import { beforeAll, describe, expect, it } from "vitest";
+import { pointToBar } from "../core/close-points";
 import type { DataLayer, InternalSeries } from "../core/data-layer";
 import { DARK_THEME } from "../core/types";
 import { createChart } from "../index";
@@ -37,22 +38,14 @@ const dataLayer = {
   ],
 } as unknown as DataLayer;
 
-function fills(s: InternalSeries): string[] {
+function fills(s: InternalSeries, layer = dataLayer): string[] {
   const ctx = mockCtx();
   const styles: string[] = [];
   Object.defineProperty(ctx, "fillStyle", {
     set: (v: string) => styles.push(v),
     get: () => "",
   });
-  dispatchSeries(
-    ctx,
-    s,
-    makeTimeScale(2, 200),
-    makePriceScale(400, 0, 10),
-    dataLayer,
-    200,
-    DARK_THEME,
-  );
+  dispatchSeries(ctx, s, makeTimeScale(2, 200), makePriceScale(400, 0, 10), layer, 200, DARK_THEME);
   return styles;
 }
 
@@ -63,6 +56,14 @@ describe("histogram colour", () => {
 
   it("uses the theme's up / down volume colours without one", () => {
     expect(new Set(fills(histogram()))).toEqual(
+      new Set([DARK_THEME.volumeUp, DARK_THEME.volumeDown]),
+    );
+  });
+
+  it("follows the previous close with close-only data, whose bars are flat", () => {
+    const points = [3, 2].map((value, i) => pointToBar({ time: i + 1, value }));
+    const layer = { candles: points, closeOnly: true } as unknown as DataLayer;
+    expect(new Set(fills(histogram(), layer))).toEqual(
       new Set([DARK_THEME.volumeUp, DARK_THEME.volumeDown]),
     );
   });

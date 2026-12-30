@@ -45,7 +45,7 @@ Everything the chart draws is either:
 
 | Kind | Shape | Example |
 |---|---|---|
-| **Candles** | `{ time, open, high, low, close, volume }[]` | Price data fed via `setCandles()` |
+| **Candles** | `{ time, open, high, low, close, volume }[]` | Price data fed via `setCandles()`. Closes alone can be `{ time, value }[]`: see [Close-only data](./API.md#close-only-data) |
 | **Series** | `{ time, value }[]` where `value` is a number, `null`, or an object | Indicators fed via `addIndicator()` |
 | **Drawings** | Discriminated union (`hline`, `trendline`, etc.) | User-drawn annotations via `addDrawing()` |
 | **Overlays** | Framework-provided helpers (`addSignals`, `addTrades`, `addBacktest`, `addPatterns`, `addScores`) | Pre-baked visualizations of higher-level trading concepts |

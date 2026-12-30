@@ -237,7 +237,8 @@ export class DrawingTool {
           }
         }
         const channelWidth =
-          count > 0 ? (avgRange / count) * 2 : Math.abs(endPrice - startPrice) * 0.5;
+          // Close-only data have no bar range to go by
+          avgRange > 0 ? (avgRange / count) * 2 : Math.abs(endPrice - startPrice) * 0.5;
         drawing = { id, type: "channel", startTime, startPrice, endTime, endPrice, channelWidth };
         break;
       }

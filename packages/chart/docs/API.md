@@ -199,14 +199,14 @@ Matching uses `KeyboardEvent.code`, so Option+letter on macOS resolves correctly
 ### Data methods
 
 ```typescript
-setCandles(candles: CandleData[]): void
+setCandles(candles: CandleData[] | DataPoint<number>[]): void
 ```
-Replace all price data. Rebuilds internal caches. Primitives are kept; when the new data is unrelated (another symbol or timeframe), call `removeAllPrimitives()` first (see [Recipe 14](./COOKBOOK.md#recipe-14-swapping-the-candle-dataset-symbol--timeframe-change)). That also removes the primitive `registerTrendCraftPresets` adds, so call it again afterwards if you use it.
+Replace all price data: candles, or `{ time, value }` points (see [Close-only data](#close-only-data)). Rebuilds internal caches. Primitives are kept; when the new data is unrelated (another symbol or timeframe), call `removeAllPrimitives()` first (see [Recipe 14](./COOKBOOK.md#recipe-14-swapping-the-candle-dataset-symbol--timeframe-change)). That also removes the primitive `registerTrendCraftPresets` adds, so call it again afterwards if you use it.
 
 ```typescript
-updateCandle(candle: CandleData): void
+updateCandle(candle: CandleData | DataPoint<number>): void
 ```
-Append a new candle or patch the last one (matched by `time`). Use for streaming updates.
+Append a new candle or patch the last one (matched by `time`). Use for streaming updates. Pass the kind of data the chart holds.
 
 ```typescript
 batchUpdates(fn: () => void): void
@@ -411,6 +411,41 @@ applyOptions(options: Partial<ChartOptions>): void
 `setShowVolume(false)` also hides the series drawn over the volume bars (`pane: 'volume'`, such as Volume MA); `setShowVolume(true)` brings them back with the bars.
 
 `applyOptions()` is the runtime equivalent of re-passing options to `createChart`. Fields that can't be changed after construction (see the option table above) are ignored, and a warning fires via the `error` event when the value you pass differs from the one in effect.
+
+#### Close-only data
+
+When all you have is a price per time (a fund's value, an index level, a rate), pass `{ time, value }` points in place of candles:
+
+```typescript
+const points = [
+  { time: 1717200000000, value: 101.2 },
+  { time: 1717286400000, value: 101.9 },
+];
+chart.setCandles(points);
+chart.updateCandle({ time: 1717372800000, value: 101.5 });
+```
+
+- They draw as a line, or filled with `chartType: 'mountain'`. Any other `chartType` is kept and applies once candles replace the points.
+- The readout and the screen-reader text give the close alone. The current-price label, and histograms coloured by the candle's direction, compare with the previous close.
+- The default volume pane is left out, unless a series is placed in it (`pane: 'volume'`). Asking for it with `volume: true`, `setShowVolume(true)` or a `setLayout` that lists it also keeps it. It has no bars of its own.
+- One dataset is one kind: the first entry decides, and entries of the other kind are dropped like invalid ones (`dataFiltered` from `setCandles`, `BAD_CANDLE` from `updateCandle`). `setCandles` can change the kind at any time.
+- The `ohlcv` of `crosshairMove` and the `candle` of `formatInfoOverlay` keep their shape: the four prices are the value, and the volume is 0.
+
+TrendCraft's indicator functions and `connectIndicators` take candles, not points. Make flat candles for them; the chart can keep the points:
+
+```typescript
+import { rsi } from "trendcraft";
+
+const points = [{ time: 1717200000000, value: 101.2 } /* … */];
+const flat = points.map(({ time, value }) => ({
+  time, open: value, high: value, low: value, close: value, volume: 0,
+}));
+chart.addIndicator(rsi(flat));
+```
+
+Indicators of the close (SMA, RSI, MACD) are right on flat candles. Those that also read the high, low or volume (ATR, Stochastics, VWAP) are not meaningful on them.
+
+Closes with a volume are not close-only data: pass candles with the four prices set to the close, and `chartType: 'line'`.
 
 #### Heikin-Ashi
 

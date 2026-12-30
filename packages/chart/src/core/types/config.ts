@@ -69,7 +69,10 @@ export type ChartOptions = {
   seriesBadgeMode?: "absolute" | "visible";
   /** Scroll/pan sensitivity multiplier (default: 0.3, lower = slower) */
   scrollSensitivity?: number;
-  /** Base chart type for price data (default: 'candlestick') */
+  /**
+   * Base chart type for price data (default: 'candlestick'). Close-only
+   * `{ time, value }` data draw as a line unless this is 'mountain'.
+   */
   chartType?: ChartType;
   /**
    * Custom main-pane info overlay formatter. The returned string is shown as
@@ -209,7 +212,7 @@ export type ChartType = "candlestick" | "line" | "mountain" | "ohlc" | "heikinAs
 
 /** Data passed to the formatInfoOverlay callback */
 export type InfoOverlayData = {
-  /** The bar under the crosshair as drawn: the Heikin-Ashi bar with `chartType: "heikinAshi"`. */
+  /** The bar under the crosshair as drawn: the Heikin-Ashi bar with `chartType: "heikinAshi"`, a flat bar with volume 0 for close-only data. */
   candle: CandleData;
   index: number;
   paneId: string;
