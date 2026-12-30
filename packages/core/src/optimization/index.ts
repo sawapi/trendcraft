@@ -30,6 +30,7 @@ export type {
   WalkForwardOptions,
   WalkForwardPeriod,
   WalkForwardResult,
+  WalkForwardSkippedPeriod,
 } from "../types/optimization";
 // Anchored Walk-Forward Analysis
 export {

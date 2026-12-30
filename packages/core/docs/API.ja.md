@@ -4390,11 +4390,13 @@ console.log('安定性:', result.aggregateMetrics.stabilityRatio);
 | `warmupBars` | `number` | `Infinity` | 学習・テスト各ウィンドウの前に指標のウォームアップとして渡す足の上限（既定は利用可能な全履歴）。ウォームアップ区間では売買せず、各ウィンドウはノーポジションで始まり、評価メトリクスはウィンドウ内だけで集計する。`0` で従来のコールドスタートを再現。既定では各ウィンドウの指標計算がそれまでの全履歴に及ぶため、後の期間ほど計算量が増える（必要な lookback 程度に制限すると速くなる）。ストラテジー側の `options.warmupBars` は指定不可（エラー）。`anchoredWalkForwardAnalysis` でも利用可 |
 | `metric` | `OptimizationMetric` | `'sharpe'` | 最適化する指標 |
 
+**何も選ばれなかった期間:** 学習ウィンドウがパラメーターを選べないことがあります。すべての組合せが、制約に違反したか、順位を付けられるスコアがなかったか（`calmar` はドローダウンがないと `NaN`、`maxDrawdown` は取引のない実行に順位を付けない）、エラーになった場合です。その期間はテストしません。`periods` と `aggregateMetrics` には入れず、ウィンドウ（`trainStart`、`trainEnd`、`testStart`、`testEnd`）、`combinationsTested`、`reason` とともに `skippedPeriods` に記録します。どの期間も選べなかった場合は throw します（`walkForwardAnalysisSafe` は `OPTIMIZATION_FAILED` を返します）。制約をゆるめるか、範囲を広げるか、学習ウィンドウを長くしてください。
+
 **`recommendation` の決まり方:** 上から順に、最初に当てはまる行になります。
 
 | 条件 | `useOptimizedParams` | `reason` の書き出し |
 |---|---|---|
-| 取引したテスト期間が半分未満 | `false` | `Not enough trades to judge` |
+| 取引した期間が全体（`skippedPeriods` を含む）の半分未満 | `false` | `Not enough trades to judge` |
 | 安定度（stability ratio）≥ 0.5、黒字の期間が 60% 以上、アウトオブサンプルでの最適化指標の平均が 0 より大きい（`maxDrawdown` ではリターンの平均） | `true` | `Strong out-of-sample performance` |
 | 安定度 ≥ 0.3、黒字の期間が 50% 以上 | `true` | `Moderate stability` |
 | 黒字の期間が 50% 未満 | `false` | `Poor out-of-sample performance` |
@@ -4847,9 +4849,9 @@ interface AWFSkippedPeriod {
 }
 ```
 
-**何も選ばれなかった period:** 学習ウィンドウが組合せをひとつも選べないことがある（すべての候補が制約に違反した / 取引が発生しなかった / スコアが非有限だった — Calmar 系は最大ドローダウンが 0 のとき `NaN` になる）。その period は `skippedPeriods` に記録され、**アウトオブサンプルのバックテストは行われない**ため、`aggregateMetrics` / `stabilityAnalysis` / `recommendation` には一切寄与しない。`periodNumber` は全境界に通し番号で振られるので、`skippedPeriods` が空でないとき `periods` の番号は飛ぶ。どの period も組合せを選べなかった場合は throw する（`anchoredWalkForwardAnalysisSafe` は `OPTIMIZATION_FAILED` を返す）。
+**何も選ばれなかった period:** 学習ウィンドウが組合せをひとつも選べないことがある（すべての候補が制約に違反した / 取引が発生しなかった / スコアが非有限だった — Calmar 系は最大ドローダウンが 0 のとき `NaN` になる）。その period は `skippedPeriods` に記録され、**アウトオブサンプルのバックテストは行われない**ため、`aggregateMetrics` / `stabilityAnalysis` には一切寄与しない。`recommendation` では、取引のなかった period として数える。`periodNumber` は全境界に通し番号で振られるので、`skippedPeriods` が空でないとき `periods` の番号は飛ぶ。どの period も組合せを選べなかった場合は throw する（`anchoredWalkForwardAnalysisSafe` は `OPTIMIZATION_FAILED` を返す）。
 
-**`recommendation` の決まり方:** `walkForwardAnalysis` と同じです。ただし、いちばん強い推奨の条件は「最適化指標の平均が 0 より大きい」の代わりに「`consistencyScore` が 40 以上」で、`reason` は `Strong stability` で始まります。`periods` のうち取引した期間が半分未満なら、`useOptimized` は `false` になり、`reason` にそう書かれます。
+**`recommendation` の決まり方:** `walkForwardAnalysis` と同じです。ただし、いちばん強い推奨の条件は「最適化指標の平均が 0 より大きい」の代わりに「`consistencyScore` が 40 以上」で、`reason` は `Strong stability` で始まります。取引した期間が全体（`skippedPeriods` を含む）の半分未満なら、`useOptimized` は `false` になり、`reason` にそう書かれます。
 
 **ヘルパー関数:**
 

@@ -238,6 +238,7 @@ describe("computeRecommendedParams", () => {
           testBacktest: {} as never,
         },
       ],
+      skippedPeriods: [],
       aggregateMetrics: {
         avgInSample: {} as never,
         avgOutOfSample: {} as never,
@@ -271,6 +272,22 @@ describe("computeRecommendedParams", () => {
     expect(few).toMatchObject({ confidence: "medium", reason: "Only 2/5 WF periods traded" });
   });
 
+  it("counts skipped WF periods as periods that did not trade", () => {
+    const recommend = (skipped: number) =>
+      computeRecommendedParams(baseGridResult, {
+        periods: [5, 4].map((returns) => ({
+          bestParams: { fast: 9, slow: 35 },
+          outOfSampleMetrics: { returns, tradeCount: 3 },
+        })),
+        skippedPeriods: Array.from({ length: skipped }, () => ({})),
+      } as unknown as WalkForwardResult);
+    expect(recommend(2).confidence).toBe("high");
+    expect(recommend(3)).toMatchObject({
+      confidence: "medium",
+      reason: "Only 2/5 WF periods traded",
+    });
+  });
+
   it("recomputes ranges from WF stable periods when the override applies (regression)", () => {
     // WF override picks fast=9 (outside the top-25% safe zone of 5..7).
     // Without recomputing `ranges`, the viewer would show fast=9 with
@@ -288,6 +305,7 @@ describe("computeRecommendedParams", () => {
           testBacktest: {} as never,
         },
       ],
+      skippedPeriods: [],
       aggregateMetrics: {
         avgInSample: {} as never,
         avgOutOfSample: {} as never,
@@ -460,6 +478,7 @@ describe("computeDnaGrade", () => {
         testBacktest: {} as never,
       },
     ],
+    skippedPeriods: [],
     aggregateMetrics: {
       avgInSample: {} as never,
       avgOutOfSample: {} as never,

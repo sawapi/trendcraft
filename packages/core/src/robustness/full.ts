@@ -336,7 +336,7 @@ function scoreWalkForward(
       };
     }
 
-    const count = countTestPeriods(wf.periods);
+    const count = countTestPeriods(wf.periods, wf.skippedPeriods.length);
     if (!count.enoughTraded) {
       return {
         name: "Walk-Forward Efficiency",

@@ -11,11 +11,11 @@ const DAY = 86_400_000;
 const RATE = 20;
 
 /**
- * Three 5-bar segments. In each, the entry fills at bar 1's close (100) and
+ * 5-bar segments. In each, the entry fills at bar 1's close (100) and
  * the exit at bar 3's close (the segment's exit price). With 100,000 of
  * capital a segment's trade makes 1,000 × (exit − 100).
  */
-function segments(start: number, exits: [number, number, number]): NormalizedCandle[] {
+function segments(start: number, exits: number[]): NormalizedCandle[] {
   const candles: NormalizedCandle[] = [];
   for (const exit of exits) {
     for (const close of [100, 100, 100, exit, 100]) {
@@ -49,12 +49,15 @@ function referenceTax(pnlByYear: number[]): number {
   return total;
 }
 
-function rolling(candles: NormalizedCandle[]) {
+function rolling(
+  candles: NormalizedCandle[],
+  constraints: { metric: "returns"; operator: "<="; value: number }[] = [],
+) {
   return walkForwardAnalysis(
     candles,
     () => ({ entry: entryAt, exit: exitAt, options: OPTIONS }),
     [param("unused", 1, 1, 1)],
-    { windowSize: 5, stepSize: 5, testSize: 5, warmupBars: 0 },
+    { windowSize: 5, stepSize: 5, testSize: 5, warmupBars: 0, constraints },
   );
 }
 
@@ -81,6 +84,15 @@ describe("walk-forward test windows settle tax as one account", () => {
     expect(new Date(trades[1].exitTime).getUTCFullYear()).toBe(2024);
     expect(trades.map((t) => t.tax)).toEqual([0, 0]);
     expect(referenceTax([-10_000, 10_000])).toBe(0);
+  });
+
+  it("the ledger passes a skipped period unchanged", () => {
+    // The second period trains on the +8% segment, which the constraint
+    // rejects, so only the first (+10,000) and third (−10,000) are tested.
+    const candles = segments(Date.UTC(2023, 10, 1), [105, 110, 105, 90]);
+    const result = rolling(candles, [{ metric: "returns", operator: "<=", value: 5 }]);
+    expect(result.skippedPeriods.map((p) => p.trainStart)).toEqual([candles[5].time]);
+    expect(oosTrades(result.periods).map((t) => t.tax)).toEqual([2_000, -2_000]);
   });
 
   it("training windows still net on their own", () => {

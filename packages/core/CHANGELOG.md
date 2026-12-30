@@ -2,6 +2,36 @@
 
 ## [Unreleased]
 
+### Breaking — walk-forward no longer tests parameters it did not select
+
+When no parameter combination passed the `constraints` in a training window,
+`walkForwardAnalysis` tested the lowest value of every range instead (or the
+first combination the `paramFilter` accepts), and reported the result as
+optimized. It could recommend those values even when no
+window had selected anything.
+
+- Such a period is now left out of `periods` and `aggregateMetrics`, and listed
+  in the new `skippedPeriods` with the reason. `walkForwardAnalysisFromJSON`
+  does the same. `summarizeWalkForward` has a new `skippedPeriodCount`.
+- When no period selects anything, `walkForwardAnalysis` throws. The `Safe`
+  variants return `OPTIMIZATION_FAILED`.
+- Skipped periods count as periods without a trade: when fewer than half of all
+  periods traded, nothing is recommended. This also applies to
+  `anchoredWalkForwardAnalysis`, which already skipped such periods but judged
+  only by the rest, to the `confidence` of `computeRecommendedParams`, and to
+  the walk-forward score of `calculateRobustnessScore`.
+
+Results are the same as before when every training window selects something.
+Without `constraints` that is usually so. The exceptions are windows without a
+drawdown when optimizing `calmar`, `mar` or `recoveryFactor`, windows without a
+trade when optimizing `maxDrawdown`, and strategies that throw.
+
+**Migration:** do not assume one entry in `periods` per window; add
+`skippedPeriods.length` for the number of windows. Handle the new error, or use
+`walkForwardAnalysisSafe`. If periods are skipped, relax the constraints, widen
+the parameter ranges, or use a longer `windowSize`. Code that builds a
+`WalkForwardResult` itself needs `skippedPeriods: []` to type-check.
+
 ## [0.9.0] - 2026-12-30
 
 This release lets `portfolioBacktest` trade all symbols from one account, and

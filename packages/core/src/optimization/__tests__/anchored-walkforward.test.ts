@@ -593,7 +593,12 @@ describe("Anchored Walk-Forward Analysis", () => {
 
   describe("recommendation logic", () => {
     /** One period per return; `null` is a period without a trade */
-    function recommend(returns: (number | null)[], stabilityRatio = 0.8, consistencyScore = 80) {
+    function recommend(
+      returns: (number | null)[],
+      stabilityRatio = 0.8,
+      consistencyScore = 80,
+      skipped = 0,
+    ) {
       const periods = returns.map((r) => ({
         bestEntryConditions: ["in"],
         bestExitConditions: ["out"],
@@ -607,8 +612,19 @@ describe("Anchored Walk-Forward Analysis", () => {
           stableExitConditions: [],
           consistencyScore,
         } as unknown as AWFResult["stabilityAnalysis"],
+        skipped,
       );
     }
+
+    it("counts skipped periods as periods that did not trade", () => {
+      expect(recommend([5, 4], 0.8, 80, 2).useOptimized).toBe(true);
+      const result = recommend([5, 4], 0.8, 80, 3);
+      expect(result.useOptimized).toBe(false);
+      expect(result.entryConditions).toEqual([]);
+      expect(result.reason).toContain(
+        "only 2 of 5 test periods traded, and 3 were skipped because training selected nothing",
+      );
+    });
 
     it("counts the profitable share among the periods that traded", () => {
       const sparse = recommend([5, null, 4, null, 3, null]);
@@ -912,6 +928,33 @@ describe("Anchored Walk-Forward — periods that select nothing", () => {
     for (const value of Object.values(result.stabilityAnalysis.conditionFrequency)) {
       expect(value).toBe(100);
     }
+  });
+
+  it("does not recommend conditions when most periods were skipped", () => {
+    const candles = seededCandles(1500);
+    const options = {
+      anchorDate: candles[0].time,
+      ...SEEDED_AWF_OPTIONS,
+      metric: "returns",
+    } as const;
+    const run = (threshold: number) =>
+      anchoredWalkForwardAnalysis(candles, seededEntryConditions(), seededExitConditions(), {
+        ...options,
+        constraints: [{ metric: "tradeCount", operator: ">=", value: threshold }],
+      });
+
+    // Only the longest training window reaches its own trade count.
+    const all = run(1);
+    expect(all.skippedPeriods).toEqual([]);
+    const last = all.periods[all.periods.length - 1];
+    const result = run(last.inSampleMetrics.tradeCount);
+    expect(result.periods).toHaveLength(1);
+    expect(result.skippedPeriods).toHaveLength(all.periods.length - 1);
+    expect(result.periods[0].outOfSampleMetrics.tradeCount).toBeGreaterThan(0);
+    expect(result.recommendation.useOptimized).toBe(false);
+    expect(result.recommendation.reason).toContain(
+      "were skipped because training selected nothing",
+    );
   });
 
   it("takes in-sample metrics from the winning combination itself", () => {

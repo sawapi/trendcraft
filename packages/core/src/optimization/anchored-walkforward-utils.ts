@@ -80,16 +80,20 @@ export function analyzeConditionStability(
 
 /**
  * Generate AWF recommendation
+ *
+ * `skippedCount` is the number of periods that selected nothing. They count
+ * as periods without a trade when judging whether enough of them traded.
  */
 export function generateAWFRecommendation(
   periods: AWFPeriod[],
   aggregateMetrics: AWFResult["aggregateMetrics"],
   stabilityAnalysis: AWFResult["stabilityAnalysis"],
+  skippedCount = 0,
 ): AWFResult["recommendation"] {
   const { stabilityRatio } = aggregateMetrics;
   const { stableEntryConditions, stableExitConditions, consistencyScore } = stabilityAnalysis;
 
-  const count = countTestPeriods(periods);
+  const count = countTestPeriods(periods, skippedCount);
   const { profitableRatio } = count;
   const reject = (reason: string): AWFResult["recommendation"] => ({
     useOptimized: false,
