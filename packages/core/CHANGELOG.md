@@ -30,6 +30,26 @@ on a bar, single-candle ones included, where `tokenizePatterns` kept only the
 multi-candle one with the highest confidence. For `NUM_SHAPES`, use
 `SHAPE_NAMES.length`.
 
+### Added — backtests report what trading cost
+
+Every trade and every result now has `costs`, which splits the costs into
+`commission`, `slippage`, `marginInterest` and `tax`, with their `total`. They
+were already deducted from the P&L, but only the tax could be read back, so a
+losing result did not say whether the strategy or its costs lost the money.
+`totalReturn + costs.total` is the P&L before costs.
+
+- Set by `runBacktest`, `runBacktestScaled`, `batchBacktest` and
+  `portfolioBacktest` (as `portfolio.costs`), and on the trades of the streaming
+  position tracker.
+- No existing figure changes. A snapshot of a whole result or trade gains the
+  new field, and a saved `ManagedPosition` gains `entrySlippage`.
+- The type is exported as `CostBreakdown`.
+
+### Fixed — a trade shrunk by the equity-curve filter kept its full tax
+
+With a `filteredSizeFactor` between 0 and 1, `applyEquityCurveFilter` scaled a
+trade's `return` but not its `tax`.
+
 ## [0.10.0] - 2026-12-30
 
 This release stops walk-forward analysis from testing, and recommending,

@@ -977,6 +977,7 @@ export type {
   CombinedCondition,
   Condition,
   ConditionFn,
+  CostBreakdown,
   CrossOptions,
   DrawdownPeriod,
   EmaOptions,

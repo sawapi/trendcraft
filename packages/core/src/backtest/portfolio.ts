@@ -27,6 +27,7 @@ import type {
 } from "../types";
 import { assertOneOf, keywords } from "../utils/validate-keyword";
 import type { ExtendedCondition } from "./conditions";
+import { sumCosts } from "./costs";
 import { maxDrawdownPercent } from "./drawdown-tracker";
 import type { MtfBacktestOptions } from "./engine";
 import { runBacktest } from "./engine";
@@ -765,5 +766,6 @@ function calculatePortfolioMetrics(
     sharpeRatio: Math.round(sharpeRatio * 100) / 100,
     profitFactor,
     avgHoldingDays: Math.round(avgHoldingDays * 10) / 10,
+    costs: sumCosts(allTrades),
   };
 }

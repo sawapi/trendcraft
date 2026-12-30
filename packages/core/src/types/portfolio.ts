@@ -4,6 +4,7 @@
 
 import type { BacktestOptions, BacktestResult, ConditionFn, Trade } from "./backtest";
 import type { NormalizedCandle } from "./candle";
+import type { CostBreakdown } from "./costs";
 import type { PositionSizingMethod } from "./volume-risk";
 
 // ============================================
@@ -101,6 +102,8 @@ export type PortfolioMetrics = {
   profitFactor: number;
   /** Average holding days across all trades */
   avgHoldingDays: number;
+  /** What trading cost across all symbols (see `BacktestResult.costs`) */
+  costs?: CostBreakdown;
 };
 
 /**

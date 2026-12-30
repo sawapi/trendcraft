@@ -30,6 +30,7 @@ import type { ValidationOptions } from "../validation/types";
 import { validateCandles } from "../validation/validate";
 import type { ExtendedCondition } from "./conditions";
 import { evaluateCondition, RUN_LOCAL_CACHE_KEYS, seedBenchmark } from "./conditions";
+import { slippageCost } from "./costs";
 import { drawdownFromEquityCurve } from "./drawdown-tracker";
 import type { Position, PriceExit } from "./engine-utils";
 import {
@@ -482,19 +483,19 @@ export function createSymbolRun(
     entryPrice: number,
     shares: number,
     entryAtr: number | null,
-    initialHigh: number,
-    initialLow: number,
     entryCommission: number,
+    entrySlippage: number,
   ): Position {
     return {
       entryTime,
       entryPrice,
-      peakPrice: initialHigh,
-      troughPrice: initialLow,
+      peakPrice: entryPrice,
+      troughPrice: entryPrice,
       direction: dir,
       shares,
       originalShares: shares,
       entryCommission,
+      entrySlippage,
       partialTaken: false,
       breakevenActivated: false,
       scaleOutLevelsTaken: scaleOut ? scaleOut.levels.map(() => false) : [],
@@ -741,8 +742,9 @@ export function createSymbolRun(
   }
 
   /**
-   * Open a position given entry price and ATR. Returns the created position or null
-   * if volume constraint prevents the trade.
+   * Open a position at `quotedPrice` moved by the slippage. Returns the created
+   * position, its peak and trough seeded from the fill price, or null if volume
+   * constraint prevents the trade.
    *
    * `signalIndex` is the bar the entry was decided on. Sizing reads its ATR
    * and candle, never the fill bar's: when the order fills on a later bar,
@@ -753,16 +755,16 @@ export function createSymbolRun(
    * {@link EntryFunds}).
    */
   function openPositionFromEntry(
-    entryPrice: number,
+    quotedPrice: number,
+    slippagePercent: number,
     entryTime: number,
     entryAtr: number | null,
-    initialHigh: number,
-    initialLow: number,
     candle: NormalizedCandle,
     signalIndex: number,
     allowPartialFill?: boolean,
     funds?: EntryFunds,
   ): Position | null {
+    const entryPrice = applySlippage(quotedPrice, slippagePercent, entrySide);
     const availCap = funds ? funds.amount : getAvailableCapital();
     const entryCommission = commission + availCap * (commissionRate / 100);
     const fullCapitalShares = (availCap - entryCommission) / entryPrice;
@@ -834,9 +836,8 @@ export function createSymbolRun(
       entryPrice,
       shares,
       entryAtr,
-      initialHigh,
-      initialLow,
       filledCommission,
+      slippageCost(quotedPrice, entryPrice, shares, entrySide),
     );
     if (funds) {
       currentCapital -= filledNotional + filledCommission;
@@ -887,16 +888,13 @@ export function createSymbolRun(
       } else {
         const fillResult = tryFillOrder(pendingOrder, candle);
         if (fillResult) {
-          const currentSlip = getSlippage(candle, i);
-          const fillPrice = applySlippage(fillResult.fillPrice, currentSlip, entrySide);
-          // Seed peak/trough from the fill price; same-bar management is
-          // clamped to post-fill knowledge (see clampCandleToPostFill).
+          // Same-bar management is clamped to post-fill knowledge (see
+          // clampCandleToPostFill).
           const opened = openPositionFromEntry(
-            fillPrice,
+            fillResult.fillPrice,
+            getSlippage(candle, i),
             candle.time,
             pendingOrder.entryAtr,
-            fillPrice,
-            fillPrice,
             candle,
             pendingOrder.signalIndex,
             pendingOrder.allowPartialFill,
@@ -943,17 +941,14 @@ export function createSymbolRun(
     const candle = candles[i];
     // === Handle pending entry (next-bar-open mode) ===
     if (pendingEntry !== null && position === null) {
-      const currentSlip = getSlippage(candle, i);
-      const entryPrice = applySlippage(candle.open, currentSlip, entrySide);
-      // Seed peak/trough from the fill price: position management runs on
-      // this bar right below and folds the bar in itself (after the exit
-      // checks in `intraday` mode, see deferFold).
+      // Position management runs on this bar right below and folds the bar
+      // into peak/trough itself (after the exit checks in `intraday` mode,
+      // see deferFold).
       const opened = openPositionFromEntry(
-        entryPrice,
+        candle.open,
+        getSlippage(candle, i),
         candle.time,
         pendingEntry.entryAtr,
-        entryPrice,
-        entryPrice,
         candle,
         pendingEntry.signalIndex,
         undefined,
@@ -1305,14 +1300,11 @@ export function createSymbolRun(
     const { entryAtr } = closeEntry;
     closeEntry = null;
     const candle = candles[i];
-    const currentSlip = getSlippage(candle, i);
-    const entryPrice = applySlippage(candle.close, currentSlip, entrySide);
     const opened = openPositionFromEntry(
-      entryPrice,
+      candle.close,
+      getSlippage(candle, i),
       candle.time,
       entryAtr,
-      entryPrice,
-      entryPrice,
       candle,
       i,
       undefined,

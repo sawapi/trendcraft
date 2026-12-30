@@ -17,6 +17,7 @@
  * ```
  */
 
+import { slippageCost } from "../../backtest/costs";
 import {
   adversePrice,
   applySlippage,
@@ -230,6 +231,7 @@ export function createPositionTracker(
       shares: pos.shares,
       originalShares: pos.originalShares,
       entryCommission: pos.entryCommission ?? 0,
+      entrySlippage: pos.entrySlippage ?? 0,
       partialTaken: pos.partialTaken,
       breakevenActivated: pos.breakevenActivated,
       scaleOutLevelsTaken: [] as boolean[],
@@ -373,6 +375,7 @@ export function createPositionTracker(
         shares,
         originalShares: shares,
         entryCommission: entryCost,
+        entrySlippage: slippageCost(price, entryPrice, shares, entrySide),
         direction,
         stopLossPrice:
           opts?.stopLossPrice !== undefined ? opts.stopLossPrice : levels.stopLossPrice,

@@ -26,6 +26,7 @@ import type {
 import { assertOneOf, keywords } from "../utils/validate-keyword";
 import type { ExtendedCondition } from "./conditions";
 import { evaluateCondition, seedBenchmark } from "./conditions";
+import { costBreakdown, slippageCost } from "./costs";
 import { drawdownFromEquityCurve } from "./drawdown-tracker";
 import type { MtfBacktestOptions } from "./engine";
 import {
@@ -177,6 +178,8 @@ type ScaledPosition = {
    * trade's `return`; a later tranche adds its own.
    */
   unchargedEntryCommission: number;
+  /** Slippage of the entries, held and split over the closes the same way. */
+  unreportedEntrySlippage: number;
 };
 
 /**
@@ -359,10 +362,11 @@ export function runBacktestScaled(
   let pendingExit: { exitReason: ExitReason } | null = null;
 
   function openFirstTranche(
-    entryPrice: number,
+    quotedPrice: number,
     time: number,
     entryAtr: number | null,
   ): ScaledPosition | null {
+    const entryPrice = applySlippage(quotedPrice, slippage, sides.entry);
     const trancheCapital = currentCapital * trancheWeights[0];
     const entryCommission = commission + trancheCapital * (commissionRate / 100);
     const shares = (trancheCapital - entryCommission) / entryPrice;
@@ -391,13 +395,15 @@ export function runBacktestScaled(
       reservedCapital: currentCapital - trancheCapital,
       committedCapital: currentCapital,
       unchargedEntryCommission: entryCommission,
+      unreportedEntrySlippage: slippageCost(quotedPrice, entryPrice, shares, sides.entry),
     };
 
     currentCapital = 0; // All capital (including reserved) is committed
     return opened;
   }
 
-  function addTranche(pos: ScaledPosition, entryPrice: number, time: number): void {
+  function addTranche(pos: ScaledPosition, quotedPrice: number, time: number): void {
+    const entryPrice = applySlippage(quotedPrice, slippage, sides.entry);
     const trancheIndex = pos.tranches.length;
     const trancheWeight = trancheWeights[trancheIndex];
     // Size from the capital this position committed, not from the backtest's
@@ -428,6 +434,7 @@ export function runBacktestScaled(
     pos.avgEntryPrice = calculateAvgEntryPrice(pos.tranches);
     pos.reservedCapital -= trancheCapital;
     pos.unchargedEntryCommission += entryCommission;
+    pos.unreportedEntrySlippage += slippageCost(quotedPrice, entryPrice, shares, sides.entry);
   }
 
   /**
@@ -474,9 +481,11 @@ export function runBacktestScaled(
     // The trade's return carries its share of the entry commissions too.
     // They left `currentCapital` when the tranches were bought, so they are
     // not deducted from the cash credited back below.
-    const entryCommission =
-      pos.totalShares > 0 ? pos.unchargedEntryCommission * (sharesToClose / pos.totalShares) : 0;
+    const closedShare = pos.totalShares > 0 ? sharesToClose / pos.totalShares : 0;
+    const entryCommission = pos.unchargedEntryCommission * closedShare;
     pos.unchargedEntryCommission -= entryCommission;
+    const entrySlippage = pos.unreportedEntrySlippage * closedShare;
+    pos.unreportedEntrySlippage -= entrySlippage;
 
     const preTaxReturn = grossReturn - entryCommission - exitCommission;
     // Netted within the tax year by the same ledger as runBacktest; can be a refund.
@@ -498,6 +507,12 @@ export function runBacktestScaled(
       ...(opts.partial ? { isPartial: true, exitPercent: opts.partial.exitPercent } : {}),
       exitReason,
       ...(taxLedger ? { tax } : {}),
+      costs: costBreakdown({
+        commission: entryCommission + exitCommission,
+        slippage: entrySlippage + slippageCost(rawExitPrice, exitPrice, sharesToClose, sides.exit),
+        marginInterest: 0,
+        tax,
+      }),
     });
 
     // Add back any reserved capital that wasn't used (full closes only)
@@ -671,11 +686,10 @@ export function runBacktestScaled(
     // === Fill pending tranche (next-bar-open mode) at this bar's open ===
     // An open fill owns the whole bar, so management below runs normally.
     if (pendingTranche !== null) {
-      const fillPrice = applySlippage(candle.open, slippage, sides.entry);
       if (position === null) {
-        position = openFirstTranche(fillPrice, candle.time, pendingTranche.entryAtr);
+        position = openFirstTranche(candle.open, candle.time, pendingTranche.entryAtr);
       } else if (openLeavesRoomForTranche(position, candle, i)) {
-        addTranche(position, fillPrice, candle.time);
+        addTranche(position, candle.open, candle.time);
       }
       pendingTranche = null;
     }
@@ -696,11 +710,7 @@ export function runBacktestScaled(
 
         if (fillMode === "same-bar-close") {
           // Close fill: position management starts on the next bar
-          position = openFirstTranche(
-            applySlippage(candle.close, slippage, sides.entry),
-            candle.time,
-            entryAtr,
-          );
+          position = openFirstTranche(candle.close, candle.time, entryAtr);
         } else {
           // next-bar-open mode: queue the first tranche for the next bar
           pendingTranche = { entryAtr };
@@ -821,7 +831,7 @@ export function runBacktestScaled(
 
         if (shouldAddTranche) {
           if (fillMode === "same-bar-close") {
-            addTranche(position, applySlippage(candle.close, slippage, sides.entry), candle.time);
+            addTranche(position, candle.close, candle.time);
           } else {
             // next-bar-open mode: queue the tranche for the next bar's open
             pendingTranche = { entryAtr: null };

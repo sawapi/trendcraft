@@ -3336,6 +3336,7 @@ interface BacktestResult {
   profitFactor: number;              // プロフィットファクター（小数 2 桁。負けトレードなしは Infinity、利益もなければ 0）
   avgHoldingDays: number;            // 平均保有日数
   trades: Trade[];                   // 取引詳細
+  costs?: CostBreakdown;             // 実行全体で払ったコストの内訳（小数 2 桁）
   settings: BacktestSettings;        // 使用した設定（再現性のため）
   drawdownPeriods: DrawdownPeriod[]; // 個別ドローダウン期間
   equityCurve?: number[];            // ローソク足終値ごとの時価評価資産額
@@ -3385,8 +3386,37 @@ interface Trade {
   mae?: number;                  // 最大含み損 (%)
   mfeUtilization?: number;       // 実現リターン ÷ MFE
   tax?: number;                  // この決済で精算した税（負なら還付）。taxRate 指定時のみ
+  costs?: CostBreakdown;         // このトレードにかかったコストの内訳
+}
+
+interface CostBreakdown {
+  commission: number;            // 決済の手数料と、エントリー手数料の按分
+  slippage: number;              // エントリーと決済のスリッページによる損失
+  marginInterest: number;        // 信用取引の金利
+  tax: number;                   // 精算した税（負なら還付）
+  total: number;                 // 上の合計
 }
 ```
+
+`costs` はコストを原因ごとに分けたものです。トレードごとの値と、その合計が結果に入ります
+（`batchBacktest` / `portfolioBacktest` では `portfolio.costs`）。
+コストは損益から引いた後なので、足し戻すとコストを引く前の損益になります。
+
+```typescript
+const { totalReturn, costs } = runBacktest(candles, entry, exit, {
+  capital: 1000000,
+  commissionRate: 0.1,
+  slippage: 0.05,
+});
+if (costs && totalReturn < 0 && totalReturn + costs.total > 0) {
+  console.log(`コストで利益が損失に変わった: 手数料 ${costs.commission}、スリッページ ${costs.slippage}`);
+}
+```
+
+これは実際に払った額です。コストなしで実行した結果との差は、これと一致しないことがあります。
+コストがないと、トレードの株数も変わりうるためです。
+結果の値はそれぞれ別に丸めるので、内訳の合計が `total` と 0.01 ほどずれることがあります。
+以前のバージョンで保存したトレードには `costs` がなく、それを含む結果にも `costs` は付きません。
 
 `profitFactor` は、利益があって負けトレード（`return < 0` のトレード。損益ゼロは含みません）がないとき `Infinity` になり、どの有限の比率よりも上に順位付けされます。`gridSearch` などの最適化と `calculateStatistics` はそのように順位付けし、`Infinity` を含む平均は `Infinity` になります。ウォークフォワードの平均は、指標が `NaN` の期間を除きますが、`calculateStatistics` と感度分析の平均は除きません。`JSON.stringify` は `Infinity` を `null` として書き出すので、結果を JSON に保存するコードでは `null` を「負けトレードなし」と読み戻してください。負けなしの結果は 1〜2 回の幸運なトレードであることが多いので、`profitFactor` で最適化するときは `constraint("tradeCount", ">=", 30)` のような取引回数の制約を付けてください。
 
