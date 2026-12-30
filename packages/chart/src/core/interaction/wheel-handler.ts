@@ -20,13 +20,20 @@ export function attachWheelHandlers(
   const { el, timeScale } = ctx;
 
   const onWheel = (e: WheelEvent) => {
-    e.preventDefault();
     // ctrlKey indicates trackpad pinch — always treat as zoom
     const eventDir: "pan" | "zoom" = e.ctrlKey
       ? "zoom"
       : Math.abs(e.deltaX) > Math.abs(e.deltaY)
         ? "pan"
         : "zoom";
+    if (ctx.settings.pageScroll && eventDir === "zoom" && !e.ctrlKey && !e.metaKey) {
+      // The page's. A sideways pan absorbs the odd vertical event, but only
+      // until it settles: these do not extend it, or a scroll that began a
+      // little sideways would never reach the page.
+      if (ctx.wheel.dir === "pan") e.preventDefault();
+      return;
+    }
+    e.preventDefault();
 
     // A new wheel SESSION starts only when no settle timer is pending. A
     // direction flip inside the 150ms window is the same compound gesture —

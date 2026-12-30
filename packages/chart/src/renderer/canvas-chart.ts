@@ -138,6 +138,7 @@ function interactionOptionsOf(opts: Partial<ChartOptions>): InteractionOptionsUp
     scrollSensitivity: opts.scrollSensitivity,
     hotkeys: opts.hotkeys,
     wheelInertia: opts.interaction?.wheelInertia,
+    pageScroll: opts.interaction?.pageScroll,
     lockOnLongPress: opts.crosshair?.lockOnLongPress,
   };
 }
@@ -460,7 +461,7 @@ export class CanvasChart implements ChartInstance {
     this._canvas.style.width = "100%";
     this._canvas.style.height = "100%";
     this._canvas.style.cursor = "crosshair";
-    this._canvas.style.touchAction = "none";
+    this._canvas.style.touchAction = "none"; // the viewport changes it for `pageScroll`
     this._canvas.style.userSelect = "none";
 
     // Accessibility

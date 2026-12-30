@@ -370,6 +370,25 @@ The chart captures keyboard when its canvas has focus (click it, or see [Accessi
 
 On touch devices: single-finger pan, two-finger pinch-zoom, double-tap to fit content, and long-press to lock the crosshair. Drawing tools place points with discrete taps (two-tap tools show a preview between the first and second tap).
 
+### Charts inside a scrolling page
+
+By default the chart takes every wheel turn and swipe over it, which suits an app but stops a reader who scrolls down an article. For a chart embedded in a long page, leave vertical scrolling to the page:
+
+```typescript
+createChart(container, { interaction: { pageScroll: true } });
+```
+
+| Gesture | Default | `pageScroll: true` |
+|---|---|---|
+| Vertical wheel or trackpad scroll | Zooms | Scrolls the page |
+| Vertical one-finger swipe | Kept by the chart | Scrolls the page |
+| Sideways wheel, trackpad or one-finger swipe | Pans | Pans |
+| Two fingers, trackpad pinch, Ctrl + wheel | Zooms | Zooms |
+| ⌘ + wheel | Zooms | Zooms |
+| Long press, then move | Moves the crosshair | Moves the crosshair |
+
+Mouse drags, the scrollbar, taps and the keyboard work the same either way. A mouse user without a modifier key can still zoom with + and - once the chart has focus. `applyOptions({ interaction: { pageScroll } })` switches it at any time, for example when the chart goes full screen. Pass `false` to turn it off: leaving the option out keeps the current setting.
+
 ## Events
 
 Subscribe via `chart.on(event, handler)`. Unsubscribe via `chart.off`. The handler receives its event's payload type (`ChartEventMap[event]`), so no cast is needed:

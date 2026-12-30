@@ -193,6 +193,16 @@ export type InteractionOptions = {
    * setups) the gesture stops immediately when this is false.
    */
   wheelInertia?: boolean;
+  /**
+   * Leave vertical scrolling to the page (default: false), for a chart
+   * embedded in an article or a long page. By default the chart takes every
+   * wheel turn and swipe over it.
+   *
+   * When true, a vertical wheel turn and a vertical one-finger swipe scroll
+   * the page; sideways ones still pan the chart. Zooming takes two fingers, a
+   * trackpad pinch, or Ctrl / ⌘ with the wheel.
+   */
+  pageScroll?: boolean;
 };
 
 /**

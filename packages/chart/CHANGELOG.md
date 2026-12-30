@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — `interaction.pageScroll` leaves vertical scrolling to the page
+
+The chart takes every wheel turn and swipe over it, so a reader scrolling down a
+long page stopped at an embedded chart. With
+`interaction: { pageScroll: true }`, vertical wheel turns and one-finger swipes
+scroll the page, sideways ones pan the chart, and two fingers, a trackpad pinch
+or Ctrl / ⌘ with the wheel zoom it. The default does not change. See "Charts
+inside a scrolling page" in the guide.
+
+### Changed — bundle size limits
+
+The budget for the next release: the headless entry goes from 14 kB to 14.5 kB,
+as it includes the wheel and touch handling. The other entries keep their
+limits.
+
 ### Added — price data as `{ time, value }` points
 
 `setCandles` and `updateCandle`, and the `candles` prop of the React and Vue

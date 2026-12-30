@@ -106,6 +106,8 @@ export type TouchHandlerState = {
   /** Where the one-finger touch began, in client px */
   startX: number;
   startY: number;
+  /** `pageScroll`: a one-finger touch that may still turn out to be the page's */
+  undecided: boolean;
   longPressTimer: ReturnType<typeof setTimeout> | null;
   longPressCrosshairLocked: boolean;
 };
@@ -121,6 +123,8 @@ export type InteractionSettings = {
   sens: number;
   longPressEnabled: boolean;
   wheelInertiaEnabled: boolean;
+  /** Vertical wheel turns and one-finger swipes belong to the page. */
+  pageScroll: boolean;
   /** Custom bindings; `undefined` means the default map. */
   hotkeyMap: HotkeyMap | undefined;
   /** `hotkeys: false` — every keyboard binding, built-in nav included, is off. */

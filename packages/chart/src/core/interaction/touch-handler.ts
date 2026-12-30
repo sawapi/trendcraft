@@ -17,6 +17,7 @@ export function attachTouchHandlers(
   const { el, timeScale, scrollbar } = ctx;
 
   const onTouchStart = (e: TouchEvent) => {
+    ctx.touch.undecided = false;
     // A finger down stops a fling or bounce; remember it so the touch end
     // still settles (see DragState.interruptedInertia). Only the first
     // finger's press can interrupt one, so keep an earlier finger's record.
@@ -60,6 +61,7 @@ export function attachTouchHandlers(
       ctx.touch.lastTapTime = drawingActive ? 0 : now;
       ctx.touch.startX = touch.clientX;
       ctx.touch.startY = touch.clientY;
+      ctx.touch.undecided = ctx.settings.pageScroll;
 
       // Long-press detection (disabled when option is off, or while drawing).
       // Read per event: `crosshair.lockOnLongPress` can change via applyOptions.
@@ -102,11 +104,24 @@ export function attachTouchHandlers(
     const moved = Math.max(dx, dy) >= TAP_SLOP;
     // A swipe is not the first tap of a double tap
     if (moved) ctx.touch.lastTapTime = 0;
-    e.preventDefault();
+
+    // With `pageScroll` a touch waits, unclaimed, until it shows a direction.
+    // Not preventing a move is what lets the browser scroll the page with it.
+    const undecided = ctx.touch.undecided && !ctx.touch.longPressCrosshairLocked;
+    if (undecided && !moved) return;
     if (ctx.touch.longPressTimer) {
       clearTimeout(ctx.touch.longPressTimer);
       ctx.touch.longPressTimer = null;
     }
+    if (undecided) {
+      if (dy >= dx) ctx.viewState.isDragging = false;
+      if (!ctx.viewState.isDragging) return; // the page's until the finger lifts
+      ctx.touch.undecided = false;
+      // Pan from where the wait ended, so the chart does not jump by it
+      ctx.drag.startX += Math.sign(e.touches[0].clientX - ctx.touch.startX) * TAP_SLOP;
+    }
+    // A move the browser already scrolls the page with cannot be taken back
+    if (e.cancelable) e.preventDefault();
 
     // Scrollbar drag (touch)
     if (ctx.drag.scrollbarDragging && e.touches.length === 1) {
