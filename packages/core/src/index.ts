@@ -649,6 +649,7 @@ export type {
   WalkForwardOptions,
   WalkForwardPeriod,
   WalkForwardResult,
+  WalkForwardSkippedPeriod,
 } from "./optimization";
 // Optimization
 export {

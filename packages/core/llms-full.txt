@@ -893,10 +893,12 @@ Pure utilities for walking and rewriting `StrategyJSON`. `flattenStrategyLeaves`
 ### `walkForwardAnalysis(candles, strategyFactory, paramRanges, options?)`
 Out-of-sample validation over rolling windows. Options: `windowSize` (252), `stepSize` (63), `testSize` (63), `purgeBars` (0), `warmupBars` (all history), `metric` (`'sharpe'`), `constraints`, `paramFilter`.
 
+Returns `WalkForwardResult` with `periods[]`, `skippedPeriods[]` (training selected no parameters, so not tested), `aggregateMetrics`, `recommendation`. Throws when every period is skipped.
+
 ### `anchoredWalkForwardAnalysis(candles, entryPool, exitPool, options, combinationOptions?)`
 Expanding training window. Options: `anchorDate` (required), `initialTrainSize` (504), `expansionStep` (252), `testSize` (252).
 
-Returns `AWFResult` with `periods[]`, `aggregateMetrics`, `stabilityAnalysis` (condition frequency, stable conditions, consistency score), `recommendation`.
+Returns `AWFResult` with `periods[]`, `skippedPeriods[]`, `aggregateMetrics`, `stabilityAnalysis` (condition frequency, stable conditions, consistency score), `recommendation`.
 
 ### `combinationSearch(candles, entryPool, exitPool, options?)`
 Find optimal entry/exit combinations. Use `createEntryConditionPool()` and `createExitConditionPool()` for default pools.

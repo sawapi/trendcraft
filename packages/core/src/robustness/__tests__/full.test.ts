@@ -488,8 +488,11 @@ describe("calculateRobustnessScore", () => {
 });
 
 describe("calculateRobustnessScore — test periods without a trade", () => {
-  /** A rule that wins every trade but signals only once every `every` bars */
-  function walkForwardScore(every: number) {
+  /**
+   * A rule that wins every trade but signals only once every `every` bars. It
+   * throws on fewer than `minBars` candles.
+   */
+  function walkForwardScore(every: number, minBars = 0) {
     let price = 100;
     const candles: NormalizedCandle[] = Array.from({ length: 1500 }, (_, i) => {
       const k = i % every;
@@ -498,7 +501,10 @@ describe("calculateRobustnessScore — test periods without a trade", () => {
       return { time, open: price, high: price, low: price, close: price, volume: 1000 };
     });
     const phase = new Map(candles.map((c, i) => [c.time, i % every]));
-    const entry = (_: unknown, candle: NormalizedCandle) => phase.get(candle.time) === 0;
+    const entry = (_: unknown, candle: NormalizedCandle, _i: number, all: NormalizedCandle[]) => {
+      if (all.length < minBars) throw new Error("not enough history");
+      return phase.get(candle.time) === 0;
+    };
     const exit = (_: unknown, candle: NormalizedCandle) => phase.get(candle.time) === 10;
     const options = { capital: 100_000 };
     const result = calculateRobustnessScore(
@@ -526,5 +532,18 @@ describe("calculateRobustnessScore — test periods without a trade", () => {
       score: 50,
       detail: "Only 4 of 19 test periods traded",
     });
+  });
+
+  it("counts periods that selected nothing as periods without a trade", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      // The first 12 training windows end before bar 1000, so they are skipped.
+      expect(walkForwardScore(25, 1000)).toMatchObject({
+        score: 50,
+        detail: "Only 7 of 19 test periods traded",
+      });
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

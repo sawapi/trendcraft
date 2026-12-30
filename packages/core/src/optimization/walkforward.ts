@@ -16,6 +16,7 @@ import type {
   WalkForwardOptions,
   WalkForwardPeriod,
   WalkForwardResult,
+  WalkForwardSkippedPeriod,
 } from "../types/optimization";
 import { err, ok, type Result, tcError } from "../types/result";
 import { toAccountReturns } from "./account-returns";
@@ -30,6 +31,7 @@ import {
   describeTooFewTrades,
   testWindowTaxCarry,
   validateWarmupBars,
+  type WarmWindow,
   warmWindow,
 } from "./walkforward-shared";
 
@@ -154,15 +156,24 @@ function withWarmup(createStrategy: StrategyFactory, warmupBars: number): Strate
  * `createStrategy(bestParams).options`, and a window with `taxRate` 0
  * passes the ledger on unchanged.
  *
+ * A training window can fail to select anything: every combination violated a
+ * constraint, had no score to rank by (an undefined ratio, or no trade when
+ * optimizing `maxDrawdown`) or threw. Such a period is recorded in
+ * {@link WalkForwardResult.skippedPeriods} and is not tested, because there is
+ * no optimized parameter set to judge.
+ *
  * `recommendation` weighs the stability ratio and the share of profitable test
  * windows. Windows without a trade are left out of that share; when fewer than
- * half of the windows traded, nothing is recommended and `reason` says so.
+ * half of all windows traded, skipped ones included, nothing is recommended
+ * and `reason` says so.
  *
  * @param candles Candle data
  * @param createStrategy Strategy factory function
  * @param parameterRanges Parameter ranges to optimize
  * @param options Walk-forward options
  * @returns Walk-forward analysis result
+ * @throws If no period selects a parameter combination, or if there is not
+ *   enough data for a single period.
  */
 export function walkForwardAnalysis(
   candles: NormalizedCandle[],
@@ -204,27 +215,6 @@ export function walkForwardAnalysis(
     );
   }
 
-  // Fallback params for windows where no combination passed constraints
-  // (none traded / none scored finite in that window), so gridSearch
-  // returned no best params. Without a `paramFilter`, raw range minima
-  // are a fine "nothing optimized here" placeholder. With a `paramFilter`,
-  // minima could themselves be a structurally-invalid combo (e.g.
-  // `shortPeriod === longPeriod` when both ranges start at the same
-  // value) — exactly the kind the optimizer is told to skip — so we use
-  // the first combo the filter accepts instead. If the filter accepts
-  // *no* combination at all (a fully-degenerate search space, e.g. every
-  // goldenCross candidate has `shortPeriod >= longPeriod`), there is no
-  // valid fallback: throwing surfaces the empty search space rather than
-  // silently reporting a filtered-out combo as a window's best params.
-  //
-  // Resolved lazily and memoized: when a `paramFilter` is set this
-  // enumerates the full grid, which must NOT happen before the per-window
-  // `gridSearch` has had a chance to reject an oversized grid via its
-  // `maxCombinations` guard. Because the fallback is only ever needed
-  // *after* a window's `gridSearch` returned (i.e. the grid already
-  // passed that ≤10000 cap), computing it on first use keeps the
-  // fast-fail `TOO_MANY_COMBINATIONS` path intact and bounds the
-  // enumeration.
   const minimaParams = parameterRanges.reduce(
     (acc, r) => {
       acc[r.name] = r.min;
@@ -245,27 +235,35 @@ export function walkForwardAnalysis(
   }
   assertNoOwnWarmup(probeOptions);
 
-  let resolvedFallback: Record<string, number> | null = null;
-  const fallbackParams = (): Record<string, number> => {
-    if (resolvedFallback === null) {
-      if (!paramFilter) {
-        resolvedFallback = minimaParams;
-      } else {
-        const firstValid = generateParameterCombinations(parameterRanges).find((c) =>
-          paramFilter(c),
+  // The combinations a window's search tries, for a window that selected
+  // nothing. Built on first use, after a `gridSearch` has returned: that call
+  // rejects an oversized grid, which must not be enumerated here.
+  let searchedCombinations: Record<string, number>[] | null = null;
+  const getSearchedCombinations = (): Record<string, number>[] => {
+    if (searchedCombinations === null) {
+      const all = generateParameterCombinations(parameterRanges);
+      searchedCombinations = paramFilter ? all.filter((c) => paramFilter(c)) : all;
+      if (searchedCombinations.length === 0) {
+        throw new Error(
+          "Invalid parameter ranges: every combination in the search space is rejected by a cross-parameter constraint (e.g. shortPeriod < longPeriod)",
         );
-        if (firstValid === undefined) {
-          throw new Error(
-            "Invalid parameter ranges: every combination in the search space is rejected by a cross-parameter constraint (e.g. shortPeriod < longPeriod)",
-          );
-        }
-        resolvedFallback = firstValid;
       }
     }
-    return resolvedFallback;
+    return searchedCombinations;
+  };
+
+  const backtestTraining = (params: Record<string, number>, train: WarmWindow) => {
+    const strategy = createStrategy(params);
+    assertNoOwnWarmup(strategy.options);
+    return runBacktest(train.candles, strategy.entry, strategy.exit, {
+      capital: DEFAULT_BACKTEST_CAPITAL,
+      ...strategy.options,
+      warmupBars: train.warmupBars,
+    });
   };
 
   const periods: WalkForwardPeriod[] = [];
+  const skippedPeriods: WalkForwardSkippedPeriod[] = [];
   // One tax ledger across the test windows, in order (see testWindowTaxCarry).
   const testTaxCarry = testWindowTaxCarry(boundaries);
   const allInSampleMetrics: Record<OptimizationMetric, number>[] = [];
@@ -298,23 +296,26 @@ export function walkForwardAnalysis(
       },
     );
 
-    // Use best parameters or fall back to the lazily-resolved fallback (a
-    // filter-valid combo when a paramFilter is set, else range minima).
-    // When validCombinations > 0, gridSearch guarantees bestParams is
-    // non-null, but TypeScript can't infer that across the boundary.
-    const bestParams: Record<string, number> =
-      gridResult.validCombinations > 0 && gridResult.bestParams !== null
-        ? gridResult.bestParams
-        : fallbackParams();
+    const periodWindow = {
+      trainStart: candles[boundary.trainStart].time,
+      trainEnd: candles[boundary.trainEnd].time,
+      testStart: candles[boundary.testStart].time,
+      testEnd: candles[boundary.testEnd].time,
+    };
+
+    const { bestParams } = gridResult;
+    if (bestParams === null) {
+      skippedPeriods.push({
+        ...periodWindow,
+        combinationsTested: getSearchedCombinations().length,
+        reason:
+          "No parameter combination ran without an error, satisfied the constraints and had a score to rank by.",
+      });
+      continue;
+    }
 
     // Run backtest on training data with best params
-    const trainStrategy = createStrategy(bestParams);
-    assertNoOwnWarmup(trainStrategy.options);
-    const trainBacktest = runBacktest(train.candles, trainStrategy.entry, trainStrategy.exit, {
-      capital: DEFAULT_BACKTEST_CAPITAL,
-      ...trainStrategy.options,
-      warmupBars: train.warmupBars,
-    });
+    const trainBacktest = backtestTraining(bestParams, train);
     const inSampleMetrics = calculateAllMetrics(trainBacktest, train.window);
 
     // Run backtest on test data with same params
@@ -335,10 +336,7 @@ export function walkForwardAnalysis(
 
     // Record period result
     periods.push({
-      trainStart: candles[boundary.trainStart].time,
-      trainEnd: candles[boundary.trainEnd].time,
-      testStart: candles[boundary.testStart].time,
-      testEnd: candles[boundary.testEnd].time,
+      ...periodWindow,
       bestParams,
       inSampleMetrics,
       outOfSampleMetrics,
@@ -349,14 +347,42 @@ export function walkForwardAnalysis(
     allOutOfSampleMetrics.push(outOfSampleMetrics);
   }
 
+  if (periods.length === 0) {
+    // gridSearch only warns about a combination that throws. When all of them
+    // do, the strategy or a backtest option is broken: report that error. One
+    // that runs is enough to know that the selection is what failed.
+    const { trainStart, trainEnd } = boundaries[0];
+    const train = warmWindow(candles, trainStart, trainEnd, warmupBars);
+    const errors: unknown[] = [];
+    for (const params of getSearchedCombinations()) {
+      try {
+        backtestTraining(params, train);
+        break;
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length === getSearchedCombinations().length) throw errors[0];
+    throw new Error(
+      `No walk-forward period selected a parameter combination (${boundaries.length} period(s) evaluated). ` +
+        "Relax the constraints, widen the parameter ranges, or lengthen the training window.",
+    );
+  }
+
   // Calculate aggregate metrics
   const aggregateMetrics = aggregateInOutMetrics(allInSampleMetrics, allOutOfSampleMetrics, metric);
 
   // Generate recommendation
-  const recommendation = generateRecommendation(periods, aggregateMetrics, metric);
+  const recommendation = generateRecommendation(
+    periods,
+    skippedPeriods.length,
+    aggregateMetrics,
+    metric,
+  );
 
   return {
     periods,
+    skippedPeriods,
     aggregateMetrics,
     recommendation,
   };
@@ -367,12 +393,13 @@ export function walkForwardAnalysis(
  */
 function generateRecommendation(
   periods: WalkForwardPeriod[],
+  skippedCount: number,
   aggregateMetrics: WalkForwardResult["aggregateMetrics"],
   metric: OptimizationMetric,
 ): WalkForwardResult["recommendation"] {
   const { avgInSample, avgOutOfSample, stabilityRatio } = aggregateMetrics;
 
-  const count = countTestPeriods(periods);
+  const count = countTestPeriods(periods, skippedCount);
   const { profitableRatio } = count;
   if (!count.enoughTraded) {
     return { useOptimizedParams: false, reason: describeTooFewTrades(count) };
@@ -443,11 +470,15 @@ function generateRecommendation(
 
 /**
  * Get summary statistics from walk-forward result
+ *
+ * `periodCount` counts only the periods that selected parameters;
+ * `skippedPeriodCount` counts the rest.
  * @param result Walk-forward result
  * @returns Summary object
  */
 export function summarizeWalkForward(result: WalkForwardResult): {
   periodCount: number;
+  skippedPeriodCount: number;
   avgInSampleReturn: number;
   avgOutOfSampleReturn: number;
   stabilityRatio: number;
@@ -458,6 +489,8 @@ export function summarizeWalkForward(result: WalkForwardResult): {
 
   return {
     periodCount: result.periods.length,
+    // Results stored by earlier versions have no `skippedPeriods`.
+    skippedPeriodCount: result.skippedPeriods?.length ?? 0,
     avgInSampleReturn: result.aggregateMetrics.avgInSample.returns,
     avgOutOfSampleReturn: result.aggregateMetrics.avgOutOfSample.returns,
     stabilityRatio: result.aggregateMetrics.stabilityRatio,
@@ -468,6 +501,8 @@ export function summarizeWalkForward(result: WalkForwardResult): {
 
 /**
  * Export combined out-of-sample equity curve
+ *
+ * A skipped period adds no point: nothing was traded in it.
  * @param result Walk-forward result
  * @param initialCapital Initial capital
  * @returns Equity curve as array of {time, equity}

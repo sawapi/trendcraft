@@ -4438,11 +4438,13 @@ console.log('Stability:', result.aggregateMetrics.stabilityRatio);
 | `warmupBars` | `number` | `Infinity` | Preceding candles fed to each training and test window as indicator warm-up (all available history by default). Warm-up bars are never traded, every window starts flat, and metrics cover the window alone. `0` reproduces the cold start of earlier versions. With the default, each window's indicators run over all history before it, so later periods cost more; capping it at the longest lookback the strategy uses is faster. A strategy factory must not set `options.warmupBars` itself (it throws). Also available on `anchoredWalkForwardAnalysis` |
 | `metric` | `OptimizationMetric` | `'sharpe'` | Metric to optimize |
 
+**Periods that select nothing:** a training window can fail to select parameters: every combination violated a constraint, had no score to rank by (`calmar` is `NaN` without a drawdown, and `maxDrawdown` does not rank a run without trades) or threw. Such a period is not tested. It is left out of `periods` and `aggregateMetrics`, and recorded in `skippedPeriods` with its window (`trainStart`, `trainEnd`, `testStart`, `testEnd`), `combinationsTested` and a `reason`. If no period selects anything, the call throws (`walkForwardAnalysisSafe` returns `OPTIMIZATION_FAILED`): relax the constraints, widen the ranges or lengthen the training window.
+
 **How `recommendation` is decided:** the first row that applies.
 
 | Condition | `useOptimizedParams` | `reason` starts with |
 |---|---|---|
-| Fewer than half of the test periods traded | `false` | `Not enough trades to judge` |
+| Fewer than half of all periods traded, `skippedPeriods` included | `false` | `Not enough trades to judge` |
 | Stability ratio ≥ 0.5, ≥ 60% of the periods profitable, average of the optimized metric above 0 out of sample (of the return for `maxDrawdown`) | `true` | `Strong out-of-sample performance` |
 | Stability ratio ≥ 0.3, ≥ 50% profitable | `true` | `Moderate stability` |
 | < 50% profitable | `false` | `Poor out-of-sample performance` |
@@ -4894,9 +4896,9 @@ interface AWFSkippedPeriod {
 }
 ```
 
-**Periods that select nothing:** a training window can fail to produce any combination — every candidate violated a constraint, made no trades, or scored non-finitely (Calmar and friends are `NaN` when max drawdown is 0). Such a period is recorded in `skippedPeriods` and is **not** backtested out of sample, so it contributes nothing to `aggregateMetrics`, `stabilityAnalysis` or `recommendation`. `periodNumber` is assigned across all boundaries, so `periods` has gaps whenever `skippedPeriods` is non-empty. If no period at all selects a combination, the call throws (`anchoredWalkForwardAnalysisSafe` returns `OPTIMIZATION_FAILED`).
+**Periods that select nothing:** a training window can fail to produce any combination — every candidate violated a constraint, made no trades, or scored non-finitely (Calmar and friends are `NaN` when max drawdown is 0). Such a period is recorded in `skippedPeriods` and is **not** backtested out of sample, so it contributes nothing to `aggregateMetrics` or `stabilityAnalysis`; `recommendation` counts it as a period without a trade. `periodNumber` is assigned across all boundaries, so `periods` has gaps whenever `skippedPeriods` is non-empty. If no period at all selects a combination, the call throws (`anchoredWalkForwardAnalysisSafe` returns `OPTIMIZATION_FAILED`).
 
-**How `recommendation` is decided:** as in [`walkForwardAnalysis`](#walkforwardanalysiscandles-strategyfactory-paramranges-options), except that the strongest verdict asks for a `consistencyScore` of at least 40 in place of a positive out-of-sample metric, and its `reason` starts with `Strong stability`. When fewer than half of the periods in `periods` traded, `useOptimized` is `false` and `reason` says so.
+**How `recommendation` is decided:** as in [`walkForwardAnalysis`](#walkforwardanalysiscandles-strategyfactory-paramranges-options), except that the strongest verdict asks for a `consistencyScore` of at least 40 in place of a positive out-of-sample metric, and its `reason` starts with `Strong stability`. When fewer than half of all periods traded, `skippedPeriods` included, `useOptimized` is `false` and `reason` says so.
 
 **Helper functions:**
 

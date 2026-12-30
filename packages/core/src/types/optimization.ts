@@ -141,11 +141,38 @@ export type WalkForwardPeriod = {
 };
 
 /**
+ * A walk-forward period whose training window selected no parameters.
+ *
+ * The period is not tested and does not appear in
+ * {@link WalkForwardResult.periods}, so it does not enter the aggregate
+ * metrics.
+ */
+export type WalkForwardSkippedPeriod = {
+  /** Training period start timestamp */
+  trainStart: number;
+  /** Training period end timestamp */
+  trainEnd: number;
+  /** Test period start timestamp (the window that was not tested) */
+  testStart: number;
+  /** Test period end timestamp */
+  testEnd: number;
+  /** Combinations the training search tried, without those `paramFilter` rejects */
+  combinationsTested: number;
+  /** Human-readable explanation of why nothing was selected */
+  reason: string;
+};
+
+/**
  * Walk-forward analysis result
  */
 export type WalkForwardResult = {
-  /** Results for each walk-forward period */
+  /** Results for each walk-forward period that selected parameters */
   periods: WalkForwardPeriod[];
+  /**
+   * Periods whose training window selected nothing, and which were therefore
+   * not tested. Empty in the normal case.
+   */
+  skippedPeriods: WalkForwardSkippedPeriod[];
   /** Aggregate metrics across all periods */
   aggregateMetrics: {
     /**
@@ -165,12 +192,13 @@ export type WalkForwardResult = {
     /**
      * Whether optimized parameters are recommended. Test periods without a
      * trade count neither as profitable nor as losing; `false` when fewer than
-     * half of the periods traded, since that is too little to judge by.
+     * half of all periods traded, skipped ones included, since that is too
+     * little to judge by.
      */
     useOptimizedParams: boolean;
     /** Reason for recommendation */
     reason: string;
-    /** Median of every period's best parameters, idle periods included (if recommended) */
+    /** Median of the best parameters in `periods`, idle ones included (if recommended) */
     suggestedParams?: Record<string, number>;
   };
 };
@@ -498,7 +526,8 @@ export type AWFPeriod = {
  *
  * The period is not backtested out-of-sample and does not appear in
  * {@link AWFResult.periods}, so it contributes nothing to the aggregate
- * metrics, the stability analysis or the recommendation.
+ * metrics or the stability analysis. The recommendation counts it as a period
+ * without a trade.
  */
 export type AWFSkippedPeriod = {
   /** Period number (1-indexed, in the same sequence as {@link AWFPeriod.periodNumber}) */

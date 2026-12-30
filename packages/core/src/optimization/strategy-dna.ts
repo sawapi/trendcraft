@@ -317,8 +317,9 @@ function snapToNearest(target: number, candidates: number[]): number {
  *
  * Confidence rules:
  * - `low` if any param sits on a sharp sensitivity peak.
- * - `high` if at least half of the WF periods traded, at least half of
- *   those were profitable, and no sharp peak was found.
+ * - `high` if at least half of the WF periods (skipped ones included)
+ *   traded, at least half of those were profitable, and no sharp peak was
+ *   found.
  * - `medium` otherwise.
  *
  * Handles `gridSearch.bestParams === null` (PR-A2 contract) by
@@ -369,7 +370,11 @@ export function computeRecommendedParams(
   sources.push("Safe Zone center");
 
   // Step 2: Walk-Forward stable period override.
-  const wf = countTestPeriods(walkForward?.periods ?? []);
+  const wf = countTestPeriods(
+    walkForward?.periods ?? [],
+    // Results stored by earlier versions have no `skippedPeriods`.
+    walkForward?.skippedPeriods?.length ?? 0,
+  );
 
   if (walkForward && walkForward.periods.length > 0) {
     const stablePeriods = walkForward.periods.filter((p) => p.outOfSampleMetrics.returns > 0);

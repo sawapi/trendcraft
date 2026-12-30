@@ -98,14 +98,17 @@ export function testWindowTaxCarry(
 
 /** How the test periods of a walk-forward ended, see {@link countTestPeriods}. */
 export type TestPeriodCount = {
+  /** All periods, skipped ones included */
   total: number;
+  /** Periods that were not tested, because training selected nothing */
+  skipped: number;
   /** Periods with at least one trade */
   traded: number;
   /** Periods with a positive return */
   profitable: number;
   /** `profitable / traded` (0-1), or 0 when none traded */
   profitableRatio: number;
-  /** Whether at least half of the periods traded */
+  /** Whether at least half of all periods traded */
   enoughTraded: boolean;
 };
 
@@ -115,16 +118,24 @@ export type TestPeriodCount = {
  * A period without a trade returns 0. That is no loss, only no evidence, so it
  * stays out of the profitable share. When fewer than half of the periods
  * traded, the share rests on too little to recommend anything by.
+ *
+ * A skipped period is no evidence either, so it counts toward the total: a
+ * few good periods left over from many skipped ones are not enough.
+ *
+ * @param periods The periods that were tested
+ * @param skipped How many periods were skipped
  */
 export function countTestPeriods(
   periods: readonly { outOfSampleMetrics: Record<OptimizationMetric, number> }[],
+  skipped = 0,
 ): TestPeriodCount {
-  const total = periods.length;
+  const total = periods.length + skipped;
   // Results built or stored without a trade count are taken as traded.
   const traded = periods.filter((p) => p.outOfSampleMetrics.tradeCount !== 0).length;
   const profitable = periods.filter((p) => p.outOfSampleMetrics.returns > 0).length;
   return {
     total,
+    skipped,
     traded,
     profitable,
     profitableRatio: traded > 0 ? profitable / traded : 0,
@@ -138,7 +149,10 @@ export function describeProfitable({ profitableRatio, traded }: TestPeriodCount)
 }
 
 /** The reason given when `enoughTraded` is false */
-export function describeTooFewTrades({ total, traded }: TestPeriodCount): string {
+export function describeTooFewTrades({ total, traded, skipped }: TestPeriodCount): string {
+  if (skipped > 0) {
+    return `Not enough trades to judge: only ${traded} of ${total} test periods traded, and ${skipped} ${skipped === 1 ? "was" : "were"} skipped because training selected nothing. Relax the constraints, widen the search, or use longer periods.`;
+  }
   return `Not enough trades to judge: only ${traded} of ${total} test periods traded. Use longer test periods, or a strategy that trades more often.`;
 }
 

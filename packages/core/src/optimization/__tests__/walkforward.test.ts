@@ -15,6 +15,7 @@ import {
   stitchOosEquity,
   summarizeWalkForward,
   walkForwardAnalysis,
+  walkForwardAnalysisSafe,
   wfeRatio,
 } from "../walkforward";
 import { aggregateInOutMetrics, countTestPeriods } from "../walkforward-shared";
@@ -853,6 +854,147 @@ describe("Walk-Forward Analysis — test periods without a trade", () => {
     const mixed = runSparse(25, (signal) => signal % 5 < 2);
     expect(mixed.useOptimizedParams).toBe(false);
     expect(mixed.reason).not.toContain("Low stability");
+  });
+});
+
+describe("Walk-Forward Analysis — periods that select nothing", () => {
+  // Buys every `every` bars and sells 5 bars later, only on the first
+  // `activeBars` candles. The price rises throughout, so every trade wins.
+  const candles = generateUpTrendCandles(700);
+  const run = (
+    activeBars: number,
+    options: Parameters<typeof walkForwardAnalysis>[3] = {},
+    ranges = [param("every", 10, 20, 10)],
+  ) => {
+    const at = new Map(candles.map((c, i) => [c.time, i]));
+    const index = (time: number) => at.get(time) ?? 0;
+    return walkForwardAnalysisSafe(
+      candles,
+      ({ every }) => ({
+        entry: (_i, candle) => index(candle.time) < activeBars && index(candle.time) % every === 0,
+        exit: (_i, candle) => index(candle.time) % every === 5,
+        options: { capital: 100_000 },
+      }),
+      ranges,
+      { windowSize: 100, stepSize: 100, testSize: 100, metric: "returns", ...options },
+    );
+  };
+  const atLeast = (value: number) => ({
+    constraints: [{ metric: "tradeCount" as const, operator: ">=" as const, value }],
+  });
+
+  it("skips them instead of testing the range minima", () => {
+    const result = run(400, atLeast(5));
+    if (!result.ok) throw result.error;
+    const { periods, skippedPeriods } = result.value;
+    // Six windows; training windows 5 and 6 start after the last signal.
+    expect(periods).toHaveLength(4);
+    expect(skippedPeriods).toHaveLength(2);
+    expect(skippedPeriods[0]).toMatchObject({
+      trainStart: candles[400].time,
+      trainEnd: candles[499].time,
+      testStart: candles[500].time,
+      testEnd: candles[599].time,
+      combinationsTested: 2,
+    });
+    expect(skippedPeriods[0].reason).toContain("satisfied the constraints");
+    expect(summarizeWalkForward(result.value)).toMatchObject({
+      periodCount: 4,
+      skippedPeriodCount: 2,
+    });
+    expect(getOutOfSampleEquityCurve(result.value)).toHaveLength(4);
+  });
+
+  it("leaves combinations the paramFilter rejects out of combinationsTested", () => {
+    const result = run(400, { ...atLeast(5), paramFilter: ({ every }) => every < 20 });
+    if (!result.ok) throw result.error;
+    expect(result.value.skippedPeriods[0].combinationsTested).toBe(1);
+  });
+
+  it("does not recommend parameters when most periods were skipped", () => {
+    // Every tested period traded and won, but only 2 of 6 could be tested.
+    const result = run(200, atLeast(5));
+    if (!result.ok) throw result.error;
+    const { periods, recommendation } = result.value;
+    expect(periods).toHaveLength(2);
+    expect(recommendation.useOptimizedParams).toBe(false);
+    expect(recommendation.suggestedParams).toBeUndefined();
+    expect(recommendation.reason).toMatch(/only \d of 6 test periods traded, and 4 were skipped/);
+  });
+
+  it("fails when no period selects anything", () => {
+    const result = run(700, atLeast(1000));
+    if (result.ok) throw new Error("expected an error");
+    expect(result.error.code).toBe("OPTIMIZATION_FAILED");
+    expect(result.error.message).toMatch(
+      /No walk-forward period selected a parameter combination \(6 period\(s\) evaluated\)/,
+    );
+  });
+
+  it("skips windows whose score is undefined, also without constraints", () => {
+    // Calmar is NaN without a drawdown, and a run without trades has none.
+    const result = run(0, { metric: "calmar" });
+    if (result.ok) throw new Error("expected an error");
+    expect(result.error.message).toContain("No walk-forward period selected");
+  });
+
+  it("reports the strategy's own error when every combination throws", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(() =>
+        walkForwardAnalysis(
+          candles,
+          () => {
+            throw new Error("broken strategy");
+          },
+          [param("every", 10, 20, 10)],
+          { windowSize: 100, stepSize: 100, testSize: 100 },
+        ),
+      ).toThrow("broken strategy");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("does not blame one combination that throws when others ran", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(() =>
+        walkForwardAnalysis(
+          candles,
+          ({ every }) => {
+            if (every === 10) throw new Error("Insufficient data for 10");
+            return { entry: () => true, exit: () => false };
+          },
+          [param("every", 10, 20, 10)],
+          { windowSize: 100, stepSize: 100, testSize: 100, ...atLeast(1000) },
+        ),
+      ).toThrow("No walk-forward period selected");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("skips windows without a trade when optimizing maxDrawdown", () => {
+    const result = run(400, { metric: "maxDrawdown" });
+    if (!result.ok) throw result.error;
+    expect(result.value.periods).toHaveLength(4);
+    expect(result.value.skippedPeriods).toHaveLength(2);
+  });
+
+  it("changes nothing when every period selected parameters", () => {
+    const result = run(700);
+    if (!result.ok) throw result.error;
+    expect(result.value.skippedPeriods).toEqual([]);
+    expect(result.value.periods).toHaveLength(6);
+    expect(result.value.recommendation.useOptimizedParams).toBe(true);
+  });
+
+  it("reads a stored result that has no skippedPeriods", () => {
+    const result = run(700);
+    if (!result.ok) throw result.error;
+    const { skippedPeriods: _, ...stored } = result.value;
+    expect(summarizeWalkForward(stored as WalkForwardResult).skippedPeriodCount).toBe(0);
   });
 });
 

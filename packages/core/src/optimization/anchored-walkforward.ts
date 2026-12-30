@@ -157,7 +157,8 @@ function rebuildCombination(
  * recorded in {@link AWFResult.skippedPeriods} and is NOT backtested out of
  * sample: an unselected combination is an empty condition list, and an empty
  * AND is vacuously true, so testing it would report an always-in-the-market
- * strategy as the optimizer's out-of-sample performance.
+ * strategy as the optimizer's out-of-sample performance. It still counts as a
+ * period when `recommendation` asks whether at least half of them traded.
  *
  * Each window is a separate backtest. With a `taxRate` in
  * `combinationOptions.backtestOptions`, the test windows settle tax through
@@ -327,7 +328,12 @@ export function anchoredWalkForwardAnalysis(
   const stabilityAnalysis = analyzeConditionStability(periods, conditionOccurrences);
 
   // Generate recommendation
-  const recommendation = generateAWFRecommendation(periods, aggregateMetrics, stabilityAnalysis);
+  const recommendation = generateAWFRecommendation(
+    periods,
+    aggregateMetrics,
+    stabilityAnalysis,
+    skippedPeriods.length,
+  );
 
   return {
     periods,
