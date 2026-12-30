@@ -25,6 +25,7 @@ import type {
   VolumeConstraint,
 } from "../types";
 import { assertOneOf, assertPositionDirection, keywords } from "../utils/validate-keyword";
+import { costBreakdown, slippageCost, sumCosts } from "./costs";
 import type { OrderType, TimeInForce } from "./order-types";
 import type { TaxLedger } from "./tax";
 
@@ -239,6 +240,11 @@ export type Position = {
    * left the account at entry, so it is not deducted again from proceeds.
    */
   entryCommission: number;
+  /**
+   * Currency lost to slippage when opening `originalShares`. It is already
+   * part of `entryPrice`; closes only report their share of it.
+   */
+  entrySlippage: number;
   partialTaken: boolean;
   breakevenActivated: boolean;
   scaleOutLevelsTaken: boolean[];
@@ -286,11 +292,8 @@ export type TradeCloseResult = {
  */
 export function calculateTradeClose(ctx: TradeCloseContext): TradeCloseResult {
   const direction = ctx.position.direction ?? "long";
-  const exitPriceWithSlippage = applySlippage(
-    ctx.exitPrice,
-    ctx.slippage,
-    orderSides(direction).exit,
-  );
+  const exitSide = orderSides(direction).exit;
+  const exitPriceWithSlippage = applySlippage(ctx.exitPrice, ctx.slippage, exitSide);
   const settled = settleClose({
     direction,
     entryPrice: ctx.position.entryPrice,
@@ -306,10 +309,9 @@ export function calculateTradeClose(ctx: TradeCloseContext): TradeCloseResult {
   // costs. Both were paid in cash before this point, so they stay out of
   // `netProceeds` below; the sum of trade returns then equals the change in
   // account capital.
-  const entryCommission =
-    ctx.position.originalShares > 0
-      ? ctx.position.entryCommission * (ctx.sharesToClose / ctx.position.originalShares)
-      : 0;
+  const closedShare =
+    ctx.position.originalShares > 0 ? ctx.sharesToClose / ctx.position.originalShares : 0;
+  const entryCommission = ctx.position.entryCommission * closedShare;
   const preTaxReturn = grossReturn - entryCommission - (ctx.interest ?? 0) - exitCommission;
   // Tax is settled on the realized P&L after every other cost, netted within
   // the tax year; it can be a refund (negative).
@@ -336,6 +338,14 @@ export function calculateTradeClose(ctx: TradeCloseContext): TradeCloseResult {
     mfeUtilization: mfeUtilization !== null ? Math.round(mfeUtilization * 100) / 100 : undefined,
   };
   if (ctx.tax) trade.tax = tax;
+  trade.costs = costBreakdown({
+    commission: entryCommission + exitCommission,
+    slippage:
+      ctx.position.entrySlippage * closedShare +
+      slippageCost(ctx.exitPrice, exitPriceWithSlippage, ctx.sharesToClose, exitSide),
+    marginInterest: ctx.interest ?? 0,
+    tax,
+  });
 
   if (ctx.isPartial !== undefined) {
     trade.isPartial = ctx.isPartial;
@@ -870,6 +880,7 @@ export function calculateStats(
     profitFactor,
     avgHoldingDays: Math.round(avgHoldingDays * 10) / 10,
     trades,
+    costs: sumCosts(trades),
     settings,
     drawdownPeriods,
   };
@@ -959,6 +970,7 @@ export function emptyResult(
     profitFactor: 0,
     avgHoldingDays: 0,
     trades: [],
+    costs: sumCosts([]),
     settings,
     drawdownPeriods: [],
   };

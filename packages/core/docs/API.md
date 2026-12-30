@@ -3371,6 +3371,7 @@ interface BacktestResult {
   profitFactor: number;              // Profit factor (2 dp); Infinity when no trade lost, 0 with no profit either
   avgHoldingDays: number;            // Average holding days
   trades: Trade[];                   // Trade details
+  costs?: CostBreakdown;             // What the run paid to trade, by cause (2 dp)
   settings: BacktestSettings;        // Settings used (for reproducibility)
   drawdownPeriods: DrawdownPeriod[]; // Individual drawdown periods
   equityCurve?: number[];            // Mark-to-market equity per candle close
@@ -3420,8 +3421,38 @@ interface Trade {
   mae?: number;                  // Maximum adverse excursion (%)
   mfeUtilization?: number;       // Actual return / MFE
   tax?: number;                  // Tax settled by this close (negative: refund); set with a taxRate
+  costs?: CostBreakdown;         // What this trade cost, by cause
+}
+
+interface CostBreakdown {
+  commission: number;            // Exit commission plus the share of the entry commission
+  slippage: number;              // Loss to slippage on both fills
+  marginInterest: number;        // Interest on the margin loan
+  tax: number;                   // Tax settled (negative: refund)
+  total: number;                 // Sum of the above
 }
 ```
+
+`costs` splits what trading cost by cause, on each trade and, summed, on the
+result (and on `portfolio.costs` of `batchBacktest` / `portfolioBacktest`).
+Costs are already included in the P&L, so adding them back gives the P&L before
+costs:
+
+```typescript
+const { totalReturn, costs } = runBacktest(candles, entry, exit, {
+  capital: 1000000,
+  commissionRate: 0.1,
+  slippage: 0.05,
+});
+if (costs && totalReturn < 0 && totalReturn + costs.total > 0) {
+  console.log(`Costs turned a profit into a loss: ${costs.commission} commission, ${costs.slippage} slippage`);
+}
+```
+
+These are the costs the run paid. A run without costs can differ by another
+amount, because it can size its trades differently. On a result each figure is
+rounded on its own, so the parts can miss `total` by a cent. A trade saved
+by an earlier version has no `costs`; a result with such a trade has none either.
 
 `profitFactor` is `Infinity` when there is profit but no losing trade (a trade with `return < 0`; a breakeven trade is not one), so a no-loss run ranks above every finite ratio. `gridSearch`, the other optimizers and `calculateStatistics` rank it that way, and a mean over values that include it is `Infinity`. Walk-forward averages also skip periods where a metric is `NaN`; `calculateStatistics` and the sensitivity means do not. `JSON.stringify` writes `Infinity` as `null`, so code that serializes a result should read `null` back as "no losing trade". A no-loss run is often one or two lucky trades, so when optimizing on `profitFactor` add a trade-count constraint such as `constraint("tradeCount", ">=", 30)`.
 

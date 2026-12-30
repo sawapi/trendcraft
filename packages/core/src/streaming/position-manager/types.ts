@@ -61,6 +61,12 @@ export type ManagedPosition = {
    * versions, which are treated as having paid none.
    */
   entryCommission?: number;
+  /**
+   * Currency lost to slippage when opening `originalShares`; each close
+   * reports its share in the trade's `costs`. Absent on positions saved by
+   * earlier versions, whose trades then report the exit slippage alone.
+   */
+  entrySlippage?: number;
   /** Position direction (default: "long") */
   direction: PositionDirection;
   /** Stop loss price level (null if not set) */

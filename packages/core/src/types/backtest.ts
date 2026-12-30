@@ -6,6 +6,7 @@ import type { MarginConfig } from "../backtest/margin";
 import type { OrderType, TimeInForce } from "../backtest/order-types";
 import type { SlippageModel } from "../backtest/slippage-model";
 import type { Candle, NormalizedCandle, TimeframeShorthand } from "./candle";
+import type { CostBreakdown } from "./costs";
 
 /**
  * Position direction for long/short trading
@@ -104,6 +105,13 @@ export type Trade = {
    * is already included in `return`. See {@link TaxOptions}.
    */
   tax?: number;
+  /**
+   * What this trade cost, by cause. Already included in `return`, so
+   * `return + costs.total` is the P&L before costs. Set on every trade of a
+   * backtest or a position tracker; absent on trades saved by earlier
+   * versions.
+   */
+  costs?: CostBreakdown;
 };
 
 /**
@@ -666,6 +674,13 @@ export type BacktestResult = {
   avgHoldingDays: number;
   /** Individual trade records */
   trades: Trade[];
+  /**
+   * What the run paid to trade, by cause: the sum over `trades`, each part
+   * rounded to 2 decimals. Already included in `totalReturn`, so
+   * `totalReturn + costs.total` is the P&L before costs. Absent when a trade
+   * carries no `costs`, as in a hand-built result.
+   */
+  costs?: CostBreakdown;
   /** Settings used for this backtest (for reproducibility) */
   settings: BacktestSettings;
   /**

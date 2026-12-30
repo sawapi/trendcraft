@@ -13,6 +13,7 @@
  * @packageDocumentation
  */
 
+import { scaleCosts } from "../backtest/costs";
 import { depthPercent, maxDrawdownPercent } from "../backtest/drawdown-tracker";
 import { calculateStats } from "../backtest/engine-utils";
 import type { BacktestResult, EquityPoint, Trade } from "../types";
@@ -203,6 +204,8 @@ function scaleTrade(trade: Trade, factor: number): Trade {
     ...trade,
     return: trade.return * factor,
     returnPercent: trade.returnPercent * factor,
+    ...(trade.tax !== undefined && { tax: trade.tax * factor }),
+    ...(trade.costs && { costs: scaleCosts(trade.costs, factor) }),
   };
 }
 

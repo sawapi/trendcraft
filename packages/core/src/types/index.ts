@@ -75,6 +75,7 @@ export type {
   Trade,
   VolumeConstraint,
 } from "./backtest";
+export type { CostBreakdown } from "./costs";
 
 // ============================================
 // Volume Analysis, ATR Risk, Position Sizing Types

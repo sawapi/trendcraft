@@ -5,15 +5,11 @@
  * statistics calculation, slippage, and standard backtest delegation.
  */
 
-import type { BacktestResult, BacktestSettings, Condition, NormalizedCandle } from "../types";
+import type { BacktestResult, Condition, NormalizedCandle } from "../types";
 import type { ExtendedCondition } from "./conditions";
 import type { MtfBacktestOptions } from "./engine";
 import { runBacktest } from "./engine";
-import {
-  type BacktestSpanInfo,
-  MS_PER_DAY as ENGINE_MS_PER_DAY,
-  ZERO_EXTENDED_METRICS,
-} from "./engine-utils";
+import { type BacktestSpanInfo, MS_PER_DAY as ENGINE_MS_PER_DAY } from "./engine-utils";
 
 /**
  * Re-export of `engine-utils`'s `MS_PER_DAY` so existing consumers
@@ -54,40 +50,13 @@ export function applySlippage(price: number, slippage: number, direction: "buy" 
  *
  * The scaled-entry path used to carry a copy of this function that had drifted
  * only in its comments; it now shares the engine's implementation so the two
- * paths cannot report differently defined statistics.
+ * paths cannot report differently defined statistics. The same goes for
+ * `emptyResult`, the result of a run without trades.
  */
-export { calculateStats } from "./engine-utils";
+export { calculateStats, emptyResult } from "./engine-utils";
 /**
  * Re-export of `BacktestSpanInfo` from `engine-utils`. Some host code
  * imported it from this module before the helper was consolidated;
  * keeping the re-export avoids a breaking import-path change.
  */
 export type { BacktestSpanInfo };
-
-/**
- * Return empty result for edge cases
- */
-export function emptyResult(
-  capital: number,
-  settings: BacktestSettings,
-  span?: BacktestSpanInfo,
-): BacktestResult {
-  return {
-    initialCapital: capital,
-    finalCapital: capital,
-    totalReturn: 0,
-    totalReturnPercent: 0,
-    tradeCount: 0,
-    winRate: 0,
-    maxDrawdown: 0,
-    sharpeRatio: 0,
-    ...ZERO_EXTENDED_METRICS,
-    firstBarTime: span?.firstTime ?? 0,
-    lastBarTime: span?.lastTime ?? 0,
-    profitFactor: 0,
-    avgHoldingDays: 0,
-    trades: [],
-    settings,
-    drawdownPeriods: [],
-  };
-}
