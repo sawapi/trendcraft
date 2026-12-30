@@ -24,7 +24,7 @@
       "esbuild"
     ],
     "overrides": {
-      "minimatch@>=7.0.0 <11.0.8": "^11.0.8"
+      "minimatch@>=7.0.0 <11.0.25": "^11.0.25"
     }
   },
   "packageManager": "pnpm@10.34.7"
