@@ -108,6 +108,7 @@ unfixed bug is a `test.fail` until the bug is fixed.
 | Crosshair | Over the empty margin, one `crosshairMove` with no candle (pane kept) | covered |
 | Data | `{ time, value }` points draw a line with no volume pane and a close-only readout; candles bring both back | covered |
 | Crosshair | `infoOverlay: false` hides the readout values and keeps the pane titles | covered |
+| Touch | Two quick swipes pan; two quick taps fit the content | covered |
 | Touch | Lifting one finger after a pinch leaves the other able to pan | covered |
 | Legend | On a narrow screen: one row clear of the time axis, swiped sideways, below a readout of several lines, with a whole focus ring | covered |
 | Animation | An animation started from another's `onDone` runs | covered |

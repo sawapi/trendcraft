@@ -280,6 +280,8 @@ export class Viewport {
         lastDist: 0,
         lastTapTime: 0,
         longPressTimer: null,
+        startX: 0,
+        startY: 0,
         longPressCrosshairLocked: false,
       },
       applyScrollbarDrag: (mouseX, sb) => this._applyScrollbarDrag(mouseX, sb, timeScale),

@@ -101,7 +101,11 @@ export type WheelGestureState = {
 /** Touch-specific shared state (pinch baseline + double-tap + long-press). */
 export type TouchHandlerState = {
   lastDist: number;
+  /** When the last tap began; 0 once that touch moved or a second finger joined */
   lastTapTime: number;
+  /** Where the one-finger touch began, in client px */
+  startX: number;
+  startY: number;
   longPressTimer: ReturnType<typeof setTimeout> | null;
   longPressCrosshairLocked: boolean;
 };

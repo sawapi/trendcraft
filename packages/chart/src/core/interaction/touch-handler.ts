@@ -7,6 +7,9 @@ import type { InertiaController } from "./inertia";
 import type { InteractionContext } from "./types";
 import { rubberBandDampen } from "./utils";
 
+/** How far a finger may stray, in px, before the touch is a swipe and not a tap. */
+const TAP_SLOP = 8;
+
 export function attachTouchHandlers(
   ctx: InteractionContext,
   inertia: InertiaController,
@@ -55,6 +58,8 @@ export function attachTouchHandlers(
         return;
       }
       ctx.touch.lastTapTime = drawingActive ? 0 : now;
+      ctx.touch.startX = touch.clientX;
+      ctx.touch.startY = touch.clientY;
 
       // Long-press detection (disabled when option is off, or while drawing).
       // Read per event: `crosshair.lockOnLongPress` can change via applyOptions.
@@ -78,6 +83,7 @@ export function attachTouchHandlers(
       ctx.drag.startIndex = timeScale.rawStartIndex;
     } else if (e.touches.length === 2) {
       // Switch from pan to pinch: cancel drag state
+      ctx.touch.lastTapTime = 0;
       if (ctx.touch.longPressTimer) {
         clearTimeout(ctx.touch.longPressTimer);
         ctx.touch.longPressTimer = null;
@@ -91,6 +97,11 @@ export function attachTouchHandlers(
   };
 
   const onTouchMove = (e: TouchEvent) => {
+    const dx = Math.abs(e.touches[0].clientX - ctx.touch.startX);
+    const dy = Math.abs(e.touches[0].clientY - ctx.touch.startY);
+    const moved = Math.max(dx, dy) >= TAP_SLOP;
+    // A swipe is not the first tap of a double tap
+    if (moved) ctx.touch.lastTapTime = 0;
     e.preventDefault();
     if (ctx.touch.longPressTimer) {
       clearTimeout(ctx.touch.longPressTimer);
@@ -168,6 +179,7 @@ export function attachTouchHandlers(
   };
 
   const onTouchEnd = (e: TouchEvent) => {
+    if (e.type === "touchcancel") ctx.touch.lastTapTime = 0; // not a tap
     // Lifting one finger of a pinch is not the end of the gesture: the
     // remaining finger(s) carry on. `touchcancel` always ends it.
     if (e.type === "touchend" && e.touches.length > 0 && !ctx.drag.scrollbarDragging) {

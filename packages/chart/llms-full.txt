@@ -223,6 +223,13 @@ its date alone, and the date is not repeated on that day's other labels. The
 two-row axis of `timeScale.sessionGaps` keeps its own labels; its grid lines
 move.
 
+### Fixed — two quick swipes reset the zoom
+
+A second touch within 0.3 seconds of the first counted as a double tap even when
+the first had been a swipe or part of a pinch, so flicking the chart twice in a
+row went back to all the data. Only a touch that stays in place now counts as a
+tap.
+
 ### Fixed — a channel drawn over flat bars had no width
 
 The channel tool sizes a new channel from the average high-low range of the
