@@ -160,7 +160,7 @@ export type ChartInstance = {
    * effect: a different value emits a warning via the `error` event and is
    * ignored, the same value (for `formatInfoOverlay`, the same function
    * identity) is silent. Interaction options (`hotkeys`,
-   * `interaction.wheelInertia`, `crosshair.lockOnLongPress`,
+   * `interaction.wheelInertia`, `interaction.pageScroll`, `crosshair.lockOnLongPress`,
    * `scrollSensitivity`) apply from the next gesture on.
    */
   applyOptions(options: Partial<ChartOptions>): void;

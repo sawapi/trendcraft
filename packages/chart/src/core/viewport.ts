@@ -34,7 +34,7 @@ export type { ScrollbarRect, ViewportState } from "./interaction/types";
 
 /**
  * Runtime-updatable interaction settings — see {@link Viewport.setInteractionOptions}.
- * Defaults (0.3 / true / true / built-in map) are owned by the viewport; an
+ * Defaults (0.3 / true / true / false / built-in map) are owned by the viewport; an
  * `undefined` field leaves the current value alone.
  */
 export type InteractionOptionsUpdate = {
@@ -44,6 +44,8 @@ export type InteractionOptionsUpdate = {
   lockOnLongPress?: boolean;
   /** Inertia tail after a wheel/trackpad gesture (pan and zoom). */
   wheelInertia?: boolean;
+  /** Leave vertical wheel turns and one-finger swipes to the page. */
+  pageScroll?: boolean;
   /** Custom bindings, or `false` to disable every keyboard binding. */
   hotkeys?: HotkeyMap | false;
 };
@@ -52,11 +54,12 @@ export type InteractionOptionsUpdate = {
  * Options for {@link Viewport.attach}: the interaction settings (initial values
  * for what `setInteractionOptions` can later change) plus the host callbacks.
  */
-/** Interaction defaults — the single owner of 0.3 / true / true / built-in map. */
+/** Interaction defaults — the single owner of 0.3 / true / true / false / built-in map. */
 export const DEFAULT_INTERACTION_SETTINGS: Readonly<InteractionSettings> = {
   sens: 0.3,
   longPressEnabled: true,
   wheelInertiaEnabled: true,
+  pageScroll: false,
   hotkeyMap: undefined,
   hotkeyDisabled: false,
 };
@@ -201,6 +204,7 @@ export class Viewport {
    * `setInteractionOptions()`, the one place that clamps and maps values.
    */
   private readonly _settings: InteractionSettings = { ...DEFAULT_INTERACTION_SETTINGS };
+  private _el: HTMLElement | undefined;
 
   /**
    * Update interaction settings at runtime. Only the provided fields change:
@@ -220,10 +224,15 @@ export class Viewport {
    */
   setInteractionOptions(update: InteractionOptionsUpdate): void {
     const s = this._settings;
-    const { scrollSensitivity, lockOnLongPress, wheelInertia, hotkeys } = update;
+    const { scrollSensitivity, lockOnLongPress, wheelInertia, pageScroll, hotkeys } = update;
     if (Number.isFinite(scrollSensitivity)) s.sens = Math.max(0.1, scrollSensitivity as number);
     if (lockOnLongPress != null) s.longPressEnabled = lockOnLongPress;
     if (wheelInertia != null) s.wheelInertiaEnabled = wheelInertia;
+    if (pageScroll != null) {
+      s.pageScroll = pageScroll;
+      // The browser scrolls the page only for the touches this leaves to it
+      if (this._el) this._el.style.touchAction = pageScroll ? "pan-y" : "none";
+    }
     if (hotkeys != null) {
       s.hotkeyDisabled = hotkeys === false;
       s.hotkeyMap = hotkeys === false ? undefined : hotkeys;
@@ -249,11 +258,13 @@ export class Viewport {
     el.tabIndex = 0;
     el.style.outline = "none";
 
+    this._el = el;
     Object.assign(this._settings, DEFAULT_INTERACTION_SETTINGS);
     this.setInteractionOptions({
       scrollSensitivity,
       lockOnLongPress: opts?.lockOnLongPress,
       wheelInertia: opts?.wheelInertia,
+      pageScroll: opts?.pageScroll,
       hotkeys: opts?.hotkeys,
     });
     const ctx: InteractionContext = {
@@ -280,6 +291,9 @@ export class Viewport {
         lastDist: 0,
         lastTapTime: 0,
         longPressTimer: null,
+        startX: 0,
+        startY: 0,
+        undecided: false,
         longPressCrosshairLocked: false,
       },
       applyScrollbarDrag: (mouseX, sb) => this._applyScrollbarDrag(mouseX, sb, timeScale),

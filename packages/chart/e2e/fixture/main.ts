@@ -5,7 +5,8 @@
  * deterministic candles, and exposes it on `window.__tc` so specs can drive
  * the public API and read state back. `?bars=N` sets the candle count,
  * `?volume=0` hides the volume pane, `?infoOverlay=0` hides the crosshair
- * readout, and `?sessionGaps=1` turns on the time-proportional layout (which
+ * readout, `?pageScroll=1` leaves vertical scrolling to the page, and
+ * `?sessionGaps=1` turns on the time-proportional layout (which
  * also switches intraday data to the two-row time axis).
  */
 
@@ -59,6 +60,7 @@ const chart = createChart(container, {
   // Left out unless asked for, so the pane is the default one
   ...(params.get("volume") === "0" && { volume: false }),
   infoOverlay: params.get("infoOverlay") !== "0",
+  interaction: { pageScroll: params.get("pageScroll") === "1" },
   timeScale: { sessionGaps: params.get("sessionGaps") === "1" },
 });
 chart.setCandles(candles);

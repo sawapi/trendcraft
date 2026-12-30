@@ -465,6 +465,15 @@ describe("Viewport.attach() — touch", () => {
     expect(s.ts.startIndex).toBe(0);
   });
 
+  it("does not count a cancelled touch as the first tap", () => {
+    const { startIndex } = s.ts;
+    fireTouch(s.el, "touchstart", [makeTouch(400, 200)]);
+    fireTouch(s.el, "touchcancel", []);
+    vi.advanceTimersByTime(100);
+    fireTouch(s.el, "touchstart", [makeTouch(400, 200)]);
+    expect(s.ts.startIndex).toBe(startIndex);
+  });
+
   it("suppresses double-tap fitContent while a drawing tool is active", () => {
     // Two-click drawings (rectangle / ray / channel / fib) on touch devices
     // would otherwise fire the chart's built-in double-tap fit on the second

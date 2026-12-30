@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — `interaction.pageScroll` leaves vertical scrolling to the page
+
+The chart takes every wheel turn and swipe over it, so a reader scrolling down a
+long page stopped at an embedded chart. With
+`interaction: { pageScroll: true }`, vertical wheel turns and one-finger swipes
+scroll the page, sideways ones pan the chart, and two fingers, a trackpad pinch
+or Ctrl / ⌘ with the wheel zoom it. The default does not change. See "Charts
+inside a scrolling page" in the guide.
+
+### Changed — bundle size limits
+
+The budget for the next release: the headless entry goes from 14 kB to 14.5 kB,
+as it includes the wheel and touch handling. The other entries keep their
+limits.
+
 ### Added — price data as `{ time, value }` points
 
 `setCandles` and `updateCandle`, and the `candles` prop of the React and Vue
@@ -31,6 +46,13 @@ coarser bars already sat on years, months and days. The first bar of a day shows
 its date alone, and the date is not repeated on that day's other labels. The
 two-row axis of `timeScale.sessionGaps` keeps its own labels; its grid lines
 move.
+
+### Fixed — two quick swipes reset the zoom
+
+A second touch within 0.3 seconds of the first counted as a double tap even when
+the first had been a swipe or part of a pinch, so flicking the chart twice in a
+row went back to all the data. Only a touch that stays in place now counts as a
+tap.
 
 ### Fixed — a channel drawn over flat bars had no width
 
