@@ -13,6 +13,7 @@ import {
   tickPriceFormatter,
 } from "../core/format";
 import type { PriceScale, TimeScale } from "../core/scale";
+import { dayKey } from "../core/time-zone";
 import type { CandleData, ThemeColors } from "../core/types";
 import { DAY_MS, timeAxisMarks } from "./time-axis-marks";
 
@@ -196,12 +197,25 @@ export function renderTimeAxis(
   for (const i of timeAxisMarks(candles, timeScale, future)) {
     const time = timeAt(i) as number;
     const labelX = timeScale.indexToX(i);
-    // A daily+ mark sits on a calendar boundary, so it is labelled against
-    // the bar before it: "2017" on the year's first bar, "Mar" on a month's.
-    const prevTime = coarse ? timeAt(i - 1) : prevLabelTime;
+    // A daily+ mark, and an intraday one on a day's first bar, sits on a
+    // calendar boundary, so it is labelled against the bar before it and
+    // without a time: "2017" on the year's first bar, "Mar" on a month's,
+    // "Mar 4" on a day's, whatever time the session opens. A later label of
+    // the same day needs the date again only right after a break in the data;
+    // one with no earlier label of its day gives both date and time.
+    const prevBar = timeAt(i - 1);
+    const tz = timeScale.timeZone;
+    const day = dayKey(time, tz);
+    const calendar = coarse || (prevBar !== null && day !== dayKey(prevBar, tz));
+    const sameDay = prevLabelTime !== null && day === dayKey(prevLabelTime, tz);
     const label = timeFormatter
       ? timeFormatter(time)
-      : autoFormatTime(time, prevTime, barIntervalMs, timeScale.timeZone);
+      : autoFormatTime(
+          time,
+          calendar || sameDay ? prevBar : null,
+          calendar ? Math.max(DAY_MS, barIntervalMs) : barIntervalMs,
+          tz,
+        );
 
     const right = drawClampedAxisLabel(ctx, label, labelX, y + 6, x, x + width, lastRight);
     // A skipped label is not "the previous label": the next one is formatted

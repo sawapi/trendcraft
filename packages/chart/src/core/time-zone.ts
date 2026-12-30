@@ -51,7 +51,8 @@ function zoneOffset(time: number, timeZone: string): number {
     if (offsetAt(at + BUCKET_MS - 1000, timeZone) !== off) {
       return offsetAt(Math.floor(time / 1000) * 1000, timeZone);
     }
-    if (offsets.size >= 4096) offsets.clear();
+    // Room for a year of 15-minute buckets: the time axis reads every bar
+    if (offsets.size >= 40_000) offsets.clear();
     offsets.set(key, off);
   }
   return off;

@@ -139,6 +139,15 @@ The time axis and the crosshair label read each bar's wall clock in
 their browser is in. Daily and coarser bars show the date alone: their hour is
 only the zone's offset from the timestamp, not a time of day.
 
+Labels and vertical grid lines sit on calendar and clock boundaries in that
+zone: the first bar of a year, month or day, then for intraday bars 12, 6, 3 and
+1 hours, then 30, 15, 5 and 1 minutes (and the same in seconds), as far as
+there is room. A bar gets the
+label of the boundary it is the first to reach, so 09:30, 10:30, … bars read
+12:30, not 12:00. The first bar of a day shows the date alone.
+With `timeScale.sessionGaps`, the grid lines follow this rule and the two-row
+labels stay at even steps of time.
+
 Which date a daily bar belongs to depends on how the data was recorded, and a
 Unix timestamp cannot tell the chart. Check how your data provider stamps its
 daily bars, then:

@@ -21,6 +21,17 @@ For TypeScript: `candles` in `UseTrendChartOptions` and `TrendChartProps` is now
 `CandleData[] | DataPoint<number>[]`. Passing candles needs no change; code that
 reads a candle's fields back from those types needs its own `CandleData[]`.
 
+### Changed — intraday time axis labels sit on round times
+
+On intraday bars the time axis labelled every Nth bar, so hourly labels read
+"Mar 19 02:00", "Mar 20 05:00", "Mar 21 08:00". Labels, and the vertical grid
+lines with them, now sit on the first bar of a day and then on 12, 6, 3 and 1
+hours, 30, 15, 5 and 1 minutes and the same in seconds, in the chart's `timeZone`, as daily and
+coarser bars already sat on years, months and days. The first bar of a day shows
+its date alone, and the date is not repeated on that day's other labels. The
+two-row axis of `timeScale.sessionGaps` keeps its own labels; its grid lines
+move.
+
 ### Fixed — a channel drawn over flat bars had no width
 
 The channel tool sizes a new channel from the average high-low range of the
