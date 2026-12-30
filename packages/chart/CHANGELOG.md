@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — price data as `{ time, value }` points
+
+`setCandles` and `updateCandle`, and the `candles` prop of the React and Vue
+wrappers, now also take `{ time, value }` points, for data with a price per time
+and no open, high, low or volume. The chart draws them as a line (or
+`"mountain"`), the readout shows the close alone, and there is no empty volume
+pane. Until now such data had to be padded into candles, and the readout showed
+the same number four times and a volume of 0. See "Close-only data" in the API
+docs.
+
+For TypeScript: `candles` in `UseTrendChartOptions` and `TrendChartProps` is now
+`CandleData[] | DataPoint<number>[]`. Passing candles needs no change; code that
+reads a candle's fields back from those types needs its own `CandleData[]`.
+
+### Fixed — a channel drawn over flat bars had no width
+
+The channel tool sizes a new channel from the average high-low range of the
+visible bars. With a range of 0 both lines fell on each other; the width now
+comes from the drawn line's height instead.
+
 ### Added — `infoOverlay: false` hides the crosshair readout
 
 The O/H/L/C, volume and indicator values at the top left of the chart, and the

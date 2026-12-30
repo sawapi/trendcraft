@@ -149,8 +149,8 @@ export class LayoutEngine {
    * let a divider drag here rewrite a pane the caller still holds — or one it
    * handed to another engine.
    */
-  addPane(paneConfig: PaneConfig): void {
-    this._config.panes.push(clonePane(paneConfig));
+  addPane(paneConfig: PaneConfig, index = this._config.panes.length): void {
+    this._config.panes.splice(index, 0, clonePane(paneConfig));
     this.recompute();
   }
 

@@ -56,11 +56,12 @@ export class ChartAria {
     canvas.setAttribute("aria-label", parts.join(", "));
   }
 
-  /** Debounced update to aria-live region with OHLCV at crosshair */
+  /** Debounced update to aria-live region with OHLCV (the close alone for close-only data) at crosshair */
   updateLive(
     crosshairIndex: number | null,
     candles: readonly CandleData[],
     priceFormatter: (price: number) => string,
+    closeOnly = false,
   ): void {
     if (crosshairIndex === null) return;
 
@@ -70,12 +71,14 @@ export class ChartAria {
       const candle = candles[idx];
       if (!candle) return;
       const l = this._locale;
-      this._liveEl.textContent =
-        `${l.open} ${priceFormatter(candle.open)}, ` +
-        `${l.high} ${priceFormatter(candle.high)}, ` +
-        `${l.low} ${priceFormatter(candle.low)}, ` +
-        `${l.close} ${priceFormatter(candle.close)}, ` +
-        `${l.volume} ${candle.volume.toLocaleString()}`;
+      const close = `${l.close} ${priceFormatter(candle.close)}`;
+      this._liveEl.textContent = closeOnly
+        ? close
+        : `${l.open} ${priceFormatter(candle.open)}, ` +
+          `${l.high} ${priceFormatter(candle.high)}, ` +
+          `${l.low} ${priceFormatter(candle.low)}, ` +
+          `${close}, ` +
+          `${l.volume} ${candle.volume.toLocaleString()}`;
     }, 300);
   }
 

@@ -3,6 +3,7 @@
  * Extracted from canvas-chart.ts for maintainability.
  */
 
+import { isUpBar } from "../core/close-points";
 import { withAlpha } from "../core/color-utils";
 import { type DataLayer, type InternalSeries, lastValueIndex } from "../core/data-layer";
 import { getDecimationTarget, lttb } from "../core/decimation";
@@ -225,7 +226,7 @@ export function dispatchSeries(
             : colorBy === "change"
               ? falling
               : candles?.[i]
-                ? candles[i].close < candles[i].open
+                ? !isUpBar(candles, i, dataLayer?.closeOnly === true)
                 : false;
         const top = Math.min(valY, zeroY);
         bars.add(

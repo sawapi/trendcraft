@@ -5,6 +5,7 @@
  * Extracted from canvas-chart.ts for maintainability.
  */
 
+import { isUpBar } from "../core/close-points";
 import type { DataLayer, InternalSeries } from "../core/data-layer";
 import { canvasFont, DEFAULT_FONT_FAMILY } from "../core/font";
 import { autoFormatPrice, measureTextWidth } from "../core/format";
@@ -40,6 +41,7 @@ export function renderPriceLine(
    * outlined label above or below it, so the price scale shows both.
    */
   ha?: readonly CandleData[],
+  closeOnly = false,
 ): void {
   if (candles.length === 0) return;
 
@@ -54,7 +56,7 @@ export function renderPriceLine(
   const lastCandle = candles[idx];
   const price = lastCandle.close;
   const y = ps.priceToY(price) + mainPane.y;
-  const isUp = lastCandle.close >= lastCandle.open;
+  const isUp = isUpBar(candles, idx, closeOnly);
   const color = isUp ? theme.upColor : theme.downColor;
   const top = mainPane.y;
   const bottom = mainPane.y + mainPane.height;

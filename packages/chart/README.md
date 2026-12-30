@@ -61,7 +61,7 @@ const container = document.getElementById('chart');
 if (!container) throw new Error('Chart container not found');
 
 const chart = createChart(container, { theme: 'dark' });
-chart.setCandles(candles);
+chart.setCandles(candles); // closes alone work too, as { time, value }[]
 
 // Any { time, value }[] series renders with a small config — here a simple
 // hand-rolled moving average. No TrendCraft involved.

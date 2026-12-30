@@ -56,7 +56,8 @@ const bars = Number(params.get("bars") ?? 300);
 const candles = makeCandles(bars);
 const container = document.getElementById("chart") as HTMLElement;
 const chart = createChart(container, {
-  volume: params.get("volume") !== "0",
+  // Left out unless asked for, so the pane is the default one
+  ...(params.get("volume") === "0" && { volume: false }),
   infoOverlay: params.get("infoOverlay") !== "0",
   timeScale: { sessionGaps: params.get("sessionGaps") === "1" },
 });
