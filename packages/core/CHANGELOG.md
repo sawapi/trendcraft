@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+### Breaking — CandleFormer is removed
+
+The experimental next-candle predictor is gone. It could not work as built: it
+was trained to tell whether the next close moves by more than 0.1%, but it read
+each candle as one of 17 shapes and four volume levels, without its size, so a
+0.1% candle and a 3% candle of the same shape looked the same. The optional
+pattern input did not add the size either. It also reported an accuracy with
+nothing to compare it to.
+
+- Removed functions: `trainCandleFormer`, `candleFormer`,
+  `candleFormerBullish`, `candleFormerBearish`, `quantizeCandle`,
+  `tokenizeCandles` and `tokenizePatterns`.
+- Removed constants: `CANDLE_FORMER_DEFAULT_CONFIG`, `NUM_CLASSES`,
+  `NUM_PATTERNS`, `NUM_SHAPES`, `NUM_VOLUME_BINS`, `PAD_TOKEN`,
+  `PATTERN_NAMES`, `PATTERN_NONE`, `PATTERN_VOCAB_SIZE` and `VOCAB_SIZE`.
+- Removed types: `CandleFormerConfig`, `CandleFormerOptions`,
+  `CandleFormerTrainOptions`, `CandleFormerTrainResult`, `CandleFormerValue`,
+  `CandleFormerWeights`, `CandleToken` and `PredictionDirection`.
+
+`classifyShape` and `SHAPE_NAMES` stay and work as before.
+
+**Migration:** there is no replacement for the predictions; to keep using them,
+stay on 0.10.0. For `tokenizePatterns`, use
+`candlestickPatterns(candles, { requireTrend: false })`. It names every pattern
+on a bar, single-candle ones included, where `tokenizePatterns` kept only the
+multi-candle one with the highest confidence. For `NUM_SHAPES`, use
+`SHAPE_NAMES.length`.
+
 ## [0.10.0] - 2026-12-30
 
 This release stops walk-forward analysis from testing, and recommending,

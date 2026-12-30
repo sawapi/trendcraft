@@ -176,8 +176,6 @@ const FIXTURE_TYPES: Record<string, string> = {
   emaIndicator: `ReturnType<typeof import(${JSON.stringify(path.join(srcRoot, "indicators/incremental/index.ts"))}).createEma>`,
   rsiIndicator: `ReturnType<typeof import(${JSON.stringify(path.join(srcRoot, "indicators/incremental/index.ts"))}).createRsi>`,
   bbIndicator: `ReturnType<typeof import(${JSON.stringify(path.join(srcRoot, "indicators/incremental/index.ts"))}).createBollingerBands>`,
-  // ML
-  modelWeights: T("CandleFormerWeights"),
   // misc scalars/strings
   input: "string",
   // incremental resume token (opaque; each createX has its own snapshot type)

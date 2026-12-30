@@ -1,13 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { NormalizedCandle } from "../../types";
 import {
-  classifyDirection,
   classifyShape,
-  classToDirection,
-  computeVolumeRatios,
-  padTokens,
-  quantizeCandle,
-  quantizeVolume,
   SHAPE_BEAR_CLOSE_SHAVEN,
   SHAPE_BEAR_LONG_LOWER,
   SHAPE_BEAR_MARUBOZU,
@@ -26,9 +20,7 @@ import {
   SHAPE_LONG_LEGGED_DOJI,
   SHAPE_NAMES,
   SHAPE_STANDARD_DOJI,
-  tokenizeCandles,
-} from "../tokenizer";
-import { PAD_TOKEN, VOCAB_SIZE } from "../types";
+} from "../price/candle-shape";
 
 function makeCandle(overrides: Partial<NormalizedCandle> = {}): NormalizedCandle {
   return {
@@ -203,173 +195,5 @@ describe("SHAPE_NAMES", () => {
     expect(SHAPE_NAMES[SHAPE_BEAR_MARUBOZU]).toBe("bear_marubozu");
     expect(SHAPE_NAMES[SHAPE_FOUR_PRICE_DOJI]).toBe("four_price_doji");
     expect(SHAPE_NAMES[SHAPE_STANDARD_DOJI]).toBe("standard_doji");
-  });
-});
-
-describe("quantizeCandle", () => {
-  it("returns shape, volumeBin, and correct ID", () => {
-    // bull_marubozu (shape=0), normal volume (bin=1)
-    const token = quantizeCandle(makeCandle({ open: 90, close: 110, high: 110.5, low: 89.5 }));
-    expect(token.shape).toBe(SHAPE_BULL_MARUBOZU);
-    expect(token.volumeBin).toBe(1); // normal (default)
-    expect(token.id).toBe(0 * 4 + 1);
-  });
-
-  it("volume ratio affects volumeBin", () => {
-    const candle = makeCandle({ open: 90, close: 110, high: 110.5, low: 89.5 });
-    expect(quantizeCandle(candle, 0.3).volumeBin).toBe(0); // low
-    expect(quantizeCandle(candle, 1.0).volumeBin).toBe(1); // normal
-    expect(quantizeCandle(candle, 2.0).volumeBin).toBe(2); // high
-    expect(quantizeCandle(candle, 3.0).volumeBin).toBe(3); // spike
-  });
-
-  it("token ID = shape * 4 + volumeBin", () => {
-    const candle = makeCandle({ open: 90, close: 110, high: 110.5, low: 89.5 }); // shape=0
-    expect(quantizeCandle(candle, 0.3).id).toBe(0 * 4 + 0);
-    expect(quantizeCandle(candle, 1.0).id).toBe(0 * 4 + 1);
-    expect(quantizeCandle(candle, 2.0).id).toBe(0 * 4 + 2);
-    expect(quantizeCandle(candle, 3.0).id).toBe(0 * 4 + 3);
-  });
-
-  it("all token IDs are in [0, VOCAB_SIZE-2] (PAD excluded)", () => {
-    const candles = [
-      makeCandle({ open: 90, close: 110, high: 110.5, low: 89.5 }), // bull marubozu
-      makeCandle({ open: 110, close: 90, high: 110.5, low: 89.5 }), // bear marubozu
-      makeCandle({ open: 100, close: 100.1, high: 106, low: 94 }), // doji
-      makeCandle({ open: 100, close: 100, high: 100, low: 100 }), // four-price
-    ];
-    for (const c of candles) {
-      for (const vr of [0.1, 0.5, 1.0, 1.5, 2.5, 5.0]) {
-        const token = quantizeCandle(c, vr);
-        expect(token.id).toBeGreaterThanOrEqual(0);
-        expect(token.id).toBeLessThan(VOCAB_SIZE - 1); // -1 for PAD
-      }
-    }
-  });
-});
-
-describe("quantizeVolume", () => {
-  it("bins volume ratios correctly", () => {
-    expect(quantizeVolume(0.0)).toBe(0); // low
-    expect(quantizeVolume(0.3)).toBe(0); // low
-    expect(quantizeVolume(0.49)).toBe(0); // low
-    expect(quantizeVolume(0.5)).toBe(1); // normal
-    expect(quantizeVolume(1.0)).toBe(1); // normal
-    expect(quantizeVolume(1.49)).toBe(1); // normal
-    expect(quantizeVolume(1.5)).toBe(2); // high
-    expect(quantizeVolume(2.0)).toBe(2); // high
-    expect(quantizeVolume(2.49)).toBe(2); // high
-    expect(quantizeVolume(2.5)).toBe(3); // spike
-    expect(quantizeVolume(10.0)).toBe(3); // spike
-  });
-});
-
-describe("computeVolumeRatios", () => {
-  it("returns ratio of 1.0 for single candle", () => {
-    const candles = [makeCandle({ volume: 500 })];
-    const ratios = computeVolumeRatios(candles);
-    expect(ratios).toHaveLength(1);
-    expect(ratios[0]).toBeCloseTo(1.0);
-  });
-
-  it("computes running average for initial candles (< period)", () => {
-    const candles = [
-      makeCandle({ time: 0, volume: 100 }),
-      makeCandle({ time: 1, volume: 200 }),
-      makeCandle({ time: 2, volume: 300 }),
-    ];
-    const ratios = computeVolumeRatios(candles, 20);
-    expect(ratios[0]).toBeCloseTo(1.0);
-    expect(ratios[1]).toBeCloseTo(200 / 150);
-    expect(ratios[2]).toBeCloseTo(300 / 200);
-  });
-
-  it("uses sliding window after period candles", () => {
-    const candles = [
-      makeCandle({ time: 0, volume: 100 }),
-      makeCandle({ time: 1, volume: 100 }),
-      makeCandle({ time: 2, volume: 100 }),
-      makeCandle({ time: 3, volume: 300 }),
-      makeCandle({ time: 4, volume: 100 }),
-    ];
-    const ratios = computeVolumeRatios(candles, 3);
-    expect(ratios[3]).toBeCloseTo(300 / (500 / 3));
-  });
-
-  it("handles zero volume gracefully", () => {
-    const candles = [makeCandle({ time: 0, volume: 0 }), makeCandle({ time: 1, volume: 0 })];
-    const ratios = computeVolumeRatios(candles);
-    expect(ratios[0]).toBe(1.0);
-    expect(ratios[1]).toBe(1.0);
-  });
-});
-
-describe("tokenizeCandles", () => {
-  it("returns token IDs for each candle", () => {
-    const candles = [
-      makeCandle({ time: 1, open: 90, close: 110, high: 110.5, low: 89.5 }),
-      makeCandle({ time: 2, open: 110, close: 90, high: 110.5, low: 89.5 }),
-      makeCandle({ time: 3, open: 100, close: 100, high: 100, low: 100 }),
-    ];
-    const tokens = tokenizeCandles(candles);
-    expect(tokens).toHaveLength(3);
-    expect(tokens.every((t) => t >= 0 && t < VOCAB_SIZE)).toBe(true);
-  });
-
-  it("volume variation produces different token IDs", () => {
-    const candles = [
-      makeCandle({ time: 0, open: 100, close: 110, high: 111, low: 99, volume: 100 }),
-      makeCandle({ time: 1, open: 100, close: 110, high: 111, low: 99, volume: 100 }),
-      makeCandle({ time: 2, open: 100, close: 110, high: 111, low: 99, volume: 1000 }), // 10x spike
-    ];
-    const tokens = tokenizeCandles(candles);
-    expect(tokens[2]).not.toBe(tokens[0]);
-  });
-});
-
-describe("classifyDirection", () => {
-  it("bullish when next close > current close by threshold", () => {
-    const current = makeCandle({ close: 100 });
-    const next = makeCandle({ close: 101 });
-    expect(classifyDirection(current, next, 0.001)).toBe(0);
-  });
-
-  it("bearish when next close < current close by threshold", () => {
-    const current = makeCandle({ close: 100 });
-    const next = makeCandle({ close: 99 });
-    expect(classifyDirection(current, next, 0.001)).toBe(1);
-  });
-
-  it("neutral when change within threshold", () => {
-    const current = makeCandle({ close: 100 });
-    const next = makeCandle({ close: 100.05 });
-    expect(classifyDirection(current, next, 0.001)).toBe(2);
-  });
-});
-
-describe("classToDirection", () => {
-  it("maps class indices to labels", () => {
-    expect(classToDirection(0)).toBe("bullish");
-    expect(classToDirection(1)).toBe("bearish");
-    expect(classToDirection(2)).toBe("neutral");
-  });
-});
-
-describe("padTokens", () => {
-  it("pads short sequence with PAD_TOKEN", () => {
-    const tokens = [1, 2, 3];
-    const padded = padTokens(tokens, 5);
-    expect(padded).toEqual([PAD_TOKEN, PAD_TOKEN, 1, 2, 3]);
-  });
-
-  it("truncates long sequence (keeps last seqLen)", () => {
-    const tokens = [1, 2, 3, 4, 5];
-    const truncated = padTokens(tokens, 3);
-    expect(truncated).toEqual([3, 4, 5]);
-  });
-
-  it("returns exact copy when equal length", () => {
-    const tokens = [1, 2, 3];
-    expect(padTokens(tokens, 3)).toEqual([1, 2, 3]);
   });
 });

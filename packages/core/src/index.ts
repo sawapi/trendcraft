@@ -1274,6 +1274,8 @@ export {
   generateNarrative,
   traceCondition,
 } from "./explainability";
+// Candle shape classification
+export { classifyShape, SHAPE_NAMES } from "./indicators/price/candle-shape";
 export type {
   EwmaVolatilityFromCandlesOptions,
   EwmaVolatilityOptions,
@@ -1298,38 +1300,6 @@ export {
   equityCurveHealth,
   rotateStrategies,
 } from "./meta-strategy";
-export type {
-  CandleFormerConfig,
-  CandleFormerOptions,
-  CandleFormerTrainOptions,
-  CandleFormerTrainResult,
-  CandleFormerValue,
-  CandleFormerWeights,
-  CandleToken,
-  PredictionDirection,
-} from "./ml";
-// CandleFormer - ML-based candlestick prediction
-export {
-  candleFormer,
-  candleFormerBearish,
-  candleFormerBullish,
-  classifyShape,
-  DEFAULT_CONFIG as CANDLE_FORMER_DEFAULT_CONFIG,
-  NUM_CLASSES,
-  NUM_PATTERNS,
-  NUM_SHAPES,
-  NUM_VOLUME_BINS,
-  PAD_TOKEN,
-  PATTERN_NAMES,
-  PATTERN_NONE,
-  PATTERN_VOCAB_SIZE,
-  quantizeCandle,
-  SHAPE_NAMES,
-  tokenizeCandles,
-  tokenizePatterns,
-  trainCandleFormer,
-  VOCAB_SIZE,
-} from "./ml";
 // Pairs Trading / Cointegration
 export {
   adfTest,
