@@ -100,6 +100,19 @@ function fireMouse(el: HTMLElement, type: string, x: number, y: number, init: Mo
   el.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, ...init }));
 }
 
+/** happy-dom's WheelEvent leaves ctrlKey out of its init. */
+function fireCtrlWheel(el: HTMLElement, deltaY: number, ctrlKey: boolean, deltaX = 0) {
+  const ev = new WheelEvent("wheel", {
+    cancelable: true,
+    deltaX,
+    deltaY,
+    clientX: 400,
+    clientY: 200,
+  });
+  Object.defineProperty(ev, "ctrlKey", { value: ctrlKey });
+  el.dispatchEvent(ev);
+}
+
 function fireWheel(el: HTMLElement, init: WheelEventInit) {
   el.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init }));
 }
@@ -349,10 +362,32 @@ describe("Viewport.attach() — wheel", () => {
     expect(s.ts.barSpacing).not.toBe(beforeSpacing);
   });
 
+  it("zooms a mouse notch with Ctrl as far as one without", () => {
+    for (const deltaY of [-120, -100, -50, -30, 30, 100]) {
+      const spacing = (ctrlKey: boolean) => {
+        s.detach();
+        s = setup({ wheelInertia: false });
+        fireCtrlWheel(s.el, deltaY, ctrlKey);
+        return s.ts.barSpacing;
+      };
+      expect(spacing(true)).toBe(spacing(false));
+    }
+  });
+
+  it("reads small Ctrl deltas as a pinch, in percent", () => {
+    for (const deltaY of [-29, -5, -0.5, 5, 29]) {
+      s.detach();
+      s = setup({ wheelInertia: false });
+      const before = s.ts.barSpacing;
+      fireCtrlWheel(s.el, deltaY, true);
+      expect(s.ts.barSpacing).toBeCloseTo(before * (1 - deltaY / 100), 6);
+    }
+  });
+
   it("ctrlKey forces zoom (trackpad pinch)", () => {
-    const beforeSpacing = s.ts.barSpacing;
-    fireWheel(s.el, { deltaX: 0, deltaY: -30, ctrlKey: true, clientX: 400, clientY: 200 });
-    expect(s.ts.barSpacing).not.toBe(beforeSpacing);
+    const { barSpacing } = s.ts;
+    fireCtrlWheel(s.el, -5, true, 10); // sideways without Ctrl
+    expect(s.ts.barSpacing).toBeGreaterThan(barSpacing);
   });
 
   it("preventDefault is called", () => {

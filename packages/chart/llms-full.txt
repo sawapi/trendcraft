@@ -209,9 +209,9 @@ inside a scrolling page" in the guide.
 
 ### Changed — bundle size limits
 
-The budget for the next release: the headless entry goes from 14 kB to 14.5 kB,
-as it includes the wheel and touch handling. The other entries keep their
-limits.
+The budget for the next release: the main entry goes from 52 kB to 53 kB, and the
+headless entry from 14 kB to 14.5 kB, as it includes the wheel and touch
+handling. The other entries keep their limits.
 
 ### Added — price data as `{ time, value }` points
 
@@ -237,6 +237,15 @@ coarser bars already sat on years, months and days. The first bar of a day shows
 its date alone, and the date is not repeated on that day's other labels. The
 two-row axis of `timeScale.sessionGaps` keeps its own labels; its grid lines
 move.
+
+### Fixed — Ctrl with a mouse wheel zoomed to the limit
+
+One notch of a mouse wheel with Ctrl held zoomed all the way in or out, because
+browsers report a trackpad pinch the same way and the notch was read as a huge
+pinch. A usual notch (a `deltaY` of 30 or more; most mice send 100 or 120) now
+zooms as far as one without Ctrl. Smaller steps are still read as a pinch, so a
+wheel that reports fine steps, such as a slowly turned one on macOS, zooms
+faster with Ctrl than without.
 
 ### Fixed — two quick swipes reset the zoom
 
