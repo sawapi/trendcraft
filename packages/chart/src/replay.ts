@@ -1,35 +1,3 @@
-/**
- * Live Simulator — drives a `createLiveCandle` instance from a static candle
- * array on a timer, splitting each pending candle into N intra-candle ticks
- * before the final candleComplete.
- *
- * Used by example apps (indicator-showcase Live Mode)
- * to demonstrate / dogfood `connectIndicators({ live })` and
- * `connectLivePrimitives` against a deterministic, replayable stream
- * synthesized from past candles. No network feed required.
- *
- * **Runtime requirement**: this subpath imports `createLiveCandle` from
- * the `trendcraft` package, so consumers using `@trendcraft/chart/replay`
- * must install `trendcraft` alongside `@trendcraft/chart`. The chart's
- * main entry stays standalone-capable; only `replay` (and `presets`)
- * require the peer.
- *
- * @example
- * ```ts
- * import { createLiveSimulator } from "@trendcraft/chart/replay";
- *
- * const sim = createLiveSimulator({ candles, seedRatio: 0.6, ticksPerCandle: 5 });
- * // Pass the seed, not every candle: the rest are still to be played.
- * connectIndicators(chart, {
- *   presets: indicatorPresets,
- *   candles: [...sim.seedCandles],
- *   live: sim.live,
- * });
- * sim.play();
- * sim.onChange((state, progress) => console.log(state, progress));
- * ```
- */
-
 import { createLiveCandle, type NormalizedCandle } from "trendcraft";
 
 type LiveCandle = ReturnType<typeof createLiveCandle>;
@@ -127,6 +95,37 @@ export type SimulatorOptions = {
   intervalMs?: number;
 };
 
+/**
+ * Live Simulator — drives a `createLiveCandle` instance from a static candle
+ * array on a timer, splitting each pending candle into N intra-candle ticks
+ * before the final candleComplete.
+ *
+ * Used by example apps (indicator-showcase Live Mode)
+ * to demonstrate / dogfood `connectIndicators({ live })` and
+ * `connectLivePrimitives` against a deterministic, replayable stream
+ * synthesized from past candles. No network feed required.
+ *
+ * **Runtime requirement**: this subpath imports `createLiveCandle` from
+ * the `trendcraft` package, so consumers using `@trendcraft/chart/replay`
+ * must install `trendcraft` alongside `@trendcraft/chart`. The chart's
+ * main entry stays standalone-capable; only `replay` (and `presets`)
+ * require the peer.
+ *
+ * @example
+ * ```ts
+ * import { createLiveSimulator } from "@trendcraft/chart/replay";
+ *
+ * const sim = createLiveSimulator({ candles, seedRatio: 0.6, ticksPerCandle: 5 });
+ * // Pass the seed, not every candle: the rest are still to be played.
+ * connectIndicators(chart, {
+ *   presets: indicatorPresets,
+ *   candles: [...sim.seedCandles],
+ *   live: sim.live,
+ * });
+ * sim.play();
+ * sim.onChange((state, progress) => console.log(state, progress));
+ * ```
+ */
 export function createLiveSimulator(opts: SimulatorOptions): SimulatorHandle {
   const candles = opts.candles;
   const ticksPerCandle = Math.max(1, opts.ticksPerCandle ?? 5);

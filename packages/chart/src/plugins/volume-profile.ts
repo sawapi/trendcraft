@@ -224,6 +224,14 @@ function renderLevels(
 
 type VolumeProfileOptions = Omit<VolumeProfileState, "profile">;
 
+/**
+ * Create the primitive that draws a volume profile.
+ * Register the result with `chart.registerPrimitive()`, or use
+ * {@link connectVolumeProfile}, which does it for you.
+ *
+ * @param profile - Output of `volumeProfile()`
+ * @param options - Width, colors and which lines to draw
+ */
 export function createVolumeProfile(
   profile: VolumeProfileData,
   options: VolumeProfileOptions = {},
@@ -245,6 +253,22 @@ type VolumeProfileHandle = {
   remove(): void;
 };
 
+/**
+ * Draw a volume profile along the right edge of a chart: the volume traded at
+ * each price level, with the POC, VAH and VAL lines.
+ *
+ * @param chart - Chart to draw on
+ * @param profile - Output of `volumeProfile()`
+ * @param options - Width, colors and which lines to draw; also used by an `update()` that passes none
+ * @returns Handle with `update()` to replace the profile and `remove()` to take the histogram off the chart
+ *
+ * @example
+ * ```typescript
+ * import { volumeProfile } from 'trendcraft';
+ *
+ * const handle = connectVolumeProfile(chart, volumeProfile(candles, { levels: 30, period: 60 }));
+ * ```
+ */
 export function connectVolumeProfile(
   chart: ChartInstance,
   profile: VolumeProfileData,

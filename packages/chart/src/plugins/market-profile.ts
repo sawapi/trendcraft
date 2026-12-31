@@ -350,6 +350,14 @@ function resolveOptions(options: MarketProfileOptions = {}): Required<MarketProf
   return { ...DEFAULTS, ...options };
 }
 
+/**
+ * Create the primitive that draws a Market Profile (TPO) per session.
+ * Register the result with `chart.registerPrimitive()`, or use
+ * {@link connectMarketProfile}, which does it for you.
+ *
+ * @param data - Output of `marketProfile()`
+ * @param options - Display options
+ */
 export function createMarketProfile(
   data: MarketProfileSeries,
   options: MarketProfileOptions = {},
@@ -379,6 +387,22 @@ type MarketProfileHandle = {
   remove(): void;
 };
 
+/**
+ * Draw a Market Profile (TPO) per session on a chart: a time-at-price histogram
+ * over the session's own bars, with its POC, VAH and VAL lines.
+ *
+ * @param chart - Chart to draw on
+ * @param data - Output of `marketProfile()`
+ * @param options - Display options; also used by an `update()` that passes none
+ * @returns Handle with `update()` to replace the data and `remove()` to take the profiles off the chart
+ *
+ * @example
+ * ```typescript
+ * import { marketProfile } from 'trendcraft';
+ *
+ * const handle = connectMarketProfile(chart, marketProfile(candles));
+ * ```
+ */
 export function connectMarketProfile(
   chart: ChartInstance,
   data: MarketProfileSeries,

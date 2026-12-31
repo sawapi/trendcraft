@@ -426,6 +426,20 @@ function buildHoverPayload(entry: Entry, index: number): HoverPayload | null {
   return { index, type: "line", value: d.close };
 }
 
+/**
+ * Create a group of sparklines that share one tooltip and one mouse listener.
+ * Prefer it to {@link createSparkline} when a page shows many.
+ *
+ * @param groupOpts - The element that contains the canvases, and whether to show the tooltip
+ * @returns Group with `add()` to draw a sparkline on a canvas and `destroy()` to remove them all
+ *
+ * @example
+ * ```typescript
+ * const group = createSparklineGroup({ container });
+ * const row = group.add(cv, { type: 'line', data: [1, 3, 2, 5] });
+ * row.update({ data: [3, 2, 5, 4] });
+ * ```
+ */
 export function createSparklineGroup(groupOpts: SparklineGroupOptions): SparklineGroup {
   const { container } = groupOpts;
   const themeColors: ResolvedColors = { ...DEFAULT_COLORS };

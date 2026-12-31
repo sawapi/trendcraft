@@ -359,6 +359,16 @@ function resolveOptions(options: WyckoffPhaseOptions = {}): Required<WyckoffPhas
   return { ...DEFAULT_OPTIONS, ...options };
 }
 
+/**
+ * Create the primitive that draws a Wyckoff analysis.
+ * Register the result with `chart.registerPrimitive()`, or use
+ * {@link connectWyckoffPhase}, which does it for you.
+ *
+ * @param phases - Output of `wyckoffPhases()`
+ * @param vsa - Output of `vsa()`, for the markers above the timeline
+ * @param candles - Candles of the analysis, for placing the event labels at the bars' prices
+ * @param options - Which parts to draw
+ */
 export function createWyckoffPhase(
   phases: readonly WyckoffDataPoint[],
   vsa: readonly VsaDataPoint[] = [],
@@ -386,6 +396,26 @@ type WyckoffPhaseHandle = {
   remove(): void;
 };
 
+/**
+ * Draw a Wyckoff analysis on a chart: a box over each accumulation or
+ * distribution range, a label on each event, a badge with the current phase and
+ * a timeline of the phases along the bottom.
+ *
+ * @param chart - Chart to draw on
+ * @param sources - `phases` from `wyckoffPhases()`; `vsa`, `candles` and `options` are optional
+ * @returns Handle with `update()` and `remove()`. `update()` takes all the sources again: what is left out is dropped, `options` included
+ *
+ * @example
+ * ```typescript
+ * import { vsa, wyckoffPhases } from 'trendcraft';
+ *
+ * const handle = connectWyckoffPhase(chart, {
+ *   phases: wyckoffPhases(candles),
+ *   candles,
+ *   vsa: vsa(candles),
+ * });
+ * ```
+ */
 export function connectWyckoffPhase(
   chart: ChartInstance,
   sources: {

@@ -1,38 +1,3 @@
-/**
- * Vue composable for @trendcraft/chart.
- *
- * Returns a `containerRef` to bind to a template element and a `chart`
- * shallow ref that is `null` before mount and the live `ChartInstance`
- * after. Use `watch(chart, ...)` or `watchEffect` to run imperative
- * work once the chart is ready.
- *
- * NOTE: chart is intentionally a `shallowRef` — wrapping a `ChartInstance`
- * in a regular `ref` triggers Vue's deep-reactivity proxy and corrupts
- * the chart's internal state.
- *
- * @example
- * ```vue
- * <script setup>
- * import { useTrendChart } from '@trendcraft/chart/vue';
- * import { connectIndicators } from '@trendcraft/chart';
- * import { indicatorPresets } from 'trendcraft';
- *
- * const { containerRef, chart } = useTrendChart({ candles, theme: 'dark' });
- *
- * watchEffect((onCleanup) => {
- *   if (!chart.value) return;
- *   const conn = connectIndicators(chart.value, { presets: indicatorPresets, candles });
- *   conn.add('rsi');
- *   onCleanup(() => conn.disconnect());
- * });
- * </script>
- *
- * <template>
- *   <div ref="containerRef" style="width: 100%; height: 400px" />
- * </template>
- * ```
- */
-
 import {
   type MaybeRefOrGetter,
   onMounted,
@@ -125,6 +90,40 @@ export type UseTrendChartResult = {
   chart: ShallowRef<ChartInstance | null>;
 };
 
+/**
+ * Vue composable that creates a chart and keeps it in step with the options.
+ *
+ * Returns a `containerRef` to bind to a template element and a `chart`
+ * shallow ref that is `null` before mount and the live `ChartInstance`
+ * after. Use `watch(chart, ...)` or `watchEffect` to run imperative
+ * work once the chart is ready.
+ *
+ * NOTE: chart is intentionally a `shallowRef` — wrapping a `ChartInstance`
+ * in a regular `ref` triggers Vue's deep-reactivity proxy and corrupts
+ * the chart's internal state.
+ *
+ * @example
+ * ```vue
+ * <script setup>
+ * import { useTrendChart } from '@trendcraft/chart/vue';
+ * import { connectIndicators } from '@trendcraft/chart';
+ * import { indicatorPresets } from 'trendcraft';
+ *
+ * const { containerRef, chart } = useTrendChart({ candles, theme: 'dark' });
+ *
+ * watchEffect((onCleanup) => {
+ *   if (!chart.value) return;
+ *   const conn = connectIndicators(chart.value, { presets: indicatorPresets, candles });
+ *   conn.add('rsi');
+ *   onCleanup(() => conn.disconnect());
+ * });
+ * </script>
+ *
+ * <template>
+ *   <div ref="containerRef" style="width: 100%; height: 400px" />
+ * </template>
+ * ```
+ */
 export function useTrendChart(opts: UseTrendChartOptions): UseTrendChartResult {
   const containerRef = ref<HTMLElement | null>(null);
   const chart = shallowRef<ChartInstance | null>(null);

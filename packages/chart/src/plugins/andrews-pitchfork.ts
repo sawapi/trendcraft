@@ -217,6 +217,15 @@ function renderAndrewsPitchfork(
 /** Visual options accepted by `createAndrewsPitchfork` / `connectAndrewsPitchfork`. */
 export type AndrewsPitchforkOptions = Omit<AndrewsPitchforkState, "anchors">;
 
+/**
+ * Create the primitive that draws Andrew's Pitchfork: a median line from the
+ * first swing through the midpoint of the next two, and its two parallels.
+ * Register the result with `chart.registerPrimitive()`, or use
+ * {@link connectAndrewsPitchfork}, which does it for you.
+ *
+ * @param anchors - The three swings, oldest first
+ * @param options - Colors and other display options
+ */
 export function createAndrewsPitchfork(
   anchors: PitchforkAnchors,
   options: AndrewsPitchforkOptions = {},
@@ -238,6 +247,23 @@ type AndrewsPitchforkHandle = {
   remove(): void;
 };
 
+/**
+ * Draw Andrew's Pitchfork on a chart: a median line from the first swing
+ * through the midpoint of the next two, and its two parallels.
+ *
+ * @param chart - Chart to draw on
+ * @param anchors - The three swings, oldest first
+ * @param options - Colors and other display options; also used by an `update()` that passes none
+ * @returns Handle with `update()` to replace the anchors and `remove()` to take the pitchfork off the chart
+ *
+ * @example
+ * ```typescript
+ * import { getAlternatingSwingPoints } from 'trendcraft';
+ *
+ * const [p0, p1, p2] = getAlternatingSwingPoints(candles, 3, { leftBars: 10, rightBars: 10 });
+ * if (p2) connectAndrewsPitchfork(chart, { p0, p1, p2 });
+ * ```
+ */
 export function connectAndrewsPitchfork(
   chart: ChartInstance,
   anchors: PitchforkAnchors,
