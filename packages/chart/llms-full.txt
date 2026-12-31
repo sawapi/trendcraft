@@ -196,7 +196,12 @@ All notable changes to `@trendcraft/chart` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.12.1] - 2026-12-31
+
+This release fixes the best and worst price lines that `connectTradeAnalysis`
+draws for losing long trades, which were swapped, and adds the descriptions that
+editors were missing for 25 functions. No code needs to change, unless you pass
+your own short trades without a `direction`.
 
 ### Fixed — MFE and MAE were swapped on losing long trades
 
@@ -3186,6 +3191,7 @@ Initial public release.
 - `react` (optional, `>=19.0.0`) — required only when using the React wrapper.
 - `vue` (optional, `>=3.3.0`) — required only when using the Vue wrapper.
 
+[0.12.1]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.12.1
 [0.12.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.12.0
 [0.11.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.11.0
 [0.10.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.10.0
@@ -4500,7 +4506,7 @@ Tree-shakeable visualization primitives bundled with the library:
 | `createSmcLayer` / `connectSmcLayer` | Smart Money Concepts: order blocks, FVG, liquidity sweeps, BOS, CHoCH. The zones draw under the candles; their labels, the BOS/CHoCH levels and the sweep markers over them, each sweep with a dotted line at the level it took, from the swing bar that set it (needs `sweptLevelIndex`, which `liquiditySweep` / `createLiquiditySweep` set). Options (last argument, `SmcLayerOptions`): `showFvgMidline` draws each FVG's 50% line (default `false`); `showSweepLevels` draws the swept-level lines (default `true`); `labels` picks the labels: `"auto"` (default) draws those that fit without covering a candle, a BOS / CHoCH or swept-level line, a sweep marker or another label, the most important first, `"all"` draws every one at its usual place, and `"none"` draws none. A BOS that is also a CHoCH draws as the CHoCH. To drop thin gaps, build the FVGs with `fairValueGap(candles, { minGapAtr })` |
 | `createWyckoffPhase` / `connectWyckoffPhase` | Wyckoff phase bands (accumulation, markup, etc.) |
 | `createSrConfluence` / `connectSrConfluence` | Support/resistance confluence zones. The bands draw under the candles and their strength labels over them |
-| `createTradeAnalysis` / `connectTradeAnalysis` | MFE/MAE, holding period, streak annotations for backtest results |
+| `createTradeAnalysis` / `connectTradeAnalysis` | The trades of a backtest: a line from entry to exit with the P&L percentage, and dashed lines at the best (MFE) and worst (MAE) price reached in between. A trade without a `direction` is taken as long |
 | `createSessionZones` / `connectSessionZones` | Session backgrounds (Asian/London/NY). The shading draws under the candles and the zone labels over them |
 | `createAndrewsPitchfork` / `connectAndrewsPitchfork` | Andrew's Pitchfork — median line + upper/lower handles from three swing anchors, extending forward |
 | `createVolumeProfile` / `connectVolumeProfile` | Horizontal volume-by-price histogram along the right edge, with highlighted Value Area. The bars draw under the candles and the dashed POC / VAH / VAL lines and labels over them |

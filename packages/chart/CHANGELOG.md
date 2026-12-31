@@ -5,7 +5,12 @@ All notable changes to `@trendcraft/chart` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.12.1] - 2026-12-31
+
+This release fixes the best and worst price lines that `connectTradeAnalysis`
+draws for losing long trades, which were swapped, and adds the descriptions that
+editors were missing for 25 functions. No code needs to change, unless you pass
+your own short trades without a `direction`.
 
 ### Fixed — MFE and MAE were swapped on losing long trades
 
@@ -2995,6 +3000,7 @@ Initial public release.
 - `react` (optional, `>=19.0.0`) — required only when using the React wrapper.
 - `vue` (optional, `>=3.3.0`) — required only when using the Vue wrapper.
 
+[0.12.1]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.12.1
 [0.12.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.12.0
 [0.11.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.11.0
 [0.10.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.10.0
