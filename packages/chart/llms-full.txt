@@ -198,6 +198,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — MFE and MAE were swapped on losing long trades
+
+`connectTradeAnalysis` and `createTradeAnalysis` guessed the side of a trade
+without a `direction` from its result, so a losing long was drawn as a short:
+its best price in red and its worst in green. `runBacktest` leaves `direction`
+out for longs, so this affected every losing long of a backtest. Such a trade is
+now taken as long. If you pass your own short trades, give them
+`direction: "short"`.
+
 ### Fixed — functions without a description in editors
 
 25 exported functions and components had no description where editors look for
