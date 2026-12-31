@@ -121,6 +121,24 @@ let regenSeed = 0;
 /** Counts render() calls, so a late timing callback can tell it is stale. */
 let renderId = 0;
 
+/** The JPX day's 330 trading minutes in 5-minute bars. */
+const JPX_SLOTS = 66;
+/** Bars the width of a sparkline stands for, set by render(). */
+let slots = 0;
+let narrowNote: HTMLElement | null = null;
+
+/**
+ * Candles under 2 px apart are drawn as a line (`densityFallback`). Say so, or
+ * the Candle mode looks broken.
+ */
+function updateNarrowNote() {
+  const width = root.querySelector("canvas")?.getBoundingClientRect().width ?? 0;
+  // The lunch break takes 3% of the width in whole pixels (`breakGap: "auto"`).
+  const gap = sessionSel.value === "jpx" ? Math.max(2, Math.round(width * 0.03)) : 0;
+  const pitch = (width - gap) / slots;
+  if (narrowNote) narrowNote.hidden = modeSel.value !== "candle" || pitch >= 2;
+}
+
 type Theme = "light" | "dark";
 
 function currentTheme(): Theme {
@@ -136,10 +154,13 @@ function themeColors(): Partial<ResolvedColors> {
   return { up: cssVar("--up"), down: cssVar("--down"), baseline: cssVar("--text-muted") };
 }
 
-function colorSpec(_mode: "line" | "candle"): ColorSpec {
+/** Reference price of the "baseline" color preset: the middle of the 100-150 start prices. */
+const BASELINE = 125;
+
+function colorSpec(): ColorSpec {
   const v = colorSel.value;
   if (v === "fixed") return { fixed: cssVar("--accent") };
-  if (v === "baseline") return { baseline: 100 };
+  if (v === "baseline") return { baseline: BASELINE };
   return { trend: v as "auto" | "period" };
 }
 
@@ -191,6 +212,9 @@ function render() {
   header.className = "group-header";
   // The prices are generated, so say so next to the familiar names.
   header.textContent = `${tickers.length} tickers · synthetic prices`;
+  narrowNote = document.createElement("span");
+  narrowNote.textContent = " · too narrow for candles here, drawn as lines";
+  header.appendChild(narrowNote);
   groupEl.appendChild(header);
   const rowsEl = document.createElement("div");
   rowsEl.className = "rows";
@@ -198,7 +222,9 @@ function render() {
   const colors = themeColors();
 
   const mode = modeSel.value as "line" | "candle";
-  const cspec = colorSpec(mode);
+  const cspec = colorSpec();
+  // `color` only picks the color; `baseline` places the dashed line.
+  const baseline = colorSel.value === "baseline" ? BASELINE : "auto";
 
   // Simulate intraday-so-far: data length stays the same, but totalSlots
   // pretends the session is longer so the right side is blank.
@@ -213,6 +239,7 @@ function render() {
     sym.textContent = t.symbol;
 
     const sparkWrap = document.createElement("div");
+    sparkWrap.className = "plot";
     const cv = document.createElement("canvas");
     cv.className = "spark";
     sparkWrap.appendChild(cv);
@@ -237,7 +264,7 @@ function render() {
           color: cspec,
           colors,
           fill: true,
-          baseline: "auto",
+          baseline,
           session: jpxSession,
         }
       : {
@@ -246,13 +273,15 @@ function render() {
           color: cspec,
           colors,
           fill: true,
-          baseline: "auto",
+          baseline,
           totalSlots: Math.round(totalSlots),
         };
     handles.push(group.add(cv, opts));
   }
 
   root.appendChild(groupEl);
+  slots = useJpx ? JPX_SLOTS : Math.round(totalSlots);
+  updateNarrowNote();
 
   // The rows reach the page only after the loop, so each sparkline is drawn
   // for real in the group's next-frame render. Count this function's own
@@ -278,10 +307,9 @@ regenBtn.addEventListener("click", () => {
 
 function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;
-  // The button names the theme it switches to.
-  themeBtn.textContent = theme === "dark" ? "Light" : "Dark";
+  themeBtn.textContent = `Theme: ${theme === "dark" ? "Dark" : "Light"}`;
   const colors = themeColors();
-  const fixed = colorSel.value === "fixed" ? { color: colorSpec("line") } : {};
+  const fixed = colorSel.value === "fixed" ? { color: colorSpec() } : {};
   for (const h of handles) h.update({ colors, ...fixed });
 }
 
@@ -299,8 +327,23 @@ new ResizeObserver(([entry]) => {
   cancelAnimationFrame(resizeFrame);
   resizeFrame = requestAnimationFrame(() => {
     for (const h of handles) h.render();
+    updateNarrowNote();
   });
 }).observe(root);
+
+// A move to a screen with another pixel ratio keeps the width, but needs a
+// repaint too. Each query matches one ratio, so watch the next after a change.
+function watchPixelRatio() {
+  matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener(
+    "change",
+    () => {
+      for (const h of handles) h.render();
+      watchPixelRatio();
+    },
+    { once: true },
+  );
+}
+watchPixelRatio();
 
 applyTheme(currentTheme());
 render();

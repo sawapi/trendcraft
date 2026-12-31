@@ -13,9 +13,13 @@ pnpm dev
 
 ## What you can do
 
-- **Modes**: `line + fill` and `candle`.
-- **Color presets**: `auto`, `period` (single color), `baseline` (split at a
-  reference value), `fixed`.
+- **Modes**: `line + fill` and `candle`. Where the bars would be less than 2 px
+  apart, candles are drawn as a line (`densityFallback`); the list header says
+  so.
+- **Color presets**: `auto`, `period` (single color), `baseline` (one
+  color per sparkline, by whether the last price is above or below 125, with
+  the dashed line at that price), `fixed`. The change column always compares
+  with the first price.
 - **Count**: 50 / 200 / 500 sparklines on one page — exercises the rendering
   budget on dense dashboards.
 - **Session controls**:
@@ -29,7 +33,7 @@ pnpm dev
   the value under the cursor for the sparkline you are hovering only.
 - **Responsive list** — rows flow into as many columns as fit the window, and
   the sparkline column stretches with it; at phone width it is one column.
-- **Theme** — the Light / Dark button switches the page and the sparklines
+- **Theme** — the Theme button switches the page and the sparklines
   (their `colors` follow the page's colour tokens). The hover tooltip follows
   too, through the `--tc-sparkline-tooltip-*` custom properties set per theme
   in `index.html`. The initial theme follows the OS setting.

@@ -226,6 +226,90 @@ test("sparkline-showcase", async ({ page }) => {
   await expect(page.locator("[data-tc-sparkline-tooltip]")).toBeVisible();
 });
 
+test("sparkline-showcase draws the dashed line at the chosen baseline", async ({ page }) => {
+  await open(page, "sparkline-showcase");
+  // Height of the dashed line on TSLA, from 0 (top) to 1: the grayest row.
+  const dashed = () =>
+    page
+      .locator("canvas")
+      .nth(6)
+      .evaluate((e) => {
+        const canvas = e as HTMLCanvasElement;
+        const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+        const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const gray = new Array<number>(canvas.height).fill(0);
+        for (let i = 0; i < data.length; i += 4) {
+          const [r, g, b, a] = data.subarray(i, i + 4);
+          if (a > 100 && Math.max(r, g, b) - Math.min(r, g, b) < 40)
+            gray[Math.floor(i / 4 / canvas.width)]++;
+        }
+        return gray.indexOf(Math.max(...gray)) / canvas.height;
+      });
+  // It starts at its first price and falls, but stays far above 125.
+  await expect.poll(dashed).toBeLessThan(0.3);
+  await page.locator("#color").selectOption("baseline");
+  await expect.poll(dashed).toBeGreaterThan(0.9);
+});
+
+test("sparkline-showcase on a phone and on another screen", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await open(page, "sparkline-showcase");
+  const overflowing = await page.evaluate(() =>
+    [document.documentElement, ...document.querySelectorAll(".symbol, .price, .change")]
+      .filter((e) => e.scrollWidth > e.clientWidth)
+      .map((e) => e.className || e.tagName),
+  );
+  expect(overflowing).toEqual([]);
+
+  // The note says when candles are drawn as lines, and only then.
+  const note = page.getByText("too narrow for candles");
+  await expect(note).toBeHidden();
+  await page.locator("#mode").selectOption("candle");
+  // The tooltip gives open, high, low and close only where candles are drawn.
+  const candles = async () => {
+    const canvas = page.locator("canvas").first();
+    await canvas.hover({ position: { x: 5, y: 5 } });
+    await canvas.hover({ position: { x: 20, y: 15 } });
+    const readout = page.locator("body > div").last();
+    await expect(readout).toHaveText(/\d+\.\d\d$/);
+    return ((await readout.textContent()) ?? "").startsWith("O ");
+  };
+  for (const [session, width, drawn] of [
+    ["full", 320, false],
+    ["full", 430, true],
+    // 136 px of sparkline: just enough for the JPX day and its lunch gap.
+    ["jpx", 340, true],
+    ["jpx", 334, false],
+  ] as const) {
+    await page.locator("#session").selectOption(session);
+    await page.setViewportSize({ width, height: 700 });
+    await expect.poll(candles, `${session} at ${width} px`).toBe(drawn);
+    // Checked last: right after the resize it would still be the old note.
+    await expect(note).toBeVisible({ visible: !drawn });
+  }
+
+  // A move to a screen with another pixel ratio, at the same width. (Chrome
+  // reports an emulated ratio to the page only along with a new size.)
+  const ratio = () =>
+    page
+      .locator("canvas")
+      .first()
+      .evaluate((e) => (e as HTMLCanvasElement).width / e.clientWidth);
+  const cdp = await page.context().newCDPSession(page);
+  for (const [deviceScaleFactor, height] of [
+    [2, 710],
+    [3, 720],
+  ]) {
+    await cdp.send("Emulation.setDeviceMetricsOverride", {
+      width: 334,
+      height,
+      deviceScaleFactor,
+      mobile: false,
+    });
+    await expect.poll(ratio).toBeCloseTo(deviceScaleFactor, 1);
+  }
+});
+
 test("indicator-showcase", async ({ page }) => {
   await open(page, "indicator-showcase");
   await page.getByPlaceholder("Search indicators...").fill("Relative Strength Index");
