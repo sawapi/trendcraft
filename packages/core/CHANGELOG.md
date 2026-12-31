@@ -1,6 +1,17 @@
 # Changelog
 
-## [Unreleased]
+## [0.11.0] - 2026-12-31
+
+Backtests now report what trading cost, and the experimental CandleFormer
+predictor is removed. Results are the same as in 0.10.0, except the `tax` of
+trades scaled by `applyEquityCurveFilter`.
+
+**Most likely to affect you**
+
+| What | Was | Now |
+| --- | --- | --- |
+| `trainCandleFormer`, `candleFormer` and the rest of CandleFormer | Exported as experimental | Removed, without a replacement for the predictions |
+| Snapshots of a whole backtest result or trade | No `costs` field | Have `costs` |
 
 ### Breaking — CandleFormer is removed
 

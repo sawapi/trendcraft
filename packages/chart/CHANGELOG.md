@@ -5,18 +5,22 @@ All notable changes to `@trendcraft/chart` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.12.0] - 2026-12-31
+
+This release makes the SMC layer readable when it is crowded: its labels no
+longer cover each other or the candles. Charts without the SMC layer do not
+change, and no code needs to.
 
 ### Changed — SMC labels no longer cover each other or the candles
 
 With all its sources connected, the SMC layer wrote most of its labels over one
 another once more than a few months were in view, and many over the candles. It
 now draws a label only where it covers no candle, no BOS / CHoCH or swept-level
-line, no sweep marker and no other label. A label moves to another corner or along its edge to fit, and
-stays there while the chart pans. When there is no room for all, unused order
-blocks come first, then BOS / CHoCH, sweeps, open FVGs, used order blocks and
-filled FVGs; zooming in brings back the rest. The zones, lines and markers all
-draw as before.
+line, no sweep marker and no other label. A label moves to another corner or
+along its edge to fit, and stays there while the chart pans. When there is no
+room for all, unused order blocks come first, then BOS / CHoCH, sweeps, open
+FVGs, used order blocks and filled FVGs; zooming in brings back the rest. The
+zones, lines and markers all draw as before.
 
 `connectSmcLayer(chart, sources, { labels: "all" })` (and the same option of
 `createSmcLayer`) draws every label at its usual place again, and
@@ -2973,6 +2977,7 @@ Initial public release.
 - `react` (optional, `>=19.0.0`) — required only when using the React wrapper.
 - `vue` (optional, `>=3.3.0`) — required only when using the Vue wrapper.
 
+[0.12.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.12.0
 [0.11.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.11.0
 [0.10.0]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.10.0
 [0.9.1]: https://github.com/sawapi/trendcraft/releases/tag/chart-v0.9.1
