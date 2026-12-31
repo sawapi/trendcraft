@@ -5,6 +5,9 @@ rasterizer, no layout and no real input pipeline. These Playwright specs cover
 what only a browser can: painted pixels, sizes, and wheel / mouse / touch
 gestures with their real timing.
 
+Build core first (`pnpm --filter trendcraft build`): some specs import the built
+`trendcraft`, and without it the whole run stops.
+
 ```bash
 pnpm test:e2e                 # all specs (starts the fixture server itself)
 pnpm test:e2e -g "wheel"      # by title
@@ -27,7 +30,8 @@ chromium`).
 - `specs/*.e2e.ts` — the tests. `helpers.ts` holds `openChart`,
   `logicalRange`, `chartBox`, `frames`, `isMoving`, `isFlinging`,
   `wheelFlick`, `scrollbarThumb` and `touchDriver` (multi-touch over the
-  DevTools protocol).
+  DevTools protocol), and `sourceUrl` / `TRENDCRAFT_URL` to import chart source
+  or the built `trendcraft` inside the page.
 - `vite.config.ts` — serves the fixture on port 5310. The config never reuses
   a server already on that port, so stop any stray one first.
 
@@ -96,6 +100,9 @@ unfixed bug is a `test.fail` until the bug is fixed.
 | Rendering | Hidden series keep their pane | covered by unit tests (`pane-teardown.test.ts`) |
 | Rendering | hmmRegime draws; volume-profile levels stay put on scroll | covered (hmmRegime); volume profile by unit tests (`heatmap-series.test.ts`) |
 | Rendering | Volume Profile bars draw under the candles, its lines over them | covered |
+| Presets | Every preset of `indicatorPresets` (except `heikinAshi`, a chart type now) paints, overlays on the price pane and the others on a new pane with their name; it is named in the legend, leaves nothing behind when removed, and logs no error or chart warning | covered (`presets.e2e.ts`; new presets are picked up on their own) |
+| Backtest | Trades after the last loaded candle are not drawn | covered |
+| Backtest | The equity curve is the one core computed, with partial position sizes and partial exits | covered |
 | Pan / zoom | Wheel up zooms in | covered |
 | Pan / zoom | A wheel notch with Ctrl zooms as far as one without | covered |
 | Pan / zoom | Mouse drag pans | covered |
