@@ -198,6 +198,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — SMC labels no longer cover each other or the candles
+
+With all its sources connected, the SMC layer wrote most of its labels over one
+another once more than a few months were in view, and many over the candles. It
+now draws a label only where it covers no candle, no BOS / CHoCH or swept-level
+line, no sweep marker and no other label. A label moves to another corner or along its edge to fit, and
+stays there while the chart pans. When there is no room for all, unused order
+blocks come first, then BOS / CHoCH, sweeps, open FVGs, used order blocks and
+filled FVGs; zooming in brings back the rest. The zones, lines and markers all
+draw as before.
+
+`connectSmcLayer(chart, sources, { labels: "all" })` (and the same option of
+`createSmcLayer`) draws every label at its usual place again, and
+`labels: "none"` draws none.
+
+### Fixed — "BOS" and "CHoCH" written over each other
+
+Every change of character is also a break of structure, so with both `bos` and
+`choch` given, the same line was drawn twice with one label on top of the other.
+It is now drawn once, as "CHoCH".
+
 ## [0.11.0] - 2026-12-30
 
 This release makes the chart easier to embed: a page can scroll past it, it
@@ -4453,7 +4474,7 @@ Tree-shakeable visualization primitives bundled with the library:
 | Function | Description |
 |---|---|
 | `createRegimeHeatmap` / `connectRegimeHeatmap` | Background heatmap for market regimes (`trending`, `volatile`, etc.). The shading draws under the candles and the regime badge over them |
-| `createSmcLayer` / `connectSmcLayer` | Smart Money Concepts: order blocks, FVG, liquidity sweeps, BOS, CHoCH. The zones draw under the candles; their labels, the BOS/CHoCH levels and the sweep markers over them, each sweep with a dotted line at the level it took, from the swing bar that set it (needs `sweptLevelIndex`, which `liquiditySweep` / `createLiquiditySweep` set). Options (last argument, `SmcLayerOptions`): `showFvgMidline` draws each FVG's 50% line (default `false`); `showSweepLevels` draws the swept-level lines (default `true`). To drop thin gaps, build the FVGs with `fairValueGap(candles, { minGapAtr })` |
+| `createSmcLayer` / `connectSmcLayer` | Smart Money Concepts: order blocks, FVG, liquidity sweeps, BOS, CHoCH. The zones draw under the candles; their labels, the BOS/CHoCH levels and the sweep markers over them, each sweep with a dotted line at the level it took, from the swing bar that set it (needs `sweptLevelIndex`, which `liquiditySweep` / `createLiquiditySweep` set). Options (last argument, `SmcLayerOptions`): `showFvgMidline` draws each FVG's 50% line (default `false`); `showSweepLevels` draws the swept-level lines (default `true`); `labels` picks the labels: `"auto"` (default) draws those that fit without covering a candle, a BOS / CHoCH or swept-level line, a sweep marker or another label, the most important first, `"all"` draws every one at its usual place, and `"none"` draws none. A BOS that is also a CHoCH draws as the CHoCH. To drop thin gaps, build the FVGs with `fairValueGap(candles, { minGapAtr })` |
 | `createWyckoffPhase` / `connectWyckoffPhase` | Wyckoff phase bands (accumulation, markup, etc.) |
 | `createSrConfluence` / `connectSrConfluence` | Support/resistance confluence zones. The bands draw under the candles and their strength labels over them |
 | `createTradeAnalysis` / `connectTradeAnalysis` | MFE/MAE, holding period, streak annotations for backtest results |

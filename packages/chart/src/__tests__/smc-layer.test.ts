@@ -29,6 +29,7 @@ function mockCtx() {
     lineTo: vi.fn(),
     closePath: vi.fn(),
     fillText: vi.fn(),
+    measureText: (text: string) => ({ width: text.length * 5 }),
     setLineDash: vi.fn(),
     fillStyle: "",
     strokeStyle: "",

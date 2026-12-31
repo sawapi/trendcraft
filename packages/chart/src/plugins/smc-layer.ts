@@ -25,11 +25,11 @@
  */
 
 import { withPaneClip } from "../core/draw-helper";
-import { canvasFont } from "../core/font";
 import type { PrimitivePlugin, PrimitiveRenderContext } from "../core/plugin-types";
 import { definePrimitive } from "../core/plugin-types";
 import type { ChartInstance, DataPoint } from "../core/types";
 import { buildSmcState, placeSmcState } from "./smc-adapter";
+import { drawSmcLabels } from "./smc-labels";
 
 // ---- Public types ----
 
@@ -107,94 +107,62 @@ export type SmcLayerOptions = {
    * that carry the swing bar (`sweptLevelIndex`).
    */
   showSweepLevels?: boolean;
+  /**
+   * Which labels to draw (default: `"auto"`).
+   *
+   * - `"auto"` — the ones that fit without covering a candle, a BOS / CHoCH or
+   *   swept-level line, a sweep marker or another label. A label moves to
+   *   another corner or along its edge to fit. When there is no room for all,
+   *   unused order blocks come first, then BOS / CHoCH, sweeps, open FVGs, used
+   *   order blocks and filled FVGs. Zooming in brings back the ones left out.
+   *   Candles count with the open, high, low and close given to the chart, also
+   *   where it draws them as a line or as Heikin-Ashi bars.
+   * - `"all"` — every label, at its usual place, overlapping or not.
+   * - `"none"` — no labels.
+   *
+   * The zones, lines and markers draw either way.
+   */
+  labels?: "auto" | "all" | "none";
 };
-
-// ---- Colors ----
-
-const BULLISH_RGB = "38,166,154";
-const BEARISH_RGB = "239,83,80";
-const BOS_BULLISH_RGB = "38,166,154";
-const BOS_BEARISH_RGB = "239,83,80";
-const FVG_BULLISH_RGB = "33,150,243";
-const FVG_BEARISH_RGB = "255,152,0";
-const SWEEP_BULLISH_RGB = "38,166,154";
-const SWEEP_BEARISH_RGB = "239,83,80";
 
 // ---- Render helpers ----
 
-// Zones draw in two passes: `labels` false for the fill and border (under
-// the candles), true for the label (over them).
-function renderOrderBlocks(
-  ctx: CanvasRenderingContext2D,
-  zones: readonly SmcZone[],
-  timeScale: PrimitiveRenderContext["timeScale"],
-  priceScale: PrimitiveRenderContext["priceScale"],
-  fontFamily: string,
-  labels: boolean,
-): void {
-  ctx.font = canvasFont(9, fontFamily);
-  ctx.textAlign = "left";
-  ctx.textBaseline = "top";
-
-  for (const zone of zones) {
-    const startX = timeScale.indexToX(zone.startIndex);
-    const endX =
-      zone.endIndex !== null
-        ? timeScale.indexToX(zone.endIndex)
-        : timeScale.indexToX(timeScale.endIndex);
-    const topY = priceScale.priceToY(zone.high);
-    const bottomY = priceScale.priceToY(zone.low);
-    const w = endX - startX;
-    const h = bottomY - topY;
-
-    if (w <= 0 || h <= 0) continue;
-
-    const rgb = zone.type === "bullish" ? BULLISH_RGB : BEARISH_RGB;
-
-    if (!labels) {
-      const alpha = zone.mitigated ? 0.05 : 0.08 + (zone.strength / 100) * 0.1;
-
-      // Fill
-      ctx.fillStyle = `rgba(${rgb},${alpha.toFixed(3)})`;
-      ctx.fillRect(startX, topY, w, h);
-
-      // Border
-      ctx.strokeStyle = `rgba(${rgb},${zone.mitigated ? 0.15 : 0.4})`;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(startX, topY, w, h);
-      continue;
-    }
-
-    // Top-left label: "Bull OB" or "Bear OB", so the direction reads without
-    // relying on color ("BB" alone is easily read as a breaker block). The
-    // mitigation tag distinguishes used blocks at a glance without changing
-    // the color palette.
-    const label = zone.type === "bullish" ? "Bull OB" : "Bear OB";
-    const text = zone.mitigated ? `${label} ✕` : label;
-    ctx.fillStyle = `rgba(${rgb},${zone.mitigated ? 0.45 : 0.85})`;
-    ctx.fillText(text, startX + 3, topY + 2);
-  }
+/** Color of an item by direction, as `r,g,b`. Gaps have their own pair. */
+export function smcRgb(type: "bullish" | "bearish", gap = false): string {
+  if (gap) return type === "bullish" ? "33,150,243" : "255,152,0";
+  return type === "bullish" ? "38,166,154" : "239,83,80";
 }
 
-function renderFvgZones(
-  ctx: CanvasRenderingContext2D,
-  zones: readonly SmcZone[],
+/** Left and right end of a level's line, in pixels. */
+export function levelSpan(
+  level: SmcLevel,
   timeScale: PrimitiveRenderContext["timeScale"],
-  priceScale: PrimitiveRenderContext["priceScale"],
-  fontFamily: string,
-  labels: boolean,
+): [startX: number, endX: number] {
+  const end = level.endIndex ?? Math.min(level.startIndex + 50, timeScale.endIndex);
+  return [timeScale.indexToX(level.startIndex), timeScale.indexToX(end)];
+}
+
+/** First bar and price of the line at the level a sweep took, if it has one. */
+export function sweptLine({ index, level, levelIndex }: SmcMarker): [number, number] | null {
+  return level !== undefined && levelIndex !== undefined && levelIndex < index
+    ? [levelIndex, level]
+    : null;
+}
+
+/** Half the width and height of a sweep marker, in pixels. */
+export const SWEEP_SIZE = 5;
+
+function renderZones(
+  { ctx, timeScale, priceScale }: PrimitiveRenderContext,
+  zones: readonly SmcZone[],
+  gaps: boolean,
   midline = false,
 ): void {
-  ctx.font = canvasFont(9, fontFamily);
-  ctx.textAlign = "right";
-  ctx.textBaseline = "top";
-
+  ctx.save();
+  ctx.lineWidth = 1;
   for (const zone of zones) {
     const startX = timeScale.indexToX(zone.startIndex);
-    const endX =
-      zone.endIndex !== null
-        ? timeScale.indexToX(zone.endIndex)
-        : timeScale.indexToX(timeScale.endIndex);
+    const endX = timeScale.indexToX(zone.endIndex ?? timeScale.endIndex);
     const topY = priceScale.priceToY(zone.high);
     const bottomY = priceScale.priceToY(zone.low);
     const w = endX - startX;
@@ -202,33 +170,24 @@ function renderFvgZones(
 
     if (w <= 0 || h <= 0) continue;
 
-    const rgb = zone.type === "bullish" ? FVG_BULLISH_RGB : FVG_BEARISH_RGB;
+    const { mitigated } = zone;
+    const rgb = smcRgb(zone.type, gaps);
+    const base = gaps ? 0.1 : 0.08 + (zone.strength / 100) * 0.1;
+    const used = gaps ? 0.04 : 0.05;
 
-    if (!labels) {
-      // Fill
-      ctx.fillStyle = `rgba(${rgb},${zone.mitigated ? 0.04 : 0.1})`;
-      ctx.fillRect(startX, topY, w, h);
+    ctx.fillStyle = `rgba(${rgb},${(mitigated ? used : base).toFixed(3)})`;
+    ctx.fillRect(startX, topY, w, h);
 
-      // Dashed border
-      ctx.save();
-      ctx.setLineDash([4, 3]);
-      ctx.strokeStyle = `rgba(${rgb},${zone.mitigated ? 0.15 : 0.35})`;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(startX, topY, w, h);
-      if (midline) {
-        ctx.setLineDash([2, 3]);
-        horizontalLine(ctx, startX, endX, (topY + bottomY) / 2);
-      }
-      ctx.restore();
-      continue;
+    // Order blocks have a solid border, gaps a dashed one.
+    ctx.setLineDash(gaps ? [4, 3] : []);
+    ctx.strokeStyle = `rgba(${rgb},${mitigated ? 0.15 : gaps ? 0.35 : 0.4})`;
+    ctx.strokeRect(startX, topY, w, h);
+    if (midline) {
+      ctx.setLineDash([2, 3]);
+      horizontalLine(ctx, startX, endX, (topY + bottomY) / 2);
     }
-
-    // Top-right label "FVG" — placed opposite of OB labels (top-left) so
-    // they don't collide when an OB and an FVG overlap on the same bar.
-    const text = zone.mitigated ? "FVG ✕" : "FVG";
-    ctx.fillStyle = `rgba(${rgb},${zone.mitigated ? 0.45 : 0.85})`;
-    ctx.fillText(text, endX - 3, topY + 2);
   }
+  ctx.restore();
 }
 
 function horizontalLine(ctx: CanvasRenderingContext2D, x1: number, x2: number, y: number): void {
@@ -239,166 +198,50 @@ function horizontalLine(ctx: CanvasRenderingContext2D, x1: number, x2: number, y
 }
 
 function renderSweepMarkers(
-  ctx: CanvasRenderingContext2D,
+  { ctx, timeScale, priceScale }: PrimitiveRenderContext,
   markers: readonly SmcMarker[],
-  timeScale: PrimitiveRenderContext["timeScale"],
-  priceScale: PrimitiveRenderContext["priceScale"],
-  fontFamily: string,
   levels: boolean,
 ): void {
-  const size = 5;
-  ctx.font = canvasFont(9, fontFamily);
-  ctx.textAlign = "center";
-
   for (const marker of markers) {
     const x = timeScale.indexToX(marker.index);
     const y = priceScale.priceToY(marker.price);
-    const rgb = marker.type === "bullish" ? SWEEP_BULLISH_RGB : SWEEP_BEARISH_RGB;
+    const rgb = smcRgb(marker.type);
 
     // Dotted line at the swept level, from the swing bar that set it to the sweep.
-    const { level, levelIndex } = marker;
-    if (levels && level !== undefined && levelIndex !== undefined && levelIndex < marker.index) {
+    const line = levels && sweptLine(marker);
+    if (line) {
       ctx.save();
       ctx.setLineDash([2, 2]);
       ctx.strokeStyle = `rgba(${rgb},0.7)`;
       ctx.lineWidth = 1;
-      horizontalLine(ctx, timeScale.indexToX(levelIndex), x, priceScale.priceToY(level));
+      horizontalLine(ctx, timeScale.indexToX(line[0]), x, priceScale.priceToY(line[1]));
       ctx.restore();
     }
 
-    // Triangle marker
+    // Up triangle for a swept low (bullish), down triangle for a swept high.
+    const tip = marker.type === "bullish" ? -SWEEP_SIZE : SWEEP_SIZE;
     ctx.fillStyle = `rgba(${rgb},0.8)`;
     ctx.beginPath();
-    if (marker.type === "bullish") {
-      // Up triangle (swept low → bullish signal). The bar swept *sell-side*
-      // liquidity (stops below recent lows) and reversed up: a
-      // Sell-Side Liquidity (SSL) sweep.
-      ctx.moveTo(x, y - size);
-      ctx.lineTo(x - size, y + size);
-      ctx.lineTo(x + size, y + size);
-    } else {
-      // Down triangle (swept high → bearish signal). The bar swept
-      // *buy-side* liquidity (stops above recent highs): a Buy-Side
-      // Liquidity (BSL) sweep.
-      ctx.moveTo(x, y + size);
-      ctx.lineTo(x - size, y - size);
-      ctx.lineTo(x + size, y - size);
-    }
+    ctx.moveTo(x, y + tip);
+    ctx.lineTo(x - SWEEP_SIZE, y - tip);
+    ctx.lineTo(x + SWEEP_SIZE, y - tip);
     ctx.closePath();
     ctx.fill();
-
-    // Side label below the down triangle / above the up triangle.
-    const label = marker.type === "bullish" ? "SSL" : "BSL";
-    ctx.fillStyle = `rgba(${rgb},0.95)`;
-    if (marker.type === "bullish") {
-      // Up arrow points up; label sits below the triangle.
-      ctx.textBaseline = "top";
-      ctx.fillText(label, x, y + size + 2);
-    } else {
-      // Down arrow points down; label sits above the triangle.
-      ctx.textBaseline = "bottom";
-      ctx.fillText(label, x, y - size - 2);
-    }
   }
 }
 
 function renderBosLevels(
-  ctx: CanvasRenderingContext2D,
+  { ctx, timeScale, priceScale }: PrimitiveRenderContext,
   levels: readonly SmcLevel[],
-  timeScale: PrimitiveRenderContext["timeScale"],
-  priceScale: PrimitiveRenderContext["priceScale"],
-  _theme: PrimitiveRenderContext["theme"],
-  fontFamily: string,
 ): void {
   ctx.save();
   ctx.setLineDash([6, 4]);
   ctx.lineWidth = 1;
-
   for (const level of levels) {
-    const startX = timeScale.indexToX(level.startIndex);
-    const endX =
-      level.endIndex !== null
-        ? timeScale.indexToX(level.endIndex)
-        : timeScale.indexToX(Math.min(level.startIndex + 50, timeScale.endIndex));
-    const y = priceScale.priceToY(level.price);
-    const rgb = level.type === "bullish" ? BOS_BULLISH_RGB : BOS_BEARISH_RGB;
-
-    // Dashed line
-    ctx.strokeStyle = `rgba(${rgb},0.6)`;
-    ctx.beginPath();
-    ctx.moveTo(startX, y);
-    ctx.lineTo(endX, y);
-    ctx.stroke();
-
-    // Label
-    ctx.fillStyle = `rgba(${rgb},0.8)`;
-    ctx.font = canvasFont(9, fontFamily);
-    ctx.textAlign = "left";
-    ctx.textBaseline = "bottom";
-    ctx.fillText(level.label, startX + 3, y - 2);
+    ctx.strokeStyle = `rgba(${smcRgb(level.type)},0.6)`;
+    horizontalLine(ctx, ...levelSpan(level, timeScale), priceScale.priceToY(level.price));
   }
-
   ctx.restore();
-}
-
-// ---- Main render ----
-
-/** Order block and FVG fills: drawn under the candles, as a background. */
-function renderSmcLayer(
-  context: PrimitiveRenderContext,
-  smcState: SmcState,
-  options: SmcLayerOptions,
-): void {
-  const { ctx, pane, timeScale, priceScale, fontFamily } = context;
-  const state = placeSmcState(smcState, context.dataLayer);
-
-  withPaneClip(ctx, pane, () => {
-    renderOrderBlocks(ctx, state.orderBlocks, timeScale, priceScale, fontFamily, false);
-    renderFvgZones(
-      ctx,
-      state.fvgZones,
-      timeScale,
-      priceScale,
-      fontFamily,
-      false,
-      options.showFvgMidline,
-    );
-  });
-}
-
-/**
- * Zone labels, BOS/CHoCH levels and sweep markers: drawn over the candles,
- * which would otherwise hide them where they sit on a bar.
- */
-function renderSmcAnnotations(
-  context: PrimitiveRenderContext,
-  smcState: SmcState,
-  options: SmcLayerOptions,
-): void {
-  const { ctx, pane, timeScale, priceScale, theme, fontFamily } = context;
-  const state = placeSmcState(smcState, context.dataLayer);
-
-  withPaneClip(ctx, pane, () => {
-    renderOrderBlocks(ctx, state.orderBlocks, timeScale, priceScale, fontFamily, true);
-    renderFvgZones(ctx, state.fvgZones, timeScale, priceScale, fontFamily, true);
-
-    // BOS levels
-    if (state.bosLevels.length > 0) {
-      renderBosLevels(ctx, state.bosLevels, timeScale, priceScale, theme, fontFamily);
-    }
-
-    // Sweep markers (highest visual priority)
-    if (state.sweepMarkers.length > 0) {
-      renderSweepMarkers(
-        ctx,
-        state.sweepMarkers,
-        timeScale,
-        priceScale,
-        fontFamily,
-        options.showSweepLevels !== false,
-      );
-    }
-  });
 }
 
 // ---- Factory ----
@@ -414,13 +257,42 @@ export function createSmcLayer(
   state: SmcState,
   options: SmcLayerOptions = {},
 ): PrimitivePlugin<SmcState> {
+  return smcLayer(state, options, { spots: new Map() });
+}
+
+/** The label spots of the last frame, which the labels keep while they can. */
+type LabelMemory = { spots: Map<string, number> };
+
+function smcLayer(
+  state: SmcState,
+  options: SmcLayerOptions,
+  memory: LabelMemory,
+): PrimitivePlugin<SmcState> {
   return definePrimitive<SmcState>({
     name: "smcLayer",
     pane: "main",
     zOrder: "below",
     defaultState: state,
-    render: (context, s) => renderSmcLayer(context, s, options),
-    renderAbove: (context, s) => renderSmcAnnotations(context, s, options),
+    // Order block and FVG fills: under the candles, as a background.
+    render: (context, s) => {
+      const placed = placeSmcState(s, context.dataLayer);
+      withPaneClip(context.ctx, context.pane, () => {
+        renderZones(context, placed.orderBlocks, false);
+        renderZones(context, placed.fvgZones, true, options.showFvgMidline);
+      });
+    },
+    // Levels, sweep markers and labels: over the candles, which would
+    // otherwise hide them where they sit on a bar.
+    renderAbove: (context, s) => {
+      const placed = placeSmcState(s, context.dataLayer);
+      withPaneClip(context.ctx, context.pane, () => {
+        renderBosLevels(context, placed.bosLevels);
+        renderSweepMarkers(context, placed.sweepMarkers, options.showSweepLevels !== false);
+        if (options.labels !== "none") {
+          memory.spots = drawSmcLabels(context, placed, options, memory.spots);
+        }
+      });
+    },
   });
 }
 
@@ -456,14 +328,14 @@ export function connectSmcLayer(
   sources: SmcLayerSources,
   options: SmcLayerOptions = {},
 ): SmcLayerHandle {
-  const state = buildSmcState(sources);
-  chart.registerPrimitive(createSmcLayer(state, options));
+  // Shared by every update, so labels stay put when a live bar comes in.
+  const memory: LabelMemory = { spots: new Map() };
+  const update = (newSources: SmcLayerSources) =>
+    chart.registerPrimitive(smcLayer(buildSmcState(newSources), options, memory));
+  update(sources);
 
   return {
-    update(newSources: SmcLayerSources) {
-      const newState = buildSmcState(newSources);
-      chart.registerPrimitive(createSmcLayer(newState, options));
-    },
+    update,
     remove() {
       chart.removePrimitive("smcLayer");
     },

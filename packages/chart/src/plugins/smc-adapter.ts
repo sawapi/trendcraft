@@ -249,7 +249,8 @@ const placed = new WeakMap<SmcState, { layer: DataLayer; version: number; state:
 /**
  * `state` with its bar indices on the chart's candles: an item with a time
  * goes to the candle with that time, and is left out when no candle has it.
- * Items without a time keep their indices. Cached until the chart's data
+ * Items without a time keep their indices. A BOS on the same line as a CHoCH
+ * is left out. Cached until the chart's data
  * changes.
  */
 export function placeSmcState(state: SmcState, dataLayer: DataLayer): SmcState {
@@ -264,10 +265,15 @@ export function placeSmcState(state: SmcState, dataLayer: DataLayer): SmcState {
       ? []
       : [{ ...item, startIndex, endIndex }];
   };
+  const lineOf = (l: SmcLevel) => `${l.type}|${l.price}|${l.startIndex}|${l.endIndex}`;
+  const levels = state.bosLevels.flatMap(span);
+  const choch = new Set(levels.filter((l) => l.label === "CHoCH").map(lineOf));
   const out: SmcState = {
     orderBlocks: state.orderBlocks.flatMap(span),
     fvgZones: state.fvgZones.flatMap(span),
-    bosLevels: state.bosLevels.flatMap(span),
+    // Every CHoCH is also a BOS: with both given, one line would carry two
+    // labels on top of each other. The more specific one stays.
+    bosLevels: levels.filter((l) => l.label !== "BOS" || !choch.has(lineOf(l))),
     sweepMarkers: state.sweepMarkers.flatMap((m) => {
       const index = at(m.index, m.time);
       if (index < 0) return [];

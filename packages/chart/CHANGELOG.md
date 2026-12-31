@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — SMC labels no longer cover each other or the candles
+
+With all its sources connected, the SMC layer wrote most of its labels over one
+another once more than a few months were in view, and many over the candles. It
+now draws a label only where it covers no candle, no BOS / CHoCH or swept-level
+line, no sweep marker and no other label. A label moves to another corner or along its edge to fit, and
+stays there while the chart pans. When there is no room for all, unused order
+blocks come first, then BOS / CHoCH, sweeps, open FVGs, used order blocks and
+filled FVGs; zooming in brings back the rest. The zones, lines and markers all
+draw as before.
+
+`connectSmcLayer(chart, sources, { labels: "all" })` (and the same option of
+`createSmcLayer`) draws every label at its usual place again, and
+`labels: "none"` draws none.
+
+### Fixed — "BOS" and "CHoCH" written over each other
+
+Every change of character is also a break of structure, so with both `bos` and
+`choch` given, the same line was drawn twice with one label on top of the other.
+It is now drawn once, as "CHoCH".
+
 ## [0.11.0] - 2026-12-30
 
 This release makes the chart easier to embed: a page can scroll past it, it
