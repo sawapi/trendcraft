@@ -241,6 +241,21 @@ describe("Viewport.attach() — mouse pan", () => {
     fireMouse(s.el, "mousemove", 200, 500);
     expect(s.vp.state.activePaneId).toBe("vol");
   });
+
+  it("keeps the drawing cursor on move, except over a divider", () => {
+    let drawing = true;
+    s.detach();
+    s = setup({ gapAtY: (y) => (y === 400 ? 0 : null), isDrawingActive: () => drawing });
+    fireMouse(s.el, "mousemove", 100, 100);
+    expect(s.el.style.cursor).toBe("cell");
+    fireMouse(s.el, "mousemove", 100, 400);
+    expect(s.el.style.cursor).toBe("ns-resize");
+    fireMouse(s.el, "mousemove", 100, 100);
+    expect(s.el.style.cursor).toBe("cell");
+    drawing = false;
+    fireMouse(s.el, "mousemove", 100, 100);
+    expect(s.el.style.cursor).toBe("crosshair");
+  });
 });
 
 describe("Viewport.attach() — scrollbar drag", () => {

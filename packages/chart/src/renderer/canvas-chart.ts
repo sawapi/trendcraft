@@ -656,6 +656,7 @@ export class CanvasChart implements ChartInstance {
         if (!this._drawingTool.isActive()) {
           this._lastDrawingCompleteAt = nowMs();
           this._lastDrawingCompletePos = { x: pos.x, y: pos.y };
+          this._canvas.style.cursor = "crosshair";
         }
         return;
       }
@@ -1092,7 +1093,7 @@ export class CanvasChart implements ChartInstance {
   setDrawingTool(tool: DrawingType | null): void {
     if (tool !== null && !this._feature("drawing", "setDrawingTool")) return;
     this._drawingTool?.setTool(tool);
-    this._canvas.style.cursor = tool ? "cell" : "crosshair";
+    this._canvas.style.cursor = this._drawingTool?.isActive() ? "cell" : "crosshair";
     this._needsRender = true;
   }
 

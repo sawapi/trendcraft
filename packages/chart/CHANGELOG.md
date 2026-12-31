@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — the cursor did not show that a drawing tool was chosen
+
+Choosing a drawing tool changes the cursor, but the first mouse move changed it
+back. It now stays until the drawing is placed or the tool is put away, and
+changes back right then instead of on the next mouse move.
+
 ## [0.12.1] - 2026-12-31
 
 This release fixes the best and worst price lines that `connectTradeAnalysis`
