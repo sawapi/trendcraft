@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 
 /** Open the fixture and wait until the chart has painted. */
@@ -166,3 +167,15 @@ export async function scrollbarThumb(page: Page): Promise<{ x: number; y: number
   const p = local as { x: number; y: number };
   return { x: box.x + p.x, y: box.y + p.y };
 }
+
+/**
+ * URL of a file of the package source, for `import()` inside the fixture page:
+ * the page then uses its own copy, served by Vite. `path` is relative to
+ * `packages/chart`.
+ */
+export function sourceUrl(path: string): string {
+  return `/@fs${fileURLToPath(new URL(`../../${path}`, import.meta.url))}`;
+}
+
+/** URL of the built `trendcraft` package, for `import()` inside the fixture page. */
+export const TRENDCRAFT_URL = "/@id/trendcraft";
