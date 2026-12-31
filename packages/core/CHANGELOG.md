@@ -1,5 +1,7 @@
 # Changelog
 
+## [Unreleased]
+
 ## [0.11.0] - 2026-12-31
 
 Backtests now report what trading cost, and the experimental CandleFormer
