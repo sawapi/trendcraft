@@ -18,6 +18,23 @@ Locally the installed Google Chrome is used, so no browser download is
 needed. CI uses Playwright's Chromium (`playwright install --with-deps
 chromium`).
 
+## The built examples
+
+`examples/examples.e2e.ts` opens the five chart examples that CI builds and
+works their main controls. It is the only place where the React and Vue chart
+wrappers run in a real browser (their sparkline wrappers do not run in one).
+The tests have a config of their own, because each example must be installed and
+built first (from the repo root, after `pnpm build`):
+
+```bash
+cd packages/chart/examples/simple-chart
+pnpm install --ignore-workspace --frozen-lockfile && pnpm build   # and the other four
+cd ../.. && pnpm test:examples
+```
+
+They run against `examples/*/dist`, so rebuild an example after changing it or
+the chart. CI runs them right after its "Build examples" step.
+
 ## Layout
 
 - `fixture/` — `index.html` mounts a chart built from `src/` (not `dist/`)
@@ -101,6 +118,8 @@ unfixed bug is a `test.fail` until the bug is fixed.
 | Rendering | hmmRegime draws; volume-profile levels stay put on scroll | covered (hmmRegime); volume profile by unit tests (`heatmap-series.test.ts`) |
 | Rendering | Volume Profile bars draw under the candles, its lines over them | covered |
 | Presets | Every preset of `indicatorPresets` (except `heikinAshi`, a chart type now) paints, overlays on the price pane and the others on a new pane with their name; it is named in the legend, leaves nothing behind when removed, and logs no error or chart warning | covered (`presets.e2e.ts`; new presets are picked up on their own) |
+| Examples | The five built examples open and log no error or warning. simple-chart: every control. indicator-showcase: one indicator, hourly data, every plugin, live bars. sparkline-showcase: both modes and the tooltip | covered (`pnpm test:examples`) |
+| Wrappers | `TrendChart` in React and Vue: indicators, backtest, plugins (primitives and renderers), options and theme that change after mounting; unmounting; the hook and composable | covered (`pnpm test:examples`) |
 | Backtest | Trades after the last loaded candle are not drawn | covered |
 | Backtest | The equity curve is the one core computed, with partial position sizes and partial exits | covered |
 | Pan / zoom | Wheel up zooms in | covered |
