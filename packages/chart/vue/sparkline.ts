@@ -49,6 +49,10 @@ export type {
 
 const GROUP_KEY: InjectionKey<ShallowRef<SparklineGroup | null>> = Symbol("tc-sparkline-group");
 
+/**
+ * Wrapper for many `Sparkline`s, which then share one tooltip and one mouse
+ * listener. `hover` is read when it mounts.
+ */
 export const SparklineList = defineComponent({
   name: "SparklineList",
   props: {
@@ -79,6 +83,10 @@ export const SparklineList = defineComponent({
   },
 });
 
+/**
+ * A small line or candle chart without axes, for tables and lists. Inside a
+ * `SparklineList` it shares the list's tooltip.
+ */
 export const Sparkline = defineComponent({
   name: "Sparkline",
   props: {

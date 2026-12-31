@@ -46,6 +46,10 @@ export type SparklineListProps = {
   children?: ReactNode;
 };
 
+/**
+ * Wrapper for many `Sparkline`s, which then share one tooltip and one mouse
+ * listener. `hover` is read when it mounts.
+ */
 export function SparklineList({ hover = true, style, className, children }: SparklineListProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [group, setGroup] = useState<SparklineGroup | null>(null);
@@ -75,6 +79,10 @@ export type SparklineProps = SparklineOptions & {
   className?: string;
 };
 
+/**
+ * A small line or candle chart without axes, for tables and lists. Inside a
+ * `SparklineList` it shares the list's tooltip.
+ */
 export function Sparkline({ width = 80, height = 30, style, className, ...opts }: SparklineProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const handleRef = useRef<SparklineHandle | null>(null);

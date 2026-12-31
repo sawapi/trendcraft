@@ -1,32 +1,3 @@
-/**
- * React hook for @trendcraft/chart.
- *
- * Returns a `containerRef` to attach to a host element and a `chart`
- * state value that is `null` before mount and the live `ChartInstance`
- * after. Put `chart` in your effect dependencies to run imperative work
- * once the chart is ready.
- *
- * @example
- * ```tsx
- * import { useTrendChart } from '@trendcraft/chart/react';
- * import { connectIndicators } from '@trendcraft/chart';
- * import { indicatorPresets } from 'trendcraft';
- *
- * function MyChart() {
- *   const { containerRef, chart } = useTrendChart({ candles, theme: 'dark' });
- *
- *   useEffect(() => {
- *     if (!chart) return;
- *     const conn = connectIndicators(chart, { presets: indicatorPresets, candles });
- *     conn.add('rsi');
- *     return () => conn.disconnect();
- *   }, [chart]);
- *
- *   return <div ref={containerRef} style={{ width: '100%', height: 400 }} />;
- * }
- * ```
- */
-
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type ChartOptionsTracker, createChartOptionsTracker } from "../src/core/options-tracker";
 import type {
@@ -113,6 +84,34 @@ export type UseTrendChartResult = {
   chart: ChartInstance | null;
 };
 
+/**
+ * React hook that creates a chart and keeps it in step with the options.
+ *
+ * Returns a `containerRef` to attach to a host element and a `chart`
+ * state value that is `null` before mount and the live `ChartInstance`
+ * after. Put `chart` in your effect dependencies to run imperative work
+ * once the chart is ready.
+ *
+ * @example
+ * ```tsx
+ * import { useTrendChart } from '@trendcraft/chart/react';
+ * import { connectIndicators } from '@trendcraft/chart';
+ * import { indicatorPresets } from 'trendcraft';
+ *
+ * function MyChart() {
+ *   const { containerRef, chart } = useTrendChart({ candles, theme: 'dark' });
+ *
+ *   useEffect(() => {
+ *     if (!chart) return;
+ *     const conn = connectIndicators(chart, { presets: indicatorPresets, candles });
+ *     conn.add('rsi');
+ *     return () => conn.disconnect();
+ *   }, [chart]);
+ *
+ *   return <div ref={containerRef} style={{ width: '100%', height: 400 }} />;
+ * }
+ * ```
+ */
 export function useTrendChart(opts: UseTrendChartOptions): UseTrendChartResult {
   const {
     candles,

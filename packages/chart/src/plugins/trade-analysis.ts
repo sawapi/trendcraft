@@ -287,6 +287,15 @@ function defaultFormatPrice(value: number): string {
 
 // ---- Factory ----
 
+/**
+ * Create the primitive that draws how far each trade moved for and against you.
+ * Register the result with `chart.registerPrimitive()`, or use
+ * {@link connectTradeAnalysis}, which does it for you.
+ *
+ * @param trades - The `trades` of a backtest result
+ * @param candles - Candles the trades were made on, which give each trade's price range
+ * @param options - Display options
+ */
 export function createTradeAnalysis(
   trades: readonly TradeData[],
   candles: readonly CandleRef[],
@@ -312,6 +321,26 @@ type TradeAnalysisHandle = {
   remove(): void;
 };
 
+/**
+ * Draw a backtest's trades on a chart: a line from entry to exit, and the best
+ * and worst price reached in between (MFE and MAE).
+ *
+ * @param chart - Chart to draw on
+ * @param trades - The `trades` of a backtest result
+ * @param candles - Candles the trades were made on, which give each trade's price range
+ * @param options - Display options; those given to `update()` are merged into them
+ * @returns Handle with `update()` to replace the trades and their candles, and `remove()` to take the overlay off the chart
+ *
+ * @example
+ * ```typescript
+ * import { deadCrossCondition, goldenCrossCondition, runBacktest } from 'trendcraft';
+ *
+ * const result = runBacktest(candles, goldenCrossCondition(), deadCrossCondition(), {
+ *   capital: 1_000_000,
+ * });
+ * const handle = connectTradeAnalysis(chart, result.trades, candles);
+ * ```
+ */
 export function connectTradeAnalysis(
   chart: ChartInstance,
   trades: readonly TradeData[],

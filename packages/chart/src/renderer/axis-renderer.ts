@@ -273,14 +273,6 @@ function drawClampedAxisLabel(
 }
 
 /**
- * Estimate the dominant bar interval (ms) from candle timestamps by taking the
- * minimum positive gap across a bounded sample. Minimum (rather than
- * mean/median) returns the regular bar spacing while ignoring the larger gaps
- * introduced by weekends and holidays. Returns 0 when it cannot be determined
- * (no time data or <2 candles).
- */
-
-/**
  * Render a two-row time axis: upper = wall-clock HH:MM ticks at regular
  * intervals, lower = date anchors at local-TZ day boundaries.
  */

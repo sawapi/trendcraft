@@ -1,25 +1,3 @@
-/**
- * React wrapper component for @trendcraft/chart.
- *
- * Thin component built on top of the `useTrendChart` hook. Covers the
- * common case where you want to drop a chart into a JSX tree with a few
- * data props. For imperative control (connectIndicators, setDrawingTool,
- * custom plugins), use `useTrendChart` directly and operate on the
- * returned `chart` value.
- *
- * @example
- * ```tsx
- * import { TrendChart } from '@trendcraft/chart/react';
- * import { sma, rsi } from 'trendcraft';
- *
- * <TrendChart
- *   candles={candles}
- *   indicators={[sma(candles, { period: 20 }), rsi(candles)]}
- *   theme="dark"
- * />
- * ```
- */
-
 import { type CSSProperties, forwardRef, useImperativeHandle } from "react";
 import type { ChartInstance } from "../src/core/types";
 import { type UseTrendChartOptions, useTrendChart } from "./useTrendChart";
@@ -39,6 +17,27 @@ export type TrendChartRef = {
   chart: ChartInstance | null;
 };
 
+/**
+ * React component that draws a chart.
+ *
+ * Thin component built on top of the `useTrendChart` hook. Covers the
+ * common case where you want to drop a chart into a JSX tree with a few
+ * data props. For imperative control (connectIndicators, setDrawingTool,
+ * custom plugins), use `useTrendChart` directly and operate on the
+ * returned `chart` value.
+ *
+ * @example
+ * ```tsx
+ * import { TrendChart } from '@trendcraft/chart/react';
+ * import { sma, rsi } from 'trendcraft';
+ *
+ * <TrendChart
+ *   candles={candles}
+ *   indicators={[sma(candles, { period: 20 }), rsi(candles)]}
+ *   theme="dark"
+ * />
+ * ```
+ */
 export const TrendChart = forwardRef<TrendChartRef, TrendChartProps>(function TrendChart(
   { style, className, ...options },
   ref,

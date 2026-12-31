@@ -1,28 +1,3 @@
-/**
- * Vue wrapper component for @trendcraft/chart.
- *
- * Thin component built on top of the `useTrendChart` composable. Covers
- * the common case where you want to drop a chart into a template with a
- * few data props. For imperative control (connectIndicators, setDrawingTool,
- * custom plugins), use `useTrendChart` directly and operate on the
- * returned `chart` shallow ref.
- *
- * @example
- * ```vue
- * <script setup>
- * import { TrendChart } from '@trendcraft/chart/vue';
- * import { sma, rsi } from 'trendcraft';
- *
- * const candles = ref([...]);
- * const indicators = computed(() => [sma(candles.value, { period: 20 }), rsi(candles.value)]);
- * </script>
- *
- * <template>
- *   <TrendChart :candles="candles" :indicators="indicators" theme="dark" />
- * </template>
- * ```
- */
-
 import { defineComponent, getCurrentInstance, h, type PropType } from "vue";
 import type { AnyPrimitivePlugin, AnySeriesRendererPlugin } from "../src/core/plugin-types";
 import type {
@@ -48,6 +23,30 @@ import { type IndicatorInput, useTrendChart } from "./useTrendChart";
 export type { IndicatorInput, UseTrendChartOptions, UseTrendChartResult } from "./useTrendChart";
 export { useTrendChart } from "./useTrendChart";
 
+/**
+ * Vue component that draws a chart.
+ *
+ * Thin component built on top of the `useTrendChart` composable. Covers
+ * the common case where you want to drop a chart into a template with a
+ * few data props. For imperative control (connectIndicators, setDrawingTool,
+ * custom plugins), use `useTrendChart` directly and operate on the
+ * returned `chart` shallow ref.
+ *
+ * @example
+ * ```vue
+ * <script setup>
+ * import { TrendChart } from '@trendcraft/chart/vue';
+ * import { sma, rsi } from 'trendcraft';
+ *
+ * const candles = ref([...]);
+ * const indicators = computed(() => [sma(candles.value, { period: 20 }), rsi(candles.value)]);
+ * </script>
+ *
+ * <template>
+ *   <TrendChart :candles="candles" :indicators="indicators" theme="dark" />
+ * </template>
+ * ```
+ */
 export const TrendChart = defineComponent({
   name: "TrendChart",
   props: {

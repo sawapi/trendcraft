@@ -136,6 +136,13 @@ function renderSrLabels(
 
 // ---- Factory ----
 
+/**
+ * Create the primitive that draws support / resistance zones.
+ * Register the result with `chart.registerPrimitive()`, or use
+ * {@link connectSrConfluence}, which does it for you.
+ *
+ * @param zones - The `zones` of `srZones()`
+ */
 export function createSrConfluence(
   zones: readonly SrZoneData[],
 ): PrimitivePlugin<SrConfluenceState> {
@@ -156,6 +163,21 @@ type SrConfluenceHandle = {
   remove(): void;
 };
 
+/**
+ * Draw support / resistance zones on a chart as horizontal bands, more opaque
+ * the stronger they are, each with its strength.
+ *
+ * @param chart - Chart to draw on
+ * @param zones - The `zones` of `srZones()`
+ * @returns Handle with `update()` to replace the zones and `remove()` to take the bands off the chart
+ *
+ * @example
+ * ```typescript
+ * import { srZones } from 'trendcraft';
+ *
+ * const handle = connectSrConfluence(chart, srZones(candles).zones);
+ * ```
+ */
 export function connectSrConfluence(
   chart: ChartInstance,
   zones: readonly SrZoneData[],

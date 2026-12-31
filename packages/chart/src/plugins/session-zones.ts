@@ -185,6 +185,13 @@ function renderZoneLabels(
 
 // ---- Factory ----
 
+/**
+ * Create the primitive that shades the ICT kill zones.
+ * Register the result with `chart.registerPrimitive()`, or use
+ * {@link connectSessionZones}, which does it for you.
+ *
+ * @param data - Output of `killZones()`
+ */
 export function createSessionZones(
   data: readonly KillZoneDataPoint[],
 ): PrimitivePlugin<SessionZonesState> {
@@ -205,6 +212,21 @@ type SessionZonesHandle = {
   remove(): void;
 };
 
+/**
+ * Shade the ICT kill zones (Asian, London Open, NY Open and London Close) behind
+ * a chart's candles, with a short label for each.
+ *
+ * @param chart - Chart to draw on
+ * @param data - Output of `killZones()`
+ * @returns Handle with `update()` to replace the data and `remove()` to take the shading off the chart
+ *
+ * @example
+ * ```typescript
+ * import { killZones } from 'trendcraft';
+ *
+ * const handle = connectSessionZones(chart, killZones(candles));
+ * ```
+ */
 export function connectSessionZones(
   chart: ChartInstance,
   data: readonly KillZoneDataPoint[],

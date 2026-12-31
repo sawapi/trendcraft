@@ -1,33 +1,3 @@
-/**
- * connectLivePrimitives — drive primitive plugins (S/R Zones, SMC, Wyckoff,
- * Kill Zones, Regime Heatmap, etc.) from a LiveSource by recomputing their
- * data on `candleComplete` and pushing the result to the plugin handle's
- * `update()` method.
- *
- * Primitives use `chart.registerPrimitive()` instead of `chart.addIndicator()`,
- * so they're invisible to {@link connectIndicators}'s live event loop. Until
- * each primitive grows an incremental factory, this helper provides a simple
- * batch-recompute fallback: O(N) per candle, but plugins only fire on
- * candleComplete so the cost is bounded.
- *
- * @example
- * ```ts
- * import { connectIndicators, connectLivePrimitives, connectSrConfluence } from "@trendcraft/chart";
- * import { srZones } from "trendcraft";
- *
- * const conn = connectIndicators(chart, { presets, candles, live: source });
- * const sr = connectSrConfluence(chart, srZones([...source.completedCandles]).zones);
- *
- * const live = connectLivePrimitives(source, [
- *   { recompute: (candles) => srZones([...candles]).zones, handle: sr, name: "sr" },
- * ]);
- *
- * // later
- * live.disconnect();
- * conn.disconnect();
- * ```
- */
-
 import type { LiveSource } from "./connect-indicators";
 import type { SourceCandle } from "./helpers";
 
@@ -62,6 +32,35 @@ export type LivePrimitivesConnection = {
   recomputeAll(): void;
 };
 
+/**
+ * Drive primitive plugins (S/R Zones, SMC, Wyckoff,
+ * Kill Zones, Regime Heatmap, etc.) from a LiveSource by recomputing their
+ * data on `candleComplete` and pushing the result to the plugin handle's
+ * `update()` method.
+ *
+ * Primitives use `chart.registerPrimitive()` instead of `chart.addIndicator()`,
+ * so they're invisible to {@link connectIndicators}'s live event loop. Until
+ * each primitive grows an incremental factory, this helper provides a simple
+ * batch-recompute fallback: O(N) per candle, but plugins only fire on
+ * candleComplete so the cost is bounded.
+ *
+ * @example
+ * ```ts
+ * import { connectIndicators, connectLivePrimitives, connectSrConfluence } from "@trendcraft/chart";
+ * import { srZones } from "trendcraft";
+ *
+ * const conn = connectIndicators(chart, { presets, candles, live: source });
+ * const sr = connectSrConfluence(chart, srZones([...source.completedCandles]).zones);
+ *
+ * const live = connectLivePrimitives(source, [
+ *   { recompute: (candles) => srZones([...candles]).zones, handle: sr, name: "sr" },
+ * ]);
+ *
+ * // later
+ * live.disconnect();
+ * conn.disconnect();
+ * ```
+ */
 export function connectLivePrimitives(
   source: LiveSource,
   // Per-spec T must vary across the array; `unknown` would force every
