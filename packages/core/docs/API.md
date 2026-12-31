@@ -3158,6 +3158,7 @@ const result = runBacktest(
 | `lossCarryforwardYears` | `number` | `Infinity` | Later tax years a net loss can offset (`0`: none) |
 | `fillMode` | `FillMode` | `'next-bar-open'` | Order fill timing (see below) |
 | `slTpMode` | `SlTpMode` | `'close-only'` | Stop loss/take profit evaluation mode (see below) |
+| `intrabarOrder` | `IntrabarOrder` | `'stop-first'` | With `slTpMode: 'intraday'`, which of a stop and a target fills on a bar that reached both. See [When One Bar Reaches Both](#when-one-bar-reaches-both) |
 | `direction` | `PositionDirection` | `'long'` | Position direction (`'long'` or `'short'`). See [Short Selling](#short-selling) |
 | `sizing` | `BacktestSizingConfig` | `{ method: 'full-capital' }` | Position sizing per entry (see below) |
 | `warmupBars` | `number` | `0` | Leading candles used only to warm indicators: never traded, and excluded from trades, equity curve and every metric. The run starts flat at `candles[warmupBars]`, which (like bar 0 of a plain run) is never traded. Score the result against `candles.slice(warmupBars)`. Rejected by `batchBacktest` / `portfolioBacktest` |
@@ -3295,7 +3296,8 @@ price was set before the bar traded. `fillMode: 'next-bar-open'` delays only
 what is decided at a close: entries, signal and time exits, margin calls, and
 every exit in `'close-only'` mode. When one bar reaches both a stop (trailing
 and breakeven stops included) and a target, the stop fills, unless the open
-already reached the target: the open comes first. Of several stops, it is
+already reached the target: the open comes first. `intrabarOrder` can change
+that (see [When One Bar Reaches Both](#when-one-bar-reaches-both)). Of several stops, it is
 the one nearest to the price. Partial take profits, scale-outs and the full
 target fill nearest first, so a bar that reaches the full target sells the
 partial levels on the way. A stop or target that the open already reaches fills
@@ -3305,8 +3307,8 @@ close, on what the bar left open.
 Results can differ from TradingView's strategy tester, for example on two kinds
 of bar. One that reaches both a stop and a target: by default TradingView
 assumes that the price went first to whichever of the high and the low is nearer
-to the open. One that opens beyond a target: TradingView fills at the open. In
-both cases TrendCraft takes the result that is no better.
+to the open. One that opens beyond a target: TradingView fills at the open. By
+default TrendCraft takes the result that is no better in both cases.
 
 The trade's `mfe` and `mae` count the exit bar only from its open to the exit
 price, since the rest of its range may have come after the exit.
@@ -3344,6 +3346,51 @@ const legacyResult = runBacktest(candles, entry, exit, {
   slTpMode: 'intraday',
 });
 ```
+
+#### When One Bar Reaches Both
+
+With `slTpMode: 'intraday'`, one bar can reach both the stop and the target. It
+does not record which came first, so one of the two fills by assumption.
+`intrabarOrder` sets that assumption:
+
+| `intrabarOrder` | What fills on such a bar |
+|------|-------------|
+| `'stop-first'` | The stop (default). It takes the worse exit every time |
+| `'target-first'` | The target. It takes the better exit every time, to see how much is at stake |
+| `'bar-direction'` | The one on the side the price is likelier to have reached first: the low when the bar closed above its open, the high when it closed below. The stop when the two are equal |
+
+```typescript
+const result = runBacktest(candles, entry, exit, {
+  capital: 1000000,
+  stopLoss: 1,
+  takeProfit: 1,
+  slTpMode: 'intraday',
+  intrabarOrder: 'bar-direction',
+});
+const assumed = result.trades.filter((t) => t.intrabarOrderAssumed).length;
+```
+
+These trades carry `intrabarOrderAssumed: true` in every mode, the default
+included. When there are many, the result rests on the assumption: compare it
+with `'target-first'`, or test on a shorter timeframe.
+
+- **Narrow levels matter most.** Stops and targets wider than the usual range of
+  a bar are rarely reached together, and the three give nearly the same result.
+  With narrow ones, `'stop-first'` can make a strategy look much worse than it
+  was, most of all with a target nearer than the stop.
+- **`'bar-direction'` can flatter a result.** It is a guess about each bar. With
+  most stops and targets its misses about cancel out. They do not when the stop
+  is only a small part of a usual bar's range and nearer than the target: then
+  the result comes out too good. Only `'stop-first'` never picks the better exit.
+- **A level that the open already reached needs no assumption.** It fills first
+  in every mode. Partial take profits and scale-outs follow the same order: with
+  the target side first, they fill before the stop.
+- **Not counted:** a trailing or breakeven stop that this bar's high (low for a
+  short) would have moved is checked from the next bar on, and that alone does
+  not mark the trade. The mark is per trade record, so one bar that fills a partial
+  exit and the stop marks both.
+- `settings.intrabarOrder` records the assumption of an `'intraday'` run. The
+  streaming position tracker has no such option and fills the stop.
 
 **Returns:** `BacktestResult`
 
@@ -3391,6 +3438,7 @@ interface DrawdownPeriod {
 interface BacktestSettings {
   fillMode: FillMode;          // Order fill timing mode
   slTpMode: SlTpMode;          // SL/TP evaluation mode
+  intrabarOrder?: IntrabarOrder; // Which of a stop and a target fills on a bar that reached both ('intraday' only)
   direction?: PositionDirection; // Position direction (default: "long")
   stopLoss?: number;           // Stop loss percentage
   takeProfit?: number;         // Take profit percentage
@@ -3417,6 +3465,7 @@ interface Trade {
   isPartial?: boolean;           // True when this row is a partial exit
   exitPercent?: number;          // % of the original position sold in this exit
   exitReason?: ExitReason;       // Why the trade was closed
+  intrabarOrderAssumed?: boolean; // True when the exit bar reached both a stop and a target, in an unknown order
   mfe?: number;                  // Maximum favorable excursion (%)
   mae?: number;                  // Maximum adverse excursion (%)
   mfeUtilization?: number;       // Actual return / MFE
@@ -5895,10 +5944,11 @@ console.log("P&L:", trade.return);
 
 **Fill rules:** `updatePrice()` and `createManagedSession()` fill stops, targets
 and partial take profits by the same rules as a backtest with
-[`slTpMode: 'intraday'`](#look-ahead-bias-prevention): a stop the bar gapped
-through fills at the open, and a trailing or breakeven stop moved by a bar is
-first tested on the next one. Pass each completed bar once; a bar still forming
-would be tested against its own earlier high and low.
+[`slTpMode: 'intraday'`](#look-ahead-bias-prevention) and the default
+`intrabarOrder`: a stop the bar gapped through fills at the open, and a trailing
+or breakeven stop moved by a bar is first tested on the next one. Pass each
+completed bar once; a bar still forming would be tested against its own earlier
+high and low.
 
 On a `force-close` event a managed session first fills the stops and targets that
 the event's candle reached, also when that candle is still forming, and closes

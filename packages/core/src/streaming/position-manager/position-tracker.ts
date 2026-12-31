@@ -432,11 +432,11 @@ export function createPositionTracker(
         direction,
       );
       const target = takeProfitPrice !== null ? targetHit(takeProfitPrice) : null;
-      const exit = firstFullExit(stop, target, candle.open, direction);
+      const exit = firstFullExit(stop, target, candle, direction);
 
       if (partialTakeProfit && !position.partialTaken) {
         const hit = targetHit(favorablePrice(entryPrice, partialTakeProfit.threshold, direction));
-        if (hit && partialFillsBefore(exit, hit.price, candle.open, direction)) {
+        if (hit && partialFillsBefore(exit, hit.price, candle, direction)) {
           updateExcursion(position, clampCandleToExit(candle, hit.price));
           const partialFill = executePartialClose(
             hit.price,

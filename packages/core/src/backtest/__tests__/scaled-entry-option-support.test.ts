@@ -26,6 +26,7 @@ const IMPLEMENTED_OPTIONS = [
   "lossCarryforwardYears",
   "fillMode",
   "slTpMode",
+  "intrabarOrder",
   "benchmark",
   "mtfTimeframes",
   "mtfSession",

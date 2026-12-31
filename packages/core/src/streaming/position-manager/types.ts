@@ -305,9 +305,9 @@ export type PositionTracker = {
   ): ManagedPosition;
   /**
    * Check a bar against the stops and targets, and fill the ones it reached.
-   * Fills follow the rules of a backtest with `slTpMode: "intraday"`. Pass each
-   * completed bar once: a bar still forming would be tested against its own
-   * earlier high and low.
+   * Fills follow the rules of a backtest with `slTpMode: "intraday"` and the
+   * default `intrabarOrder`. Pass each completed bar once: a bar still forming
+   * would be tested against its own earlier high and low.
    */
   updatePrice(candle: NormalizedCandle): UpdatePriceResult;
   /** Close the current position */

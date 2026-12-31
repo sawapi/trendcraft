@@ -21,7 +21,7 @@ import { join, resolve } from "node:path";
 import { runBacktest } from "../src/backtest/engine";
 import { batchBacktest } from "../src/backtest/portfolio";
 import { createCriteriaFromNames, getAvailableConditions, loadCsvFile } from "../src/screening";
-import type { BacktestResult, FillMode, SlTpMode } from "../src/types";
+import type { BacktestResult, FillMode, IntrabarOrder, SlTpMode } from "../src/types";
 
 // Parse command line arguments
 function parseArgs(args: string[]): {
@@ -37,6 +37,7 @@ function parseArgs(args: string[]): {
   commission: number;
   fillMode: FillMode;
   slTpMode: SlTpMode;
+  intrabarOrder: IntrabarOrder;
   showTrades: boolean;
   help: boolean;
   list: boolean;
@@ -54,6 +55,7 @@ function parseArgs(args: string[]): {
     commission: 0,
     fillMode: "next-bar-open" as FillMode,
     slTpMode: "close-only" as SlTpMode,
+    intrabarOrder: "stop-first" as IntrabarOrder,
     showTrades: false,
     help: false,
     list: false,
@@ -122,6 +124,11 @@ function parseArgs(args: string[]): {
       if (args[i] && ["close-only", "intraday"].includes(args[i])) {
         result.slTpMode = args[i] as SlTpMode;
       }
+    } else if (arg === "--intrabar-order") {
+      i++;
+      if (args[i] && ["stop-first", "target-first", "bar-direction"].includes(args[i])) {
+        result.intrabarOrder = args[i] as IntrabarOrder;
+      }
     } else if (arg === "--trades" || arg === "-t") {
       result.showTrades = true;
     } else if (!arg.startsWith("-")) {
@@ -156,6 +163,7 @@ type StrategyJson = {
   commission?: number;
   fillMode?: FillMode;
   slTpMode?: SlTpMode;
+  intrabarOrder?: IntrabarOrder;
 };
 
 /**
@@ -205,6 +213,10 @@ Options:
                          Default: next-bar-open (no look-ahead bias)
   --sl-tp-mode <mode>    SL/TP check mode: close-only, intraday
                          Default: close-only (no look-ahead bias)
+  --intrabar-order <mode> Which fills on a bar that reaches both the stop and
+                         the target, with --sl-tp-mode intraday: stop-first,
+                         target-first, bar-direction
+                         Default: stop-first
   -t, --trades           Show individual trades (single file only)
   -l, --list             List available condition names
   -h, --help             Show this help
@@ -473,6 +485,7 @@ function main(): void {
       if (strategy.commission !== undefined) options.commission = strategy.commission;
       if (strategy.fillMode !== undefined) options.fillMode = strategy.fillMode;
       if (strategy.slTpMode !== undefined) options.slTpMode = strategy.slTpMode;
+      if (strategy.intrabarOrder !== undefined) options.intrabarOrder = strategy.intrabarOrder;
     }
 
     // Create conditions from names
@@ -486,6 +499,7 @@ function main(): void {
       trailingStop: options.trailingStop,
       fillMode: options.fillMode,
       slTpMode: options.slTpMode,
+      intrabarOrder: options.intrabarOrder,
     };
 
     const stat = statSync(targetPath);

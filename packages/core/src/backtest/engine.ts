@@ -57,6 +57,7 @@ import {
   firstTargetReached,
   MS_PER_DAY,
   orderSides,
+  orderUnknown,
   partialFillsBefore,
   trailingAnchor,
 } from "./engine-utils";
@@ -274,6 +275,7 @@ export function createSymbolRun(
     lossCarryforwardYears,
     fillMode = "next-bar-open" as FillMode,
     slTpMode = "close-only" as SlTpMode,
+    intrabarOrder = "stop-first",
     slippageModel: slippageModelOpt,
     orderType: orderTypeOpt,
     orderTTL = Number.POSITIVE_INFINITY,
@@ -303,6 +305,7 @@ export function createSymbolRun(
   const settings: BacktestSettings = {
     fillMode,
     slTpMode,
+    ...(slTpMode === "intraday" ? { intrabarOrder } : {}),
     direction: isShort ? "short" : undefined,
     stopLoss,
     takeProfit,
@@ -1128,7 +1131,12 @@ export function createSymbolRun(
         dir,
       );
 
-      exit = intraday ? firstFullExit(exit, target, mgmtCandle.open, dir) : (exit ?? target);
+      const stop = exit;
+      // Reached exits on both sides, in an order the bar does not tell
+      let orderAssumed = intraday && orderUnknown(stop, target?.price, mgmtCandle.open, dir);
+      exit = intraday
+        ? firstFullExit(stop, target, mgmtCandle, dir, intrabarOrder)
+        : (stop ?? target);
 
       // Partial take profit and scale-out levels. In `intraday` mode the price
       // passes the nearer levels first, so they fill in that order, and also
@@ -1139,7 +1147,11 @@ export function createSymbolRun(
         const fullExit = exit;
         const collect = (threshold: number, sellPercent: number, levelIndex: number | null) => {
           const hit = targetHit(calcTakeProfitPrice(entryPrice, threshold));
-          if (hit && partialFillsBefore(fullExit, hit.price, mgmtCandle.open, dir)) {
+          if (!hit) return;
+          if (intraday && exit === stop && orderUnknown(stop, hit.price, mgmtCandle.open, dir)) {
+            orderAssumed = true;
+          }
+          if (partialFillsBefore(fullExit, hit.price, mgmtCandle, dir, intrabarOrder)) {
             reached.push({ price: hit.price, sellPercent, levelIndex });
           }
         };
@@ -1168,6 +1180,7 @@ export function createSymbolRun(
             exitTime: candle.time,
             exitPrice: price,
             exitReason: levelIndex === null ? "partialTakeProfit" : "scaleOut",
+            intrabarOrderAssumed: orderUnknown(stop, price, mgmtCandle.open, dir),
             sharesToClose: sharesToSell,
             isPartial: sharesRemaining > 0,
             exitPercent: sellPercent,
@@ -1262,6 +1275,7 @@ export function createSymbolRun(
             exitTime: candle.time,
             exitPrice: exit.price,
             exitReason: exit.reason,
+            intrabarOrderAssumed: orderAssumed,
             sharesToClose: position.shares,
             commission,
             commissionRate,

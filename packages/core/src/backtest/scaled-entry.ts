@@ -44,6 +44,7 @@ import {
   firstStopReached,
   firstTargetReached,
   orderSides,
+  orderUnknown,
   type PriceExit,
   partialFillsBefore,
   settleClose,
@@ -263,6 +264,7 @@ export function runBacktestScaled(
     scaledEntry,
     fillMode = "next-bar-open" as FillMode,
     slTpMode = "close-only" as SlTpMode,
+    intrabarOrder = "stop-first",
     direction: dir = "long" as PositionDirection,
   } = options;
 
@@ -282,6 +284,7 @@ export function runBacktestScaled(
   const settings: BacktestSettings = {
     fillMode,
     slTpMode,
+    ...(slTpMode === "intraday" ? { intrabarOrder } : {}),
     direction: dir === "short" ? "short" : undefined,
     stopLoss,
     takeProfit,
@@ -462,7 +465,12 @@ export function runBacktestScaled(
     time: number,
     exitReason: ExitReason,
     sharesToClose: number,
-    opts: { withSlippage: boolean; releaseReserved: boolean; partial?: { exitPercent: number } },
+    opts: {
+      withSlippage: boolean;
+      releaseReserved: boolean;
+      partial?: { exitPercent: number };
+      intrabarOrderAssumed?: boolean;
+    },
   ): void {
     const exitPrice = opts.withSlippage
       ? applySlippage(rawExitPrice, slippage, sides.exit)
@@ -506,6 +514,7 @@ export function runBacktestScaled(
       ...(dir === "short" ? { direction: "short" as const } : {}),
       ...(opts.partial ? { isPartial: true, exitPercent: opts.partial.exitPercent } : {}),
       exitReason,
+      ...(opts.intrabarOrderAssumed ? { intrabarOrderAssumed: true } : {}),
       ...(taxLedger ? { tax } : {}),
       costs: costBreakdown({
         commission: entryCommission + exitCommission,
@@ -526,9 +535,11 @@ export function runBacktestScaled(
     time: number,
     exitReason: ExitReason,
     withSlippage: boolean,
+    intrabarOrderAssumed = false,
   ): void {
     closeShares(pos, rawExitPrice, time, exitReason, pos.totalShares, {
       withSlippage,
+      intrabarOrderAssumed,
       releaseReserved: true,
     });
   }
@@ -611,7 +622,12 @@ export function runBacktestScaled(
   }
 
   /** Sell the partial take profit at `price`. Returns whether it closed the position. */
-  function takePartial(pos: ScaledPosition, price: number, time: number): boolean {
+  function takePartial(
+    pos: ScaledPosition,
+    price: number,
+    time: number,
+    intrabarOrderAssumed = false,
+  ): boolean {
     if (!partialTakeProfit) return false;
     const sellFraction = partialTakeProfit.sellPercent / 100;
     const sharesToSell = pos.totalShares * sellFraction;
@@ -625,6 +641,7 @@ export function runBacktestScaled(
     closeShares(pos, price, time, "partialTakeProfit", sharesToSell, {
       withSlippage: true,
       releaseReserved: closesPosition,
+      intrabarOrderAssumed,
       ...(closesPosition ? {} : { partial: { exitPercent: partialTakeProfit.sellPercent } }),
     });
     if (closesPosition) return true;
@@ -742,20 +759,24 @@ export function runBacktestScaled(
       // In `intraday` mode the stops go first, except for a target the open
       // already reaches (mirrors the single-entry engine)
       const intraday = slTpMode === "intraday";
+      const stop = intraday ? firstStopReached([lossStop, trailingHit], dir) : null;
       exit = intraday
-        ? firstFullExit(firstStopReached([lossStop, trailingHit], dir), target, candle.open, dir)
+        ? firstFullExit(stop, target, candle, dir, intrabarOrder)
         : (lossStop ?? target);
 
       // Partial take profit (on entire scaled position; executes immediately
       // at the trigger price, mirroring the single-entry engine: in `intraday`
       // mode also on a bar that goes on to a farther full target)
       const partialPrice = partialReached(position, candle);
+      const partialAssumed = orderUnknown(stop, partialPrice ?? undefined, candle.open, dir);
+      const orderAssumed =
+        (exit === stop && partialAssumed) || orderUnknown(stop, target?.price, candle.open, dir);
       if (
         partialPrice !== null &&
         (exit === null || intraday) &&
-        partialFillsBefore(exit, partialPrice, candle.open, dir)
+        partialFillsBefore(exit, partialPrice, candle, dir, intrabarOrder)
       ) {
-        if (takePartial(position, partialPrice, candle.time)) position = null;
+        if (takePartial(position, partialPrice, candle.time, partialAssumed)) position = null;
       }
 
       // A 100% partial take profit closes the position outright; the remaining
@@ -787,7 +808,7 @@ export function runBacktestScaled(
         // An intraday stop or target fills at its price on this bar in either
         // fill mode (see fillsIntrabar).
         if (fillMode === "same-bar-close" || fillsIntrabar(exit.reason, slTpMode)) {
-          closeFullPosition(position, exit.price, candle.time, exit.reason, true);
+          closeFullPosition(position, exit.price, candle.time, exit.reason, true, orderAssumed);
           position = null;
         } else {
           // next-bar-open mode: queue exit; it fills at the next bar's open

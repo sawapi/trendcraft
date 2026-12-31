@@ -16,6 +16,7 @@ import type {
   DrawdownPeriod,
   ExitReason,
   FillMode,
+  IntrabarOrder,
   NormalizedCandle,
   PartialTakeProfitConfig,
   PositionDirection,
@@ -90,38 +91,65 @@ function openReachesTarget(open: number, price: number, direction: PositionDirec
   return direction === "short" ? open <= price : open >= price;
 }
 
+/** Whether `order` takes the target side of a bar as reached before the stop side. */
+function targetSideFirst(
+  candle: NormalizedCandle,
+  direction: PositionDirection,
+  order: IntrabarOrder,
+): boolean {
+  if (order !== "bar-direction") return order === "target-first";
+  return direction === "short" ? candle.close > candle.open : candle.close < candle.open;
+}
+
+/** Whether a bar that reached `stop` and `price` leaves open which came first. */
+export function orderUnknown(
+  stop: PriceExit | null,
+  price: number | undefined,
+  open: number,
+  direction: PositionDirection,
+): boolean {
+  if (stop === null || price === undefined || stop.price === open) return false;
+  return !openReachesTarget(open, price, direction);
+}
+
 /**
  * The full exit of an `intraday` bar that reached `stop`, `target` or both. The
- * order of the high and the low is unknown, so the stop wins, but the open comes
- * before either: a target it already reaches fills ahead of a stop reached later.
+ * open comes before the high and the low: a target it already reaches fills
+ * ahead of a stop reached later. Otherwise their order is unknown and `order` decides.
  */
 export function firstFullExit(
   stop: PriceExit | null,
   target: PriceExit | null,
-  open: number,
+  candle: NormalizedCandle,
   direction: PositionDirection,
+  order: IntrabarOrder = "stop-first",
 ): PriceExit | null {
   if (stop === null) return target;
-  if (target === null || stop.price === open) return stop;
-  return openReachesTarget(open, target.price, direction) ? target : stop;
+  if (target === null || stop.price === candle.open) return stop;
+  if (openReachesTarget(candle.open, target.price, direction)) return target;
+  return targetSideFirst(candle, direction, order) ? target : stop;
 }
 
 /**
  * Whether a partial exit reached at `price` on an `intraday` bar fills before the
  * bar's full exit: one nearer than the full target does, and ahead of a stop
- * only one that the open already reaches (see {@link firstFullExit}).
+ * one that the open already reaches or `order` puts first (see {@link firstFullExit}).
  */
 export function partialFillsBefore(
   exit: PriceExit | null,
   price: number,
-  open: number,
+  candle: NormalizedCandle,
   direction: PositionDirection,
+  order: IntrabarOrder = "stop-first",
 ): boolean {
   if (exit === null) return true;
   if (exit.reason === "takeProfit") {
     return direction === "short" ? price > exit.price : price < exit.price;
   }
-  return exit.price !== open && openReachesTarget(open, price, direction);
+  if (exit.price === candle.open) return false;
+  return (
+    openReachesTarget(candle.open, price, direction) || targetSideFirst(candle, direction, order)
+  );
 }
 
 /**
@@ -139,6 +167,7 @@ export function clampCandleToExit(candle: NormalizedCandle, price: number): Norm
 
 const FILL_MODES = keywords<FillMode>()(["same-bar-close", "next-bar-open"]);
 const SL_TP_MODES = keywords<SlTpMode>()(["intraday", "close-only"]);
+const INTRABAR_ORDERS = keywords<IntrabarOrder>()(["stop-first", "target-first", "bar-direction"]);
 const TIMES_IN_FORCE = keywords<TimeInForce>()(["day", "gtc", "ioc", "fok", "opg", "cls"]);
 const ORDER_TYPES = keywords<OrderType["type"]>()(["market", "limit", "stop", "stopLimit"]);
 const SIZING_METHODS = keywords<BacktestSizingConfig["method"]>()([
@@ -168,15 +197,19 @@ export function assertBacktestKeywords(
     direction?: unknown;
     fillMode?: unknown;
     slTpMode?: unknown;
+    intrabarOrder?: unknown;
     timeInForce?: unknown;
     orderType?: { type?: unknown };
     sizing?: { method?: unknown };
   },
 ): void {
-  const { direction, fillMode, slTpMode, timeInForce, orderType, sizing } = options;
+  const { direction, fillMode, slTpMode, intrabarOrder, timeInForce, orderType, sizing } = options;
   if (direction !== undefined) assertPositionDirection(`${label} direction`, direction);
   if (fillMode !== undefined) assertOneOf(`${label} fillMode`, fillMode, FILL_MODES);
   if (slTpMode !== undefined) assertOneOf(`${label} slTpMode`, slTpMode, SL_TP_MODES);
+  if (intrabarOrder !== undefined) {
+    assertOneOf(`${label} intrabarOrder`, intrabarOrder, INTRABAR_ORDERS);
+  }
   if (timeInForce !== undefined) {
     assertOneOf(`${label} timeInForce`, timeInForce, TIMES_IN_FORCE);
   }
@@ -261,6 +294,8 @@ export type TradeCloseContext = {
   exitTime: number;
   exitPrice: number;
   exitReason: ExitReason;
+  /** The bar reached an exit on the other side too (see {@link orderUnknown}) */
+  intrabarOrderAssumed?: boolean;
   sharesToClose: number;
   /** Set for partial/scale-out exits: true if partial, false if final scale-out */
   isPartial?: boolean;
@@ -337,6 +372,7 @@ export function calculateTradeClose(ctx: TradeCloseContext): TradeCloseResult {
     mae: Math.round(ctx.position.maxLossPercent * 100) / 100,
     mfeUtilization: mfeUtilization !== null ? Math.round(mfeUtilization * 100) / 100 : undefined,
   };
+  if (ctx.intrabarOrderAssumed) trade.intrabarOrderAssumed = true;
   if (ctx.tax) trade.tax = tax;
   trade.costs = costBreakdown({
     commission: entryCommission + exitCommission,

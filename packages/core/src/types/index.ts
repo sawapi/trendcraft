@@ -58,6 +58,7 @@ export type {
   DrawdownPeriod,
   ExitReason,
   FillMode,
+  IntrabarOrder,
   MtfConditionFn,
   MtfContext,
   MtfDataset,

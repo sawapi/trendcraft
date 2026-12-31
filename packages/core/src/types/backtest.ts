@@ -91,6 +91,12 @@ export type Trade = {
   exitPercent?: number;
   /** Reason why the trade was closed */
   exitReason?: ExitReason;
+  /**
+   * True when the bar of this exit reached both a stop and a target and opened
+   * at neither, so that which one filled is an assumption (`intrabarOrder`),
+   * not in the data. Absent otherwise.
+   */
+  intrabarOrderAssumed?: boolean;
   /** Maximum Favorable Excursion - highest unrealized profit % during trade */
   mfe?: number;
   /** Maximum Adverse Excursion - largest unrealized loss % during trade */
@@ -325,10 +331,21 @@ export type FillMode = "same-bar-close" | "next-bar-open";
  * Stop loss / Take profit evaluation mode
  * - "intraday": Check against high/low within the bar. The order of the two is
  *   unknown, so a bar that reaches both a stop and a target fills the stop
- *   (unless the open already reached the target)
+ *   (unless the open already reached the target, or `intrabarOrder` says otherwise)
  * - "close-only": Check only against close price (no look-ahead bias, default)
  */
 export type SlTpMode = "intraday" | "close-only";
+
+/**
+ * Which came first inside an `intraday` bar that reached both a stop and a
+ * target, when its open had reached neither. A bar does not record it.
+ * - "stop-first": The stop (default). Takes the worse exit every time
+ * - "target-first": The target. Takes the better exit every time, to see how much is at stake
+ * - "bar-direction": The low on a bar that closed above its open, the high on
+ *   one that closed below; the stop when the two are equal. The likelier order,
+ *   but it can flatter a result, above all with a very narrow stop
+ */
+export type IntrabarOrder = "stop-first" | "target-first" | "bar-direction";
 
 /**
  * Context passed to a custom position sizing callback (`sizing.method: "custom"`).
@@ -466,10 +483,16 @@ export type BacktestOptions = {
    * Stop loss / Take profit evaluation mode (default: "close-only")
    * - "intraday": Check high/low within bar and fill at the stop or target
    *   price on that bar, in either fill mode. A bar that reaches both fills the stop
-   *   unless its open already reached the target
+   *   unless its open already reached the target; `intrabarOrder` can change that
    * - "close-only": Check only close price (conservative, recommended)
    */
   slTpMode?: SlTpMode;
+  /**
+   * Which of a stop and a target fills on a bar that reached both (default:
+   * "stop-first"). Read only with `slTpMode: "intraday"`. Trades it decided
+   * carry `intrabarOrderAssumed`.
+   */
+  intrabarOrder?: IntrabarOrder;
   /** Breakeven stop config (move stop to entry price after reaching profit threshold) */
   breakevenStop?: BreakevenStopConfig;
   /** Scale-out config (staged position reduction at multiple profit levels) */
@@ -547,6 +570,8 @@ export type BacktestSettings = {
   fillMode: FillMode;
   /** Stop loss / Take profit evaluation mode */
   slTpMode: SlTpMode;
+  /** Which of a stop and a target filled on a bar that reached both; set in `intraday` mode only */
+  intrabarOrder?: IntrabarOrder;
   /** Position direction */
   direction?: PositionDirection;
   /** Stop loss in percent */

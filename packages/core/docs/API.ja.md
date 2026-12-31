@@ -3126,6 +3126,7 @@ const result = runBacktest(
 | `lossCarryforwardYears` | `number` | `Infinity` | 純損失を繰り越せる年数（`0`: 繰り越さない） |
 | `fillMode` | `FillMode` | `'next-bar-open'` | 約定タイミング（下記参照） |
 | `slTpMode` | `SlTpMode` | `'close-only'` | SL/TP判定方法（下記参照） |
+| `intrabarOrder` | `IntrabarOrder` | `'stop-first'` | `slTpMode: 'intraday'` で、1本の足がストップと利確の両方に届いたときに約定するほう。[1本の足が両方に届いたとき](#1本の足が両方に届いたとき)を参照 |
 | `direction` | `PositionDirection` | `'long'` | ポジション方向（`'long'` or `'short'`）。[ショートセリング](#ショートセリング)参照 |
 | `sizing` | `BacktestSizingConfig` | `{ method: 'full-capital' }` | エントリーごとのポジションサイジング（下記参照） |
 | `warmupBars` | `number` | `0` | 指標のウォームアップ専用の先頭本数。この区間では売買せず、トレード・エクイティカーブ・評価メトリクスからも除外する。`candles[warmupBars]` からノーポジションで開始し、この足自体は（通常実行の0本目と同じく）売買しない。結果の評価には `candles.slice(warmupBars)` を渡す。`batchBacktest` / `portfolioBacktest` では指定不可 |
@@ -3262,7 +3263,8 @@ TrendCraftはバックテストにおける先読みバイアスを防ぐオプ�
 待つのは、終値で決まるもの（エントリー、シグナルと時間による決済、マージンコール、
 `'close-only'` のすべての決済）だけです。1本の足がストップ（トレーリングとブレークイーブンを
 含む）と利確の両方に届いたときは、ストップで約定します。ただし、始値がすでに利確の
-価格に届いていれば、始値が先なので利確で約定します。複数のストップに届いたときは、
+価格に届いていれば、始値が先なので利確で約定します。この仮定は `intrabarOrder` で変えられます
+（[1本の足が両方に届いたとき](#1本の足が両方に届いたとき)）。複数のストップに届いたときは、
 価格にいちばん近いものを使います。一部利確・分割決済・全部の利確は、価格に近い順に約定します。
 そのため、全部の利確に届いた足でも、途中の一部利確は先に約定します。始値がすでに届いている
 ストップや利確は、その始値で買う分割エントリーの買い増しより先に約定します。
@@ -3271,7 +3273,7 @@ TrendCraftはバックテストにおける先読みバイアスを防ぐオプ�
 TradingView のストラテジーテスターとは、たとえば次の2種類の足で結果が違うことがあります。
 ストップと利確の両方に届いた足では、TradingView は既定で、高値と安値のうち始値に近いほうへ
 先に動いたと仮定します。利確の価格を越えて始まった足では、TradingView は始値で約定します。
-TrendCraft はどちらの場合も、有利にならないほうの結果を使います。
+TrendCraft は既定では、どちらの場合も有利にならないほうの結果を使います。
 
 トレードの `mfe` と `mae` は、決済した足については始値から決済価格までだけを数えます。
 残りの値幅は決済のあとかもしれないためです。
@@ -3309,6 +3311,48 @@ const legacyResult = runBacktest(candles, entry, exit, {
   slTpMode: 'intraday',
 });
 ```
+
+#### 1本の足が両方に届いたとき
+
+`slTpMode: 'intraday'` では、1本の足がストップと利確の両方に届くことがあります。足には
+どちらが先だったかが残らないため、どちらで約定するかは仮定で決まります。その仮定を
+`intrabarOrder` で選びます。
+
+| `intrabarOrder` | そのような足で約定するもの |
+|------|-------------|
+| `'stop-first'` | ストップ（デフォルト）。いつも不利なほうを取ります |
+| `'target-first'` | 利確。いつも有利なほうを取ります。どれだけ差が出るかを見るためのものです |
+| `'bar-direction'` | 先に届いた見込みの高い側。終値が始値より高い足は安値、低い足は高値が先とみなします。同じならストップ |
+
+```typescript
+const result = runBacktest(candles, entry, exit, {
+  capital: 1000000,
+  stopLoss: 1,
+  takeProfit: 1,
+  slTpMode: 'intraday',
+  intrabarOrder: 'bar-direction',
+});
+const assumed = result.trades.filter((t) => t.intrabarOrderAssumed).length;
+```
+
+このようなトレードには、デフォルトも含めてどのモードでも `intrabarOrderAssumed: true` が
+付きます。数が多いときは、結果が仮定に左右されています。`'target-first'` の結果と比べるか、
+もっと短い時間足で試してください。
+
+- **幅が狭いほど影響します。** ストップと利確がふだんの足の値幅より広ければ、両方に届くことは
+  まれで、3つの結果はほとんど同じです。狭いと、`'stop-first'` は成績を実際よりずっと悪く見せる
+  ことがあります。利確がストップより近いときに、とくに大きくなります。
+- **`'bar-direction'` は、結果を実際より良く見せることがあります。** 足ごとの推測だからです。
+  たいていの幅では、外れはおおむね打ち消し合います。ストップがふだんの足の値幅のごく一部しか
+  なく、利確よりも近いときは打ち消し合わず、結果が良く出すぎます。有利なほうを選ぶことが
+  ないのは `'stop-first'` だけです。
+- **始値がすでに届いている価格に、仮定はいりません。** どのモードでも先に約定します。一部利確と
+  分割決済も同じ順番に従い、利確側が先なら、ストップより先に約定します。
+- **数えないもの：** その足の高値（ショートでは安値）で動くはずのトレーリングストップと
+  ブレークイーブンストップは、次の足から判定します。それだけでは印は付きません。印はトレードの
+  記録ごとに付くので、1本の足で一部利確とストップが約定すると、両方に付きます。
+- `'intraday'` の実行では、使った仮定が `settings.intrabarOrder` に残ります。ストリーミングの
+  ポジショントラッカーにこのオプションはなく、ストップで約定します。
 
 **戻り値:** `BacktestResult`
 
@@ -3356,6 +3400,7 @@ interface DrawdownPeriod {
 interface BacktestSettings {
   fillMode: FillMode;          // 約定タイミングモード
   slTpMode: SlTpMode;          // SL/TP判定モード
+  intrabarOrder?: IntrabarOrder; // 1本の足がストップと利確の両方に届いたときに約定するほう（'intraday' のみ）
   direction?: PositionDirection; // ポジション方向（デフォルト: "long"）
   stopLoss?: number;           // ストップロス (%)
   takeProfit?: number;         // 利確 (%)
@@ -3382,6 +3427,7 @@ interface Trade {
   isPartial?: boolean;           // 部分利確による決済の場合 true
   exitPercent?: number;          // 元ポジションのうち今回売却した割合 (%)
   exitReason?: ExitReason;       // 決済理由
+  intrabarOrderAssumed?: boolean; // 決済した足がストップと利確の両方に届き、順番が不明なら true
   mfe?: number;                  // 最大含み益 (%)
   mae?: number;                  // 最大含み損 (%)
   mfeUtilization?: number;       // 実現リターン ÷ MFE
@@ -5833,9 +5879,9 @@ console.log("P&L:", trade.return);
 | `getState()` | `PositionTrackerState` | 内部状態をシリアライズ。`taxRate` 指定時は課税年度と繰越損失の状態 `taxState` を含む。これを含まない状態も読み込め、その場合は新しい課税年度から始める |
 
 **約定ルール:** `updatePrice()` と `createManagedSession()` は、ストップ・利確・
-部分利確を、バックテストの [`slTpMode: 'intraday'`](#先読みバイアス対策) と同じルールで約定
-させます。窓開けで越えたストップは始値で約定し、ある足で動いたトレーリングや
-ブレークイーブンのストップは、次の足から判定します。確定した足を 1 回ずつ渡して
+部分利確を、バックテストの [`slTpMode: 'intraday'`](#先読みバイアス対策)（`intrabarOrder` は
+デフォルト）と同じルールで約定させます。窓開けで越えたストップは始値で約定し、ある足で
+動いたトレーリングやブレークイーブンのストップは、次の足から判定します。確定した足を 1 回ずつ渡して
 ください。形成中の足を渡すと、その足自身のそれまでの高値・安値で判定されて
 しまいます。
 

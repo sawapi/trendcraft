@@ -641,6 +641,7 @@ const result = runBacktest(candles, goldenCrossCondition(5, 25), deadCrossCondit
   lossCarryforwardYears: 3,  // default Infinity; taxYearStart defaults to { month: 1, day: 1 }
   fillMode: 'next-bar-open', // default, prevents look-ahead bias
   slTpMode: 'close-only',   // default, prevents look-ahead bias
+  intrabarOrder: 'stop-first', // with slTpMode 'intraday', a bar that reached both stop and target: default 'stop-first', or 'target-first', 'bar-direction' (can flatter a result)
   direction: 'long',         // or 'short'
 });
 ```

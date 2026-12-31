@@ -993,6 +993,7 @@ export type {
   IndicatorPlugin,
   // Indicator types
   IndicatorValue,
+  IntrabarOrder,
   KellySizingOptions,
   MacdOptions,
   // Indicator result types

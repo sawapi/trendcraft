@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+### Added — backtests mark, and let you choose, which exit fills on a bar that reached both
+
+With `slTpMode: "intraday"`, a bar that reaches both the stop and the target
+does not say which came first, and the backtest takes the stop. Nothing in the
+result showed how often that happened, and with narrow levels it can make a
+strategy look much worse than it was.
+
+- Such a trade now has `intrabarOrderAssumed: true`. Count these to see how much
+  of a result is an assumption.
+- The new `intrabarOrder` option chooses the exit: `"stop-first"` (default, as
+  before), `"target-first"`, or `"bar-direction"`, which takes the low as first
+  on a bar that closed above its open and the high on one that closed below.
+- `"bar-direction"` can flatter a result, above all with a very narrow stop.
+  `"stop-first"` never picks the better exit.
+- Works in `runBacktest`, `runBacktestScaled`, `batchBacktest` and
+  `portfolioBacktest`. The `trendcraft-backtest` command takes it as
+  `--intrabar-order`, or as `intrabarOrder` in a `--strategy` file. The type is
+  exported as `IntrabarOrder`.
+- No existing figure changes. A snapshot of a whole result or trade can gain the
+  mark, and `settings.intrabarOrder` in `"intraday"` runs.
+
+See [When One Bar Reaches Both](https://github.com/sawapi/trendcraft/blob/main/packages/core/docs/API.md#when-one-bar-reaches-both).
+
 ## [0.11.0] - 2026-12-31
 
 Backtests now report what trading cost, and the experimental CandleFormer
