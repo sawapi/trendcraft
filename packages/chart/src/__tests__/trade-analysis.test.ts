@@ -1,3 +1,4 @@
+import { runBacktest } from "trendcraft";
 import { describe, expect, it, vi } from "vitest";
 import { DataLayer } from "../core/data-layer";
 import type { PrimitiveRenderContext } from "../core/plugin-types";
@@ -248,6 +249,69 @@ describe("createTradeAnalysis", () => {
     const calls = (ctx.fillText as unknown as ReturnType<typeof vi.fn>).mock.calls;
     const dollarLabels = calls.filter((c) => /^\$\d/.test(String(c[0])));
     expect(dollarLabels.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("MFE and MAE lines", () => {
+  // Bars from 90 to 110, with the price drifting down from 100.
+  const bars = Array.from({ length: 6 }, (_, i) => ({
+    time: i * 86_400_000,
+    open: 100 - i,
+    high: 110,
+    low: 90,
+    close: 100 - i,
+    volume: 1,
+  }));
+
+  /** Price at which each dashed line is drawn: green for MFE, red for MAE. */
+  function lines(trades: Parameters<typeof createTradeAnalysis>[0]) {
+    const plugin = createTradeAnalysis(trades, bars);
+    const ctx = mockCtx();
+    const drawn: [string, number][] = [];
+    let dashed = false;
+    let y = 0;
+    vi.mocked(ctx.setLineDash).mockImplementation((dash) => {
+      dashed = Array.from(dash).length > 0;
+    });
+    vi.mocked(ctx.restore).mockImplementation(() => {
+      dashed = false;
+    });
+    vi.mocked(ctx.lineTo).mockImplementation((_x, to) => {
+      y = to;
+    });
+    vi.mocked(ctx.stroke).mockImplementation(() => {
+      if (dashed) drawn.push([String(ctx.strokeStyle), (400 - y) / 2]);
+    });
+    plugin.render(makeCtx(ctx), plugin.defaultState);
+    const at = (rgb: string) => drawn.filter(([c]) => c.includes(rgb)).map(([, price]) => price);
+    return { mfe: at("38,166,154"), mae: at("239,83,80") };
+  }
+
+  const trade = { entryTime: bars[0].time, entryPrice: 100, exitTime: bars[5].time };
+  const win = { ...trade, exitPrice: 105, returnPercent: 5 };
+  const loss = { ...trade, exitPrice: 95, returnPercent: -5 };
+
+  it("takes a trade without a direction as long, won or lost", () => {
+    expect(lines([win])).toEqual({ mfe: [110], mae: [90] });
+    expect(lines([loss])).toEqual({ mfe: [110], mae: [90] });
+  });
+
+  it("puts the MFE of a short below its entry, won or lost", () => {
+    for (const t of [win, loss]) {
+      expect(lines([{ ...t, direction: "short" }])).toEqual({ mfe: [90], mae: [110] });
+    }
+  });
+
+  it("draws a losing long from runBacktest with its MFE above the entry", () => {
+    const { trades } = runBacktest(
+      bars,
+      (_ind, _candle, i) => i === 1,
+      (_ind, _candle, i) => i === 3,
+      { capital: 10_000 },
+    );
+    expect(trades).toHaveLength(1);
+    expect(trades[0].returnPercent).toBeLessThan(0);
+    expect(lines(trades)).toEqual({ mfe: [110], mae: [90] });
   });
 });
 

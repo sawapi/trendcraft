@@ -34,6 +34,7 @@ type TradeData = {
   returnPercent: number;
   mfe?: number;
   mae?: number;
+  /** Default: `"long"`, as in the trades of `runBacktest`. */
   direction?: "long" | "short";
 };
 
@@ -164,7 +165,6 @@ function renderTradeAnalysis(
       const exitBar = chart.length ? barAt(chart, trade.exitTime) : exitIdx;
       if (entryBar < 0 || exitBar < 0) continue;
 
-      const direction = trade.direction ?? (trade.returnPercent >= 0 ? "long" : "short");
       const entryX = timeScale.indexToX(entryBar);
       const exitX = timeScale.indexToX(exitBar);
       const entryY = priceScale.priceToY(trade.entryPrice);
@@ -176,7 +176,7 @@ function renderTradeAnalysis(
         entryIdx,
         exitIdx,
         trade.entryPrice,
-        direction,
+        trade.direction ?? "long",
       );
 
       const mfeY = priceScale.priceToY(mfePrice);
