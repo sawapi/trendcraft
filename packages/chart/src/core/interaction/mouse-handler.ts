@@ -105,7 +105,7 @@ export function attachMouseHandlers(
 
     if (gapAtY) {
       const gap = gapAtY(ctx.viewState.mouseY);
-      el.style.cursor = gap !== null ? "ns-resize" : "crosshair";
+      el.style.cursor = gap !== null ? "ns-resize" : ctx.isDrawingActive?.() ? "cell" : "crosshair";
     }
 
     if (ctx.drag.scrollbarDragging) {

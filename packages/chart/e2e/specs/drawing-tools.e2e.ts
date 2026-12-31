@@ -243,11 +243,47 @@ test("choosing a tool changes the cursor, putting it away changes it back", asyn
   expect(await cursor(page)).toBe("crosshair");
 });
 
-// Known bug: every mouse move sets the cursor back to "crosshair" (or
-// "ns-resize" on a divider) without asking whether a tool is chosen.
-test.fail("the cursor of a chosen tool stays while the pointer moves", async ({ page }) => {
+test("the cursor of a chosen tool stays until the drawing is placed", async ({ page }) => {
   const chart = await openDrawing(page);
-  await page.keyboard.press("Alt+KeyH");
+  await page.keyboard.press("Alt+KeyT");
   await chart.move(A);
   expect(await cursor(page)).toBe("cell");
+  await chart.click(A);
+  await chart.move(B);
+  expect(await cursor(page)).toBe("cell");
+  // Changes back with the click itself, not with the next move.
+  await chart.click(B);
+  expect(await cursor(page)).toBe("crosshair");
+  await chart.move(A);
+  expect(await cursor(page)).toBe("crosshair");
+});
+
+test("the cursor follows a listener that chooses or refuses a tool", async ({ page }) => {
+  await openDrawing(page);
+  // Stay in drawing mode: choose the tool again whenever it is put away.
+  const active = await page.evaluate(() => {
+    const { chart } = window.__tc;
+    const canvas = document.querySelector("#chart canvas") as HTMLElement;
+    const again = ({ tool }: { tool: string | null }) => {
+      if (tool === null) chart.setDrawingTool("hline");
+    };
+    chart.on("drawingToolChanged", again);
+    chart.setDrawingTool("hline");
+    chart.setDrawingTool(null);
+    chart.off("drawingToolChanged", again);
+    return canvas.style.cursor;
+  });
+  expect(active).toBe("cell");
+
+  const refused = await page.evaluate(() => {
+    const { chart } = window.__tc;
+    const canvas = document.querySelector("#chart canvas") as HTMLElement;
+    chart.setDrawingTool(null);
+    chart.on("drawingToolChanged", ({ tool }) => {
+      if (tool !== null) chart.setDrawingTool(null);
+    });
+    chart.setDrawingTool("hline");
+    return canvas.style.cursor;
+  });
+  expect(refused).toBe("crosshair");
 });
