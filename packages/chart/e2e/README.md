@@ -134,6 +134,9 @@ unfixed bug is a `test.fail` until the bug is fixed.
 | Crosshair | Pointer move emits `crosshairMove` with the bar index | covered |
 | Crosshair | Over the empty margin, one `crosshairMove` with no candle (pane kept) | covered |
 | Data | `{ time, value }` points draw a line with no volume pane and a close-only readout; candles bring both back | covered |
+| Drawing | The default keys (`Alt+H`, `Alt+V`, `Alt+T`, `Alt+F`, `Alt+C`) and clicks place each drawing under the clicked points; a trend line shows a preview after the first click; `Escape` puts the tool away; a trend line stays on its bars when the chart pans | covered (`drawing-tools.e2e.ts`) |
+| Drawing | The cursor of a chosen tool stays while the pointer moves | known bug, marked `test.fail` (`drawing-tools.e2e.ts`) |
+| Panes | Dragging a divider resizes both panes, stops at the 30 px minimum and does not pan the chart | covered (`pane-resize.e2e.ts`) |
 | Crosshair | `infoOverlay: false` hides the readout values and keeps the pane titles | covered |
 | Touch | Two quick swipes pan; two quick taps fit the content | covered |
 | Page scroll | With `pageScroll`, vertical wheel and swipes scroll the page; sideways, pinch, Ctrl / ⌘ + wheel and a long press stay with the chart; by default the page never moves | covered in Chromium; not on a real iOS device |
