@@ -98,6 +98,20 @@ jobs:
           cd ../indicator-showcase && pnpm install --ignore-workspace && pnpm build
           cd ../sparkline-showcase && pnpm install --ignore-workspace && pnpm build
 
+      - run: cd packages/chart && pnpm exec playwright install --with-deps chromium
+
+      - name: Open the built examples
+        run: cd packages/chart && pnpm test:examples
+
+      - name: Upload traces on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: example-traces
+          path: packages/chart/e2e/examples/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
   e2e:
     # Browser tests for @trendcraft/chart (packages/chart/e2e): canvas
     # painting and real wheel / mouse / touch input, which happy-dom cannot
