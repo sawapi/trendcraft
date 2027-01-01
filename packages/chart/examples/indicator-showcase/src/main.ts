@@ -200,11 +200,6 @@ function tryAdd(presetId: string, overrides: Record<string, unknown>, quiet = fa
     conn.add(presetId, overrides);
     return true;
   } catch (err) {
-    // In Live mode a rejected indicator may have been registered already, which
-    // would keep it running unseen and its name taken. (conn.remove would take
-    // the name of a row for the preset and remove every copy.)
-    const name = overrides.snapshotName as string;
-    if (!conn.get(name)) simulator?.live.removeIndicator?.(name);
     if (!quiet) console.warn(`${presetId}: these params could not be applied`, err);
     return false;
   } finally {
