@@ -32,6 +32,9 @@ const SPEED_PRESETS: { label: string; ms: number }[] = [
   { label: "16×", ms: 16 },
 ];
 
+/** The speed picked last. The panel is rebuilt on every remount, which keeps it. */
+let activeSpeedIdx = 0;
+
 export function createLivePanel(
   container: HTMLElement,
   opts: {
@@ -49,7 +52,6 @@ export function createLivePanel(
   let mode: Mode = "static";
   let sim: SimulatorHandle | null = null;
   let unsubChange: (() => void) | null = null;
-  let activeSpeedIdx = 0;
 
   // Root
   const root = document.createElement("div");
@@ -102,7 +104,7 @@ export function createLivePanel(
   const speedBtns: HTMLButtonElement[] = SPEED_PRESETS.map((preset, idx) => {
     const b = document.createElement("button");
     b.textContent = preset.label;
-    b.style.cssText = segBtnCss(idx === 0);
+    b.style.cssText = segBtnCss(idx === activeSpeedIdx);
     b.addEventListener("click", () => {
       activeSpeedIdx = idx;
       speedBtns.forEach((sb, i) => {

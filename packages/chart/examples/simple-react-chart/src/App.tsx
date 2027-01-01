@@ -236,9 +236,7 @@ export function App() {
               </Btn>
             </>
           )}
-          <Btn active={false} onClick={toggleTheme}>
-            Theme: {theme === "dark" ? "Dark" : "Light"}
-          </Btn>
+          <Btn onClick={toggleTheme}>Theme: {theme === "dark" ? "Dark" : "Light"}</Btn>
         </div>
       </header>
       <div className="chart-area">
@@ -268,12 +266,13 @@ function Btn({
   onClick,
   children,
 }: {
-  active: boolean;
+  /** Whether a toggle is on; left out for a button that is not a toggle. */
+  active?: boolean;
   onClick: () => void;
   children: React.ReactNode;
 }) {
   return (
-    <button type="button" className={active ? "active" : undefined} onClick={onClick}>
+    <button type="button" aria-pressed={active} onClick={onClick}>
       {children}
     </button>
   );

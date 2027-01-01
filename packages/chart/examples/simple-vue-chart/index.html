@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
   <title>@trendcraft/chart — Vue Demo</title>
   <script>
     // Apply the initial theme before first paint; the app reads it back from here.
@@ -61,7 +62,7 @@
       cursor: pointer;
     }
     header button:hover { border-color: var(--accent); }
-    header button.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+    header button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
     .chart-area { flex: 1; min-height: 0; }
     .hook-demo { display: flex; flex-direction: column; height: 100%; }
     .hook-demo-info {
@@ -72,7 +73,6 @@
       font-size: 12px;
       font-family: monospace;
     }
-    .hook-demo-info .muted { color: var(--text-muted); }
   </style>
 </head>
 <body>

@@ -13,8 +13,10 @@
  *
  * Others draw correctly but show little in the bundled data; the notice says
  * why while they are on. Those notes give counts from that data, so they
- * name the dataset that is loaded.
+ * name the dataset that is loaded. A last kind is shown in Live mode only.
  */
+
+import type { Mode } from "./live-panel";
 
 type Timeframe = "daily" | "intraday";
 
@@ -49,6 +51,12 @@ export const DATA_NOTES: Readonly<Record<string, Readonly<Record<Timeframe, stri
   },
 };
 
+/** Notes for items that look different while bars stream in. */
+const LIVE_NOTES: Readonly<Record<string, string>> = {
+  ichimoku:
+    "Ichimoku's Chikou Span (the close drawn back in time) does not follow new bars in Live mode: it stops where it was when Ichimoku was added.",
+};
+
 /** Tag text and tooltip for a sidebar or plugin row, or null. */
 export function intradayTag(id: string): { text: string; title: string } | null {
   const why = INTRADAY_ONLY[id];
@@ -67,7 +75,7 @@ export function createTag(tag: { text: string; title: string }, css = ""): HTMLS
 export type TimeframeNotice = {
   /** Names of the intraday items that are on while daily data is loaded. */
   intraday: string[];
-  /** Data notes for the items that are on. */
+  /** Data and Live mode notes for the items that are on. */
   notes: string[];
 };
 
@@ -77,6 +85,7 @@ export type TimeframeNotice = {
  */
 export function buildNotice(
   timeframe: Timeframe,
+  mode: Mode,
   active: readonly (readonly [id: string, name: string])[],
 ): TimeframeNotice | null {
   const intraday: string[] = [];
@@ -87,6 +96,7 @@ export function buildNotice(
     seen.add(id);
     if (timeframe === "daily" && INTRADAY_ONLY[id]) intraday.push(name);
     if (DATA_NOTES[id]) notes.push(DATA_NOTES[id][timeframe]);
+    if (mode === "live" && LIVE_NOTES[id]) notes.push(LIVE_NOTES[id]);
   }
   return intraday.length > 0 || notes.length > 0 ? { intraday, notes } : null;
 }

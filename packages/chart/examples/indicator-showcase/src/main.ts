@@ -13,7 +13,12 @@
  * switch when one is on with the daily data (see `timeframe-notes.ts`).
  */
 
-import { connectIndicators, createChart, type IndicatorConnection } from "@trendcraft/chart";
+import {
+  connectIndicators,
+  createChart,
+  type IndicatorConnection,
+  type IndicatorHandle,
+} from "@trendcraft/chart";
 import { registerDrawingTools } from "@trendcraft/chart/features";
 import { registerTrendCraftPresets } from "@trendcraft/chart/presets";
 import type { NormalizedCandle } from "trendcraft";
@@ -23,6 +28,7 @@ import {
   ANCHOR_BAR_PARAM,
   ANCHORED_VWAP_ID,
   anchorHint,
+  anchorIndex,
   extraAnchorParams,
   resolveAnchoredVwapParams,
 } from "./anchored-vwap";
@@ -67,6 +73,9 @@ for (const [id, preset] of Object.entries(indicatorPresets)) {
     entry.hint = (params) => anchorHint(params, currentCandles);
     entry.extraParams = (params, existing) =>
       extraAnchorParams(params, existing, currentCandles.length);
+    // Bars past the end of the data all anchor on the last one
+    entry.sameParams = (a, b) =>
+      anchorIndex(a, currentCandles.length) === anchorIndex(b, currentCandles.length);
   }
   catalog.push(entry);
 }
@@ -105,12 +114,19 @@ type Selection = {
     snapshotName: string;
     params: Record<string, unknown>;
     color: string | undefined;
+    /** Hidden from the chart's legend. */
+    hidden: boolean;
   }[];
   plugins: string[];
   signals: string[];
 };
 
 const EMPTY_SELECTION: Selection = { indicators: [], plugins: [], signals: [] };
+
+/** Whether an instance is hidden from the chart's legend. */
+function isHidden(handle: IndicatorHandle): boolean {
+  return chart.getAllSeries().some((s) => s.id === handle.series.id && !s.visible);
+}
 
 function captureSelection(): Selection {
   return {
@@ -119,6 +135,7 @@ function captureSelection(): Selection {
       snapshotName: h.snapshotName,
       params: { ...h.params },
       color: h.colorSpec,
+      hidden: isHidden(h),
     })),
     plugins: pluginsPanel?.getActiveIds() ?? [],
     signals: signalsPanel?.getActiveIds() ?? [],
@@ -190,7 +207,8 @@ function tryAdd(presetId: string, overrides: Record<string, unknown>): boolean {
 }
 
 /**
- * Swap an indicator instance for one with new params, keeping its colour.
+ * Swap an indicator instance for one with new params, keeping its colour and
+ * whether it is hidden.
  * If the new params make the indicator throw, the previous instance is put
  * back and this returns false, so the sidebar can restore its own state.
  */
@@ -202,15 +220,17 @@ function replaceIndicator(
   const old = conn.get(snapshotName);
   const oldColor = old?.colorSpec;
   const oldParams = old ? { ...old.params } : undefined;
+  const wasHidden = old !== undefined && isHidden(old);
   const build = (p: Record<string, unknown>) => {
     const overrides: Record<string, unknown> = { ...resolveParams(presetId, p), snapshotName };
     if (oldColor) overrides.series = { color: oldColor };
     return overrides;
   };
   conn.remove(snapshotName);
-  if (tryAdd(presetId, build(params))) return true;
-  if (oldParams) tryAdd(presetId, build(oldParams));
-  return false;
+  const applied = tryAdd(presetId, build(params));
+  if (!applied && oldParams) tryAdd(presetId, build(oldParams));
+  if (wasHidden) conn.get(snapshotName)?.setVisible(false);
+  return applied;
 }
 
 // ============================================
@@ -280,7 +300,7 @@ function mount(timeframe: Timeframe, mode: Mode, selection: Selection = EMPTY_SE
   }
 
   // Re-add the previous selection on the new connection, keeping each
-  // instance's snapshotName (= its sidebar identity) and color.
+  // instance's snapshotName (= its sidebar identity), color and visibility.
   // resolveParams re-derives candle-dependent params (anchoredVwap's anchor
   // time, from its bar number in the new data).
   for (const ind of selection.indicators) {
@@ -289,7 +309,8 @@ function mount(timeframe: Timeframe, mode: Mode, selection: Selection = EMPTY_SE
       snapshotName: ind.snapshotName,
     };
     if (ind.color) overrides.series = { color: ind.color };
-    conn.add(ind.presetId, overrides);
+    const handle = conn.add(ind.presetId, overrides);
+    if (ind.hidden) handle.setVisible(false);
   }
 
   const scrollSlot = sidebarAPI.getScrollSlot();
@@ -357,7 +378,7 @@ function remount(timeframe: Timeframe, mode: Mode): void {
 /**
  * Show or hide the notice above the chart for the items that are on: those
  * that need intraday data while the daily data is loaded, and those with a
- * note about the sample data.
+ * note about the sample data or Live mode.
  */
 function updateNotice(): void {
   const active: [string, string][] = [];
@@ -367,7 +388,9 @@ function updateNotice(): void {
   for (const id of pluginsPanel?.getActiveIds() ?? []) {
     active.push([id, pluginsPanel.getLabel(id)]);
   }
-  renderNotice(noticeEl, buildNotice(currentTimeframe, active), () => setTimeframe("intraday"));
+  renderNotice(noticeEl, buildNotice(currentTimeframe, currentMode, active), () =>
+    setTimeframe("intraday"),
+  );
 }
 
 /** Switch the data to daily or 1H bars, keeping the selection. */

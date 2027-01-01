@@ -6,7 +6,8 @@
  * Multi-instance support:
  * - Primary instance: created by row click. Its snapshotName matches the
  *   preset's own default (e.g. `"sma20"`). Toggles on/off like before.
- * - Extra instances: created via the "+" button next to each row. Each extra
+ * - Extra instances: created via the "+" button next to each row (while the
+ *   row is off, "+" turns it on instead, unless a copy has its params). Each extra
  *   gets an auto-generated snapshotName (`${presetId}#${n}`) so the chart can
  *   hold SMA(5) and SMA(25) simultaneously. Extras are removed via their own
  *   pill in the active bar (independent lifecycle from the primary).
@@ -42,6 +43,8 @@ export type SidebarEntry = {
     params: Record<string, unknown>,
     existing: readonly Record<string, unknown>[],
   ) => Record<string, unknown>;
+  /** Whether two sets of params draw the same thing. Without it they must be equal. */
+  sameParams?: (a: Record<string, unknown>, b: Record<string, unknown>) => boolean;
 };
 
 const CATEGORIES: IndicatorCategory[] = [
@@ -212,6 +215,37 @@ export function createSidebar(
     return `${presetId}#${n}`;
   }
 
+  /** Turn the primary instance on or off; it stays off if its params are rejected. */
+  function setPrimary(id: string, active: boolean): void {
+    if (active) activeIds.add(id);
+    else activeIds.delete(id);
+    if (!callbacks.onToggle(id, active, getParams(id))) activeIds.delete(id);
+    renderList();
+    renderActiveBar();
+  }
+
+  /**
+   * The "+" button. While the row is off it turns the row on: a copy with the
+   * row's own params would look the same as the row once that is on too.
+   */
+  function addInstance(entry: SidebarEntry): void {
+    const own = getParams(entry.id);
+    const same = entry.sameParams ?? ((a, b) => JSON.stringify(a) === JSON.stringify(b));
+    const taken = [...extraInstances.values()].some(
+      (ex) => ex.presetId === entry.id && same(ex.params, own),
+    );
+    if (!activeIds.has(entry.id) && !taken) {
+      setPrimary(entry.id, true);
+      return;
+    }
+    const params = differentiateParams(entry, getParams(entry.id));
+    const snapshotName = nextExtraKey(entry.id);
+    const extra: ExtraInstance = { presetId: entry.id, snapshotName, params };
+    extraInstances.set(snapshotName, extra);
+    if (!callbacks.onAddExtra(extra)) extraInstances.delete(snapshotName);
+    renderActiveBar();
+  }
+
   /** Params for a new "+" instance that differ from every existing one. */
   function differentiateParams(
     entry: SidebarEntry,
@@ -352,7 +386,7 @@ export function createSidebar(
           addBtn.style.cssText =
             "font-size:14px;color:var(--text-muted);flex-shrink:0;padding:2px 6px;border:1px solid var(--border);border-radius:4px;line-height:1;";
           addBtn.textContent = "+";
-          addBtn.title = "Add another instance with the current parameters";
+          addBtn.title = "Add an instance";
           addBtn.addEventListener("mouseenter", () => {
             addBtn.style.color = "var(--accent)";
             addBtn.style.borderColor = "var(--accent)";
@@ -363,12 +397,7 @@ export function createSidebar(
           });
           addBtn.addEventListener("click", (e) => {
             e.stopPropagation();
-            const params = differentiateParams(entry, getParams(entry.id));
-            const snapshotName = nextExtraKey(entry.id);
-            const extra: ExtraInstance = { presetId: entry.id, snapshotName, params };
-            extraInstances.set(snapshotName, extra);
-            if (!callbacks.onAddExtra(extra)) extraInstances.delete(snapshotName);
-            renderActiveBar();
+            addInstance(entry);
           });
           row.appendChild(addBtn);
         }
@@ -392,19 +421,7 @@ export function createSidebar(
         }
 
         // Click to toggle
-        row.addEventListener("click", () => {
-          const nowActive = !activeIds.has(entry.id);
-          if (nowActive) {
-            activeIds.add(entry.id);
-          } else {
-            activeIds.delete(entry.id);
-          }
-          if (!callbacks.onToggle(entry.id, nowActive, getParams(entry.id))) {
-            activeIds.delete(entry.id);
-          }
-          renderList();
-          renderActiveBar();
-        });
+        row.addEventListener("click", () => setPrimary(entry.id, !activeIds.has(entry.id)));
 
         listEl.appendChild(row);
 
@@ -451,6 +468,14 @@ export function createSidebar(
           listEl.appendChild(paramBox);
         }
       }
+    }
+
+    if (!listEl.firstChild) {
+      const empty = document.createElement("div");
+      empty.style.cssText =
+        "padding:12px;color:var(--text-muted);overflow-wrap:anywhere;border-bottom:1px solid var(--border);";
+      empty.textContent = `No indicators match "${searchQuery}"`;
+      listEl.appendChild(empty);
     }
   }
 
@@ -538,12 +563,7 @@ export function createSidebar(
       renderActiveBar();
     },
     setPrimaryActive(id, active) {
-      if (activeIds.has(id) === active) return;
-      if (active) activeIds.add(id);
-      else activeIds.delete(id);
-      if (!callbacks.onToggle(id, active, getParams(id))) activeIds.delete(id);
-      renderList();
-      renderActiveBar();
+      if (activeIds.has(id) !== active) setPrimary(id, active);
     },
     addExtra(presetId, params) {
       const snapshotName = nextExtraKey(presetId);

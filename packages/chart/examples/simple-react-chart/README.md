@@ -17,7 +17,7 @@ pnpm dev
 The header has two tabs, one per API:
 
 - **Component** — `<TrendChart>` with declarative props (`src/App.tsx`)
-- **Hook** — `useTrendChart` with imperative effects (`src/HookDemo.tsx`): click the chart to place a horizontal line and watch the `drawingComplete` event
+- **Hook** — `useTrendChart` with imperative effects (`src/HookDemo.tsx`): click the chart to place a horizontal line and read its price from the `drawingComplete` event
 
 The Component tab shows:
 

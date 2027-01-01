@@ -9,6 +9,7 @@
 -->
 
 <script setup lang="ts">
+import type { Drawing } from "@trendcraft/chart";
 import { registerDrawingTools } from "@trendcraft/chart/features";
 import { useTrendChart } from "@trendcraft/chart/vue";
 import { sma } from "trendcraft";
@@ -31,7 +32,8 @@ const { containerRef, chart } = useTrendChart({
   features: [registerDrawingTools],
 });
 
-const lastEvent = ref("—");
+// The price of the placed line, from the drawingComplete event
+const linePrice = ref<number | null>(null);
 
 // Imperative hookups live here: drawing tool, live feed, custom plugins, etc.
 watchEffect((onCleanup) => {
@@ -40,8 +42,8 @@ watchEffect((onCleanup) => {
 
   c.setDrawingTool("hline");
 
-  const onDrawing = (d: unknown) => {
-    lastEvent.value = `drawingComplete ${JSON.stringify(d).slice(0, 80)}`;
+  const onDrawing = (d: Drawing) => {
+    if (d.type === "hline") linePrice.value = d.price;
   };
   c.on("drawingComplete", onDrawing);
 
@@ -55,8 +57,9 @@ watchEffect((onCleanup) => {
 <template>
   <div class="hook-demo">
     <div class="hook-demo-info">
-      useTrendChart demo — click the chart to place a horizontal line ·
-      <span class="muted">last:</span> {{ lastEvent }}
+      <!-- Both fit on one line on a phone, so the chart below stays in place -->
+      useTrendChart:
+      {{ linePrice === null ? "click to draw a line" : `line drawn at ${linePrice.toFixed(2)}` }}
     </div>
     <div ref="containerRef" style="flex: 1; min-height: 0" />
   </div>
