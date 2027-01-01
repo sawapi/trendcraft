@@ -312,9 +312,7 @@ export type StreamingCombinedCondition = {
  * Any streaming condition type
  */
 export type StreamingCondition =
-  | StreamingPresetCondition
-  | StreamingCombinedCondition
-  | StreamingConditionFn;
+  StreamingPresetCondition | StreamingCombinedCondition | StreamingConditionFn;
 
 // ============================================
 // Pipeline Types

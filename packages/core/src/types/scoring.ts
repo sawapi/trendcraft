@@ -146,12 +146,7 @@ export type ScoringConfig = {
  * Preset strategy names
  */
 export type ScoringPreset =
-  | "momentum"
-  | "meanReversion"
-  | "trendFollowing"
-  | "balanced"
-  | "aggressive"
-  | "conservative";
+  "momentum" | "meanReversion" | "trendFollowing" | "balanced" | "aggressive" | "conservative";
 
 // ============================================================================
 // Volatility Regime Types

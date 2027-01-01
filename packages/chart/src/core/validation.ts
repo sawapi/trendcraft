@@ -15,8 +15,7 @@ export type ShapeIssue = {
 };
 
 export type ShapeCheck<T> =
-  | { ok: true; value: T[]; issues?: ShapeIssue[] }
-  | { ok: false; reason: string };
+  { ok: true; value: T[]; issues?: ShapeIssue[] } | { ok: false; reason: string };
 
 export const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null;

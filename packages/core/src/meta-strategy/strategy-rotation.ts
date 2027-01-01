@@ -20,10 +20,7 @@ import { assertPeriod } from "../utils/validate-period";
 
 /** Metric used for ranking strategies */
 export type StrategyPerformanceMetric =
-  | "returnPercent"
-  | "sharpeRatio"
-  | "profitFactor"
-  | "winRate";
+  "returnPercent" | "sharpeRatio" | "profitFactor" | "winRate";
 
 const RANKING_METRICS = keywords<StrategyPerformanceMetric>()([
   "returnPercent",

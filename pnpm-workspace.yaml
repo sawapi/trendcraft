@@ -22,7 +22,7 @@ overrides:
   # from the newest version in the graph, ignoring the workspace root's range.
   # pnpm 11.18+ fixes that, so drop this entry after moving to it. Bump
   # together with engines.node and the root devDependency.
-  "@types/node": ^22.20.5
+  "@types/node": ^22.20.8
   # Advisories in transitive dev/build dependencies that the parents' own
   # ranges still allow (Dependabot cannot bump these). Drop an entry once its
   # parent requires a fixed version.

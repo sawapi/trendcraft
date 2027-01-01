@@ -199,14 +199,7 @@ export type ConditionParamSchema = Record<string, ParamDef>;
  * Condition category for organizing conditions in UI/docs
  */
 export type ConditionCategory =
-  | "trend"
-  | "momentum"
-  | "volume"
-  | "volatility"
-  | "pattern"
-  | "smc"
-  | "range"
-  | "fundamental";
+  "trend" | "momentum" | "volume" | "volatility" | "pattern" | "smc" | "range" | "fundamental";
 
 /**
  * Registry entry for a single condition
