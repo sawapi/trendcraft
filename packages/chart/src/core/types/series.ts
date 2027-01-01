@@ -6,14 +6,7 @@ import type { DataPoint } from "./fundamental";
 
 /** Built-in visual series types */
 export type BuiltinSeriesType =
-  | "line"
-  | "area"
-  | "histogram"
-  | "band"
-  | "cloud"
-  | "marker"
-  | "box"
-  | "heatmap";
+  "line" | "area" | "histogram" | "band" | "cloud" | "marker" | "box" | "heatmap";
 
 /** Visual series types (extensible via plugins) */
 export type SeriesType = BuiltinSeriesType | (string & {});

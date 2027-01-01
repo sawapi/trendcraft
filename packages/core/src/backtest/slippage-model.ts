@@ -45,10 +45,7 @@ export type CompositeSlippageModel = {
 
 /** Union of all slippage model types. */
 export type SlippageModel =
-  | FixedSlippageModel
-  | VolatilitySlippageModel
-  | VolumeSlippageModel
-  | CompositeSlippageModel;
+  FixedSlippageModel | VolatilitySlippageModel | VolumeSlippageModel | CompositeSlippageModel;
 
 // ============================================================================
 // Core calculation

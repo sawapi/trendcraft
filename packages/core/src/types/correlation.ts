@@ -13,11 +13,7 @@ export type CorrelationPoint = {
 
 /** Correlation regime */
 export type CorrelationRegime =
-  | "strong_positive"
-  | "positive"
-  | "neutral"
-  | "negative"
-  | "strong_negative";
+  "strong_positive" | "positive" | "neutral" | "negative" | "strong_negative";
 
 /** Correlation regime data point */
 export type CorrelationRegimePoint = {

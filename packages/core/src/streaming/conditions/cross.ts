@@ -36,8 +36,7 @@ import type { IndicatorSnapshot, StreamingPresetCondition } from "./types";
  * - `function` — custom extractor returning `number | null`
  */
 export type ValueExtractor =
-  | string
-  | ((snapshot: IndicatorSnapshot, candle: NormalizedCandle) => number | null);
+  string | ((snapshot: IndicatorSnapshot, candle: NormalizedCandle) => number | null);
 
 function toExtractorFn(
   v: ValueExtractor | number,

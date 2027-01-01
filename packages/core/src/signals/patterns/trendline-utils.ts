@@ -32,11 +32,7 @@ export interface TrendlineFit {
  * Classification of a trendline pair relationship
  */
 export type TrendlinePairType =
-  | "converging"
-  | "diverging"
-  | "parallel"
-  | "ascending"
-  | "descending";
+  "converging" | "diverging" | "parallel" | "ascending" | "descending";
 
 /**
  * Fit a trendline (OLS regression) to a set of swing points
