@@ -644,6 +644,15 @@ export function connectIndicators(
     const canStream = mode === "live" && !!preset.createFactory;
     const staticOnly = mode === "live" && !preset.createFactory;
 
+    // Compute initial data (backfill) from the connection-owned canonical
+    // view. In live mode this was already deduplicated against the live
+    // source's seed at construction; in static mode it's `options.candles`
+    // (or whatever the host last passed to `recompute()`). Done before the
+    // registration below: a preset may refuse its params here by throwing,
+    // and the live source must not keep an indicator that was never added.
+    const historyData =
+      _runningHistory.length > 0 ? computeData(preset, params, _runningHistory) : [];
+
     // Register on live source. The instance it makes is kept for the
     // values some indicators give ahead of the last bar (`future()`).
     const stream: NonNullable<ActiveEntry["stream"]> = {};
@@ -671,13 +680,6 @@ export function connectIndicators(
         );
       }
     }
-
-    // Compute initial data (backfill) from the connection-owned canonical
-    // view. In live mode this was already deduplicated against the live
-    // source's seed at construction; in static mode it's `options.candles`
-    // (or whatever the host last passed to `recompute()`).
-    const historyData =
-      _runningHistory.length > 0 ? computeData(preset, params, _runningHistory) : [];
 
     // Build series config. A computed series tagged with a label (e.g.
     // "SMA(20)") names itself; an untagged one falls back to the preset's

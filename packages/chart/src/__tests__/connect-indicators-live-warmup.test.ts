@@ -107,6 +107,30 @@ describe("connectIndicators after the live source has trimmed its history", () =
   });
 });
 
+describe("connectIndicators in live mode after add() throws", () => {
+  const candles = makeCandles(80);
+
+  it("leaves nothing on the live source, so the name can be used again", () => {
+    const live = createLiveCandle({});
+    for (const c of candles.slice(0, 60)) live.addCandle(c);
+    const chart = makeChart();
+    const conn = connectIndicators(chart, { presets: indicatorPresets, live });
+
+    // The batch MACD refuses a fast period above the slow one; the streaming
+    // one does not.
+    const refused = { snapshotName: "macd", fastPeriod: 30, slowPeriod: 26 };
+    expect(() => conn.add("macd", refused)).toThrow(/fast/i);
+    live.addCandle(candles[60]);
+    expect(live.snapshot).not.toHaveProperty("macd");
+    expect(conn.list()).toHaveLength(0);
+
+    conn.add("macd", { snapshotName: "macd" });
+    live.addCandle(candles[61]);
+    expect(live.snapshot).toHaveProperty("macd");
+    expect(seriesData(chart, /MACD/).at(-1)?.time).toBe(candles[61].time);
+  });
+});
+
 describe("connectIndicators warm-up bounds", () => {
   const candles = makeCandles(130);
 
