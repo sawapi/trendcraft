@@ -6508,7 +6508,7 @@ console.log('情報:', result.info);
 | `spikes` | `boolean \| SpikeDetectionOptions` | `true` | 価格スパイク検出 |
 | `volumeAnomalies` | `boolean \| VolumeAnomalyOptions` | `true` | 出来高異常検出 |
 | `stale` | `boolean \| StaleDetectionOptions` | `true` | データ停滞検出 |
-| `splits` | `boolean` | `false` | 株式分割ヒント検出 |
+| `splits` | `boolean \| StockSplit[]` | `false` | 分割の一覧を渡すと、データがまだ補正されていない分割を警告する。日足か、それより短い足が必要。`true` なら、一覧なしで分割らしい所を推測する |
 | `autoClean` | `boolean` | `false` | クリーニング済みデータを返す（重複除去＋ソート） |
 
 **検出オプション:**
@@ -6533,7 +6533,8 @@ console.log('情報:', result.info);
 | `spike` | warning | 閾値を超える1バー価格変動 |
 | `volume` | warning | 閾値を超えるZスコア |
 | `stale` | warning | 同一終値の連続 |
-| `split` | info | 一般的な分割比率に一致（1:2, 1:3等） |
+| `split` | warning | `splits` に一覧を渡したとき。一覧の分割の比率に近い跳びが価格に残っていて、補正されていない。分割の時刻の足と、その前後 1 本を見る。1 株が 1.25 株になる分割より小さいものは調べない |
+| `split` | info | `splits: true` のとき。始値が前の終値の 1.8 倍以上（または 1.8 分の 1 以下）で、売買代金はニュースのときのようには急増していない（直前 20 本の中央値の 50 倍以下）。比率は跳びの大きさを丸めたもの。20 株を 1 株にする併合が `~1:17` と出ることもある |
 
 検出結果の `index` は、時刻がすでにエポックミリ秒のとき（最初の有限な数値の時刻で判定）は入力上の位置です。時刻の変換が要るとき（秒、ISO 文字列）は時刻順に並べ替えてから検査し（時刻が不正な行は末尾）、`index` はその並び順での位置です。
 
@@ -6564,6 +6565,38 @@ if (validation && !validation.valid) {
   console.warn('データ品質に問題あり:', validation.errors);
 }
 ```
+
+### `adjustForSplits(candles, splits)`
+
+未補正のローソク足を、今の株数の単位にそろえる。補正しないと、分割は暴落に、併合は急騰に見え、その日をまたぐ指標やバックテストが狂う。分割ごとに、それより前の足の価格に `from / to`、出来高に `to / from` を掛ける。時刻順の新しいローソク足を返す。
+
+```typescript
+import { adjustForSplits, rsi, validateCandles } from 'trendcraft';
+import type { StockSplit } from 'trendcraft';
+
+const splits: StockSplit[] = [
+  { time: '2022-09-23', from: 20, to: 1 }, // 20 株を 1 株にする併合
+  { time: '2024-06-10', from: 1, to: 10 }, // 1 株を 10 株にする分割
+];
+
+const unadjusted = (data: typeof candles) =>
+  validateCandles(data, { splits }).warnings.filter((w) => w.category === 'split').length;
+
+unadjusted(candles); // 2: どちらの分割も補正されていない
+const adjusted = adjustForSplits(candles, splits);
+unadjusted(adjusted); // 0
+const momentum = rsi(adjusted, { period: 14 });
+```
+
+`StockSplit` は、何株（`from`）が何株（`to`）になったかを表す。比率を 1 つの数で書くと、向きがデータの提供元によって違うため。一覧はデータ提供元の corporate actions から取る。Polygon（Massive）では `split_from` と `split_to`、Alpaca では `old_rate` と `new_rate` にあたる。数が 1 つだけのときは、先に向きを確かめる。1 株が 2 株になる分割を `2` と書く提供元なら、`{ from: 1, to: 2 }` になる。
+
+- **未補正のデータだけに使う。** この関数は推測しないので、補正済みのデータは二重に補正される。同じ一覧を `validateCandles` に渡すと見分けられる。未補正のデータなら分割ごとに警告が出て、補正済みなら出ない。一部だけが報告されたときは、残りを確かめてから、渡すものを決める。補正済みの場合と、調べていない場合（1 株が 1.25 株になる分割より小さい、データの範囲の外）がある。
+- **日足か、それより短い足で確かめる。** 週足や月足では、跳びがたいてい 1 本の足の中に入り、見つけられない。
+- **警告の `time` が分割の `time` と違うとき**は、分割の時刻がずれている。警告には価格が跳んだ足の時刻が入るので、そちらを使う。
+- **`time`** は、新しい株数で取引が始まる時刻。ローソク足の `time` と同じ書き方ができる。日付だけなら 00:00 UTC になる。それが最後の古い足と最初の新しい足の間に入らないとき（東京の 0 時で記録した日足、時間外の足）は、新しい株数になった最初の足の時刻を渡す。
+- **渡した分割はすべて適用する。** 最後の足より後の分割も同じ。発表されただけでまだ起きていない分割は渡さない。
+- **足をまとめる前に補正する。** 分割のあった週の週足は、古い株数と新しい株数が混ざっている。
+- **出来高は丸めない。** 大きな併合のあとで 0 にならないようにするため。配当の補正はしない。
 
 ### 個別検出関数
 

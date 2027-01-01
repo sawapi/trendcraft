@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### Added — adjusting prices for stock splits
+
+`adjustForSplits(candles, splits)` puts unadjusted candles in today's shares:
+prices and volume before each split are scaled by its ratio. A split is given as
+`{ time, from, to }`, so a 1-for-20 reverse split is `from: 20, to: 1`. Data that
+is adjusted already must not go through it again, so `validateCandles` can now
+tell: pass it the same list as `splits`, and it warns about each split that
+daily or shorter bars are not adjusted for.
+
+### Changed — `detectSplitHints` finds more splits and raises fewer false alarms
+
+It now looks for an open at least 1.8 times above or below the previous close,
+instead of a close near one of ten ratios, and leaves out jumps that come with a
+surge in the money traded, as news does. On the unadjusted daily bars of 97 US
+stocks it found 139 of 156 splits with 46 false alarms; before, it found 33 with
+68. The ratio in the message is the size of the jump, rounded and marked `~`: the
+price also moves on the day of a split, so take the exact ratio from your data
+provider. The same goes for `validateCandles(candles, { splits: true })`.
+
 ## [0.11.0] - 2026-12-31
 
 Backtests now report what trading cost, and the experimental CandleFormer

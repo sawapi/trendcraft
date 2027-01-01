@@ -99,7 +99,11 @@ export type MtfBacktestOptions = BacktestOptions & {
   atrRisk?: AtrRiskOptions;
   /** Fundamental metrics (PER/PBR) for condition evaluation */
   fundamentals?: FundamentalMetrics[];
-  /** Validate input candle data before running backtest. Default: false */
+  /**
+   * Validate input candle data before running backtest. Default: false.
+   * Throws on errors only. Warnings, such as a split the data is not adjusted
+   * for, do not stop the run: see them with `validateCandles`.
+   */
   validateData?: boolean | ValidationOptions;
 };
 

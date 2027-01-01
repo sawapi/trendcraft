@@ -37,15 +37,8 @@ export function detectOhlcErrors(candles: NormalizedCandle[]): ValidationFinding
     const c = candles[i];
 
     let priceNonFinite = false;
-    const fields: Array<["time" | "open" | "high" | "low" | "close" | "volume", number]> = [
-      ["time", c.time],
-      ["open", c.open],
-      ["high", c.high],
-      ["low", c.low],
-      ["close", c.close],
-      ["volume", c.volume],
-    ];
-    for (const [name, value] of fields) {
+    for (const name of ["time", "open", "high", "low", "close", "volume"] as const) {
+      const value = c[name];
       if (!Number.isFinite(value)) {
         findings.push({
           severity: "error",

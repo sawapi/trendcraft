@@ -6579,7 +6579,7 @@ console.log('Info:', result.info);
 | `spikes` | `boolean \| SpikeDetectionOptions` | `true` | Detect price spikes |
 | `volumeAnomalies` | `boolean \| VolumeAnomalyOptions` | `true` | Detect volume anomalies |
 | `stale` | `boolean \| StaleDetectionOptions` | `true` | Detect stale/frozen data |
-| `splits` | `boolean` | `false` | Detect stock split hints |
+| `splits` | `boolean \| StockSplit[]` | `false` | With a list of the stock's splits, warn about each one the data is not adjusted for. Needs daily or shorter bars. With `true`, guess at splits without a list |
 | `autoClean` | `boolean` | `false` | Return cleaned candles (deduped, sorted) |
 
 **Detection options:**
@@ -6604,7 +6604,8 @@ console.log('Info:', result.info);
 | `spike` | warning | Single-bar price change exceeding threshold |
 | `volume` | warning | Volume z-score exceeding threshold |
 | `stale` | warning | Consecutive identical close prices |
-| `split` | info | Price ratio matches common split ratios (1:2, 1:3, etc.) |
+| `split` | warning | `splits` is a list: the price still jumps by about the ratio of a listed split, so the data is not adjusted for it. Looks at the bar at the split's time and the one on either side. Splits smaller than 5-for-4 are not checked |
+| `split` | info | `splits: true`: the bar opens at least 1.8 times above or below the previous close, without the surge in money traded that news brings (over 50 times the median of the 20 bars before). The ratio is the size of the jump, rounded: a 1-for-20 reverse split can show as `~1:17` |
 
 A finding's `index` is the row's position in the input when the times are already epoch milliseconds (judged from the first row with a finite numeric time). When the times need parsing (seconds, ISO strings), the rows are sorted by time first, with rows whose time is bad last, and `index` is the position in that sorted order.
 
@@ -6635,6 +6636,38 @@ if (validation && !validation.valid) {
   console.warn('Data quality issues:', validation.errors);
 }
 ```
+
+### `adjustForSplits(candles, splits)`
+
+Puts unadjusted candles in today's shares. Without it, a split looks like a crash, and a reverse split like a surge, to every indicator and backtest that reads across it. For each split, the prices of the bars before it are multiplied by `from / to` and their volume by `to / from`. Returns new candles in time order.
+
+```typescript
+import { adjustForSplits, rsi, validateCandles } from 'trendcraft';
+import type { StockSplit } from 'trendcraft';
+
+const splits: StockSplit[] = [
+  { time: '2022-09-23', from: 20, to: 1 }, // 1-for-20 reverse split
+  { time: '2024-06-10', from: 1, to: 10 }, // 10-for-1 split
+];
+
+const unadjusted = (data: typeof candles) =>
+  validateCandles(data, { splits }).warnings.filter((w) => w.category === 'split').length;
+
+unadjusted(candles); // 2: neither split is adjusted for
+const adjusted = adjustForSplits(candles, splits);
+unadjusted(adjusted); // 0
+const momentum = rsi(adjusted, { period: 14 });
+```
+
+A `StockSplit` says how many old shares (`from`) became how many new ones (`to`), because sources disagree on which way a single ratio goes. Take the list from your data provider's corporate actions: in Polygon (Massive) the fields are `split_from` and `split_to`, in Alpaca `old_rate` and `new_rate`. For a single number, check its direction first: where a 2-for-1 split is `2`, it is `{ from: 1, to: 2 }`.
+
+- **Unadjusted data only.** The function does not guess, so data that is adjusted already would be adjusted twice. `validateCandles` with the same list tells them apart: unadjusted data gives a warning for each split, adjusted data gives none. If only some splits are reported, look at the others before choosing what to pass: they may be adjusted for already, or not checked (smaller than 5-for-4, or outside the data).
+- **Check daily or shorter bars.** In weekly and monthly bars the jump is usually inside a bar, where the check does not see it.
+- **If a warning's `time` is not the split's `time`**, the split's is off: the warning has the bar where the price jumps. Use that one.
+- **`time`** is when the new share count starts trading, in any form a candle's `time` takes. A date alone is 00:00 UTC. Where that does not fall between the last old bar and the first new one (daily bars stamped at midnight in Tokyo, after-hours bars), pass the time of the first bar in new shares.
+- **Every split given is applied**, also one after the last candle. Leave out a split that is announced but has not happened.
+- **Adjust before resampling.** A weekly bar that holds a split mixes old and new shares.
+- **Volume is not rounded**, so that it does not become 0 after large reverse splits. Dividends are not adjusted for.
 
 ### Individual Detectors
 

@@ -423,6 +423,7 @@ Presets: `"momentum"`, `"meanReversion"`, `"trendFollowing"`, `"balanced"`, `"ag
 - `validateCandles(candles, opts?)` — Run all validation checks (gaps, duplicates, OHLC errors, spikes, volume anomalies)
 - `normalizeAndValidate(candles, opts?)` — Normalize + validate in one step
 - `detectGaps(candles, opts?)` / `detectDuplicates(candles)` / `detectOhlcErrors(candles)` / `detectPriceSpikes(candles, opts?)` / `detectSplitHints(candles)` — Individual detectors
+- `adjustForSplits(candles, [{ time, from, to }])` — Adjust unadjusted prices and volume for stock splits (`from` old shares became `to` new ones). Check first with `validateCandles(candles, { splits: list })`, which warns about splits the data is not adjusted for
 
 ### Screening
 - `screenStock(candles, criteria)` — Screen a single stock against conditions

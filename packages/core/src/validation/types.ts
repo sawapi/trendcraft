@@ -2,6 +2,7 @@
  * Data Quality Validation Types
  */
 
+import type { StockSplit } from "../core/split-adjustment";
 import type { NormalizedCandle } from "../types";
 
 /** Severity levels for validation findings */
@@ -55,8 +56,14 @@ export type ValidationOptions = {
   volumeAnomalies?: boolean | VolumeAnomalyOptions;
   /** Enable stale data detection (default: true) */
   stale?: boolean | StaleDetectionOptions;
-  /** Enable stock split hint detection (default: false) */
-  splits?: boolean;
+  /**
+   * Stock splits (default: false). With a list of the stock's splits, warns
+   * about each one the data is not adjusted for; the finding's `time` is the
+   * bar with the jump. Needs daily or shorter bars, and does not check splits
+   * smaller than 5-for-4. With `true`, guesses at splits without a list
+   * (`detectSplitHints`).
+   */
+  splits?: boolean | readonly StockSplit[];
   /** Auto-clean data (remove duplicates, sort by time) */
   autoClean?: boolean;
 };

@@ -230,6 +230,7 @@ export {
   normalizeTime,
 } from "./core/normalize";
 export { getPeriodStart, parseTimeframe, type ResampleOptions, resample } from "./core/resample";
+export { adjustForSplits, type StockSplit } from "./core/split-adjustment";
 // Statistics utilities
 export { kurtosis, median, normalCdf, percentile, quartiles, skewness } from "./core/statistics";
 export type { AnalysisResult } from "./core/trendcraft";
