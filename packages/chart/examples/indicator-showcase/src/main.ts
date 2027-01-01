@@ -33,10 +33,10 @@ import {
   resolveAnchoredVwapParams,
 } from "./anchored-vwap";
 import { generateIntradayCandles } from "./data-intraday";
+import type { SidebarEntry } from "./instances";
 import { createLivePanel, type LivePanelHandle, type Mode } from "./live-panel";
 import { createLiveSimulator, type SimulatorHandle } from "./live-simulator";
 import { createPluginsPanel, type PluginsPanelHandle } from "./plugins-panel";
-import type { SidebarEntry } from "./sidebar";
 import { createSidebar } from "./sidebar";
 import { createSignalsPanel, type RsiPaneProvider, type SignalsPanelHandle } from "./signals-panel";
 import { createSmaLineProvider } from "./sma-lines";
