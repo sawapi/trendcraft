@@ -1,7 +1,7 @@
 /**
  * Helpers for indicator parameters: the number inputs, the check that keeps
- * an out-of-range value from reaching the indicator, and distinct params
- * for repeated "+" instances.
+ * an out-of-range value from reaching the indicator, and the params to try
+ * for a "+" copy.
  */
 import type { ParamSchema } from "trendcraft";
 
@@ -38,28 +38,49 @@ export function createParamInput(p: ParamSchema, value: number): HTMLInputElemen
 }
 
 /**
- * When the user clicks "+" repeatedly without editing params, we'd end up
- * with identical overlapping instances. Auto-bump the first numeric param
- * until the resulting param tuple is not in `used` (the JSON of every
- * existing instance's params for this preset).
+ * Values to try in place of `start`, going up to the maximum and then down to
+ * the minimum: by half and by a third each time, or `fine`, a step at a time.
  */
-export function bumpUntilUnique(
+function* otherValues(p: ParamSchema, start: number, fine: boolean): Generator<number> {
+  const step = p.step ?? 1;
+  const min = p.min ?? step;
+  const max = p.max ?? Number.POSITIVE_INFINITY;
+  // Adding steps such as 0.02 leaves digits like 0.12000000000000001
+  const tidy = (value: number) => Number(value.toPrecision(12));
+  const jump = (size: number) => (fine ? step : Math.max(step, Math.round(size)));
+  let up = start;
+  for (let i = 0; i < 50; i++) {
+    up = tidy(up + jump(up / 2));
+    if (up > max) break;
+    yield up;
+  }
+  let down = start;
+  for (let i = 0; i < 50; i++) {
+    down = tidy(down - jump(down / 3));
+    if (down < min) break;
+    yield down;
+  }
+}
+
+/**
+ * Params to try for a "+" copy, best first: those given, then the same with
+ * one parameter changed, starting with the first. Those an instance already
+ * has are left out. The indicator can still reject some (a fast period not
+ * below the slow one), so the caller takes the first that it accepts.
+ */
+export function* copyParams(
   schemas: readonly ParamSchema[],
   params: Record<string, unknown>,
-  used: readonly string[],
-): Record<string, unknown> {
-  const schema = schemas.find((p) => typeof p.default === "number");
-  if (!schema) return params;
-  const key = schema.key;
-  const result = { ...params };
-  const step = typeof schema.step === "number" ? schema.step : 1;
-  const max = typeof schema.max === "number" ? schema.max : Number.POSITIVE_INFINITY;
-  for (let i = 0; i < 50; i++) {
-    if (!used.includes(JSON.stringify(result))) return result;
-    const cur = Number(result[key] ?? 0);
-    const next = cur + Math.max(step, Math.round(cur * 0.5));
-    if (next > max) break;
-    result[key] = next;
+  isUsed: (params: Record<string, unknown>) => boolean,
+): Generator<Record<string, unknown>> {
+  if (!isUsed(params)) yield params;
+  for (const fine of [false, true]) {
+    for (const schema of schemas) {
+      const start = Number(params[schema.key] ?? schema.default);
+      for (const value of otherValues(schema, start, fine)) {
+        const candidate = { ...params, [schema.key]: value };
+        if (!isUsed(candidate)) yield candidate;
+      }
+    }
   }
-  return result;
 }

@@ -147,24 +147,24 @@ function captureSelection(): Selection {
 // ============================================
 
 const sidebarAPI = createSidebar(sidebarEl, catalog, {
-  onToggle(id, active, params) {
+  onToggle(id, active, params, snapshotName) {
     // A manual change to RSI hands it back to the user (see rsiPane below).
     if (id === "rsi") rsiAddedBySignal = false;
     if (!active) {
-      conn.remove(id);
+      conn.remove(snapshotName);
       updateNotice();
       return true;
     }
-    // Force the primary's snapshotName = presetId so editing params
-    // later removes just this instance (not every SMA, etc.).
-    return tryAdd(id, { ...resolveParams(id, params), snapshotName: id });
+    // An explicit snapshotName, so editing params later
+    // removes just this instance (not every SMA, etc.).
+    return tryAdd(id, { ...resolveParams(id, params), snapshotName });
   },
-  onParamChange(id, params) {
+  onParamChange(id, params, snapshotName) {
     if (id === "rsi") rsiAddedBySignal = false;
     // Preserve the current color across the remove+add round-trip so
     // editing a period in the active-bar pill doesn't re-roll the palette
     // and hand the same instance a different color mid-session.
-    return replaceIndicator(id, id, params);
+    return replaceIndicator(id, snapshotName, params);
   },
   onAddExtra({ presetId, snapshotName, params, paletteColor }) {
     const overrides: Record<string, unknown> = { ...resolveParams(presetId, params), snapshotName };
@@ -172,9 +172,11 @@ const sidebarAPI = createSidebar(sidebarEl, catalog, {
     // apart; replaceIndicator keeps it across later param edits. A copy a
     // signal adds takes the palette's next colour like any other line.
     if (!paletteColor) {
-      overrides.series = { color: EXTRA_COLORS[extraColorIndex++ % EXTRA_COLORS.length] };
+      overrides.series = { color: EXTRA_COLORS[extraColorIndex % EXTRA_COLORS.length] };
     }
-    return tryAdd(presetId, overrides);
+    const added = tryAdd(presetId, overrides, true);
+    if (added && !paletteColor) extraColorIndex++;
+    return added;
   },
   onRemoveExtra(snapshotName) {
     // A manual change to a signal's SMA line hands it back to the user.
@@ -192,14 +194,18 @@ const sidebarAPI = createSidebar(sidebarEl, catalog, {
 const EXTRA_COLORS = ["#e91e63", "#26a69a", "#9c27b0", "#8bc34a", "#00bcd4", "#ffc107", "#3f51b5"];
 let extraColorIndex = 0;
 
-/** Add an indicator instance; false (with a console warning) if it throws. */
-function tryAdd(presetId: string, overrides: Record<string, unknown>): boolean {
+/** Add an indicator instance; false (with a console warning unless `quiet`) if it throws. */
+function tryAdd(presetId: string, overrides: Record<string, unknown>, quiet = false): boolean {
   try {
     conn.add(presetId, overrides);
     return true;
   } catch (err) {
-    conn.remove(overrides.snapshotName as string);
-    console.warn(`${presetId}: these params could not be applied`, err);
+    // In Live mode a rejected indicator may have been registered already, which
+    // would keep it running unseen and its name taken. (conn.remove would take
+    // the name of a row for the preset and remove every copy.)
+    const name = overrides.snapshotName as string;
+    if (!conn.get(name)) simulator?.live.removeIndicator?.(name);
+    if (!quiet) console.warn(`${presetId}: these params could not be applied`, err);
     return false;
   } finally {
     updateNotice();
@@ -252,7 +258,7 @@ const rsiPane: RsiPaneProvider = {
     if (existing) return existing.snapshotName;
     sidebarAPI.setPrimaryActive("rsi", true);
     rsiAddedBySignal = true;
-    return "rsi";
+    return conn.listByPreset("rsi")[0]?.snapshotName ?? "rsi";
   },
   release() {
     if (!rsiAddedBySignal) return;
@@ -555,11 +561,10 @@ window.__showcase = {
   },
   add(id, params = {}) {
     if (!conn) throw new Error("connection not ready");
-    // Mirror the sidebar's "primary instance" behavior: snapshotName is
-    // pinned to the preset id, so calling add() while one is already
-    // active replaces it (same as toggling params from the sidebar UI).
-    // Without this, connectIndicators rejects the duplicate snapshotName.
-    conn.remove(id);
+    // Named after the preset id, so a second add() replaces the first, or the
+    // sidebar row's instance unless that was a copy before. By handle:
+    // conn.remove(id) removes every copy when none has that name.
+    conn.get(id)?.remove();
     conn.add(id, { ...resolveParams(id, params), snapshotName: id });
     updateNotice();
   },

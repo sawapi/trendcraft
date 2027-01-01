@@ -8,6 +8,7 @@
 import type { IndicatorCategory } from "trendcraft";
 import { type ActiveBarItem, createActiveBar } from "./active-bar";
 import { createInstances, type SidebarCallbacks, type SidebarEntry } from "./instances";
+import { isValidParam } from "./param-input";
 import { createParamBox, createRow } from "./sidebar-row";
 
 const CATEGORIES: IndicatorCategory[] = [
@@ -222,9 +223,12 @@ export function createSidebar(
         params: instances.getParams(id),
         editableKey: editable?.key ?? null,
         onEdit: (newVal) => {
-          // An invalid value leaves the indicator as it was; redraw the pill
-          if (editable) instances.applyParam(entry, editable, newVal);
-          render();
+          // An invalid value leaves the indicator as it was; redraw the pill only
+          if (editable && isValidParam(editable, newVal)) {
+            instances.applyParam(entry, editable, newVal);
+            renderList();
+          }
+          renderActiveBar();
         },
         onRemove: () => setPrimary(id, false),
       });

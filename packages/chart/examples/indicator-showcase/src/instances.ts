@@ -3,8 +3,8 @@
  * parameters, and the copies. The sidebar draws this state and the callbacks
  * put it on the chart.
  *
- * - Primary instance: the row itself. Its snapshotName matches the preset's
- *   own default (e.g. `"sma20"`).
+ * - Primary instance: the row itself. Its snapshotName is the preset id, or
+ *   that of the copy the row took over (see `setPrimary`).
  * - Extra instances: created via the "+" button next to each row (while the
  *   row is off, "+" turns it on instead, unless a copy has its params). Each extra
  *   gets an auto-generated snapshotName (`${presetId}#${n}`) so the chart can
@@ -13,7 +13,7 @@
  */
 
 import type { IndicatorCategory, ParamSchema } from "trendcraft";
-import { bumpUntilUnique, isValidParam } from "./param-input";
+import { copyParams, isValidParam } from "./param-input";
 
 /** Sidebar entry derived from IndicatorPreset */
 export type SidebarEntry = {
@@ -33,8 +33,7 @@ export type SidebarEntry = {
   hint?: (params: Record<string, unknown>) => string;
   /**
    * Params for a new "+" copy, from the form's params and those of the
-   * instances already on. Without it the first number is bumped until the
-   * params differ from every instance's.
+   * instances already on. Without it `copyParams` picks them.
    */
   extraParams?: (
     params: Record<string, unknown>,
@@ -62,11 +61,19 @@ export type ExtraInstance = {
  * not below the slow one), and the sidebar puts its own state back.
  */
 export type SidebarCallbacks = {
-  /** Toggle the primary (default-snapshotName) instance for this preset. */
-  onToggle: (id: string, active: boolean, params: Record<string, unknown>) => boolean;
+  /** Toggle the primary instance for this preset. */
+  onToggle: (
+    id: string,
+    active: boolean,
+    params: Record<string, unknown>,
+    snapshotName: string,
+  ) => boolean;
   /** Change params for the primary instance (only fires if active). */
-  onParamChange: (id: string, params: Record<string, unknown>) => boolean;
-  /** Add an extra instance with an explicit snapshotName. */
+  onParamChange: (id: string, params: Record<string, unknown>, snapshotName: string) => boolean;
+  /**
+   * Add an extra instance with an explicit snapshotName. "+" tries several
+   * params until one is accepted, so a rejection is not reported here.
+   */
   onAddExtra: (extra: ExtraInstance) => boolean;
   /** Remove an extra instance by its snapshotName. */
   onRemoveExtra: (snapshotName: string) => void;
@@ -81,6 +88,12 @@ export function createInstances(catalog: readonly SidebarEntry[], callbacks: Sid
   const currentParams = new Map<string, Record<string, unknown>>();
   const extraInstances = new Map<string, ExtraInstance>();
   const extraCounters = new Map<string, number>();
+  /**
+   * snapshotNames of the primary instances that were copies before. Kept while
+   * the row is off, as a signal may be drawing on the pane of that name.
+   */
+  const adoptedNames = new Map<string, string>();
+  const primaryName = (id: string) => adoptedNames.get(id) ?? id;
 
   // Initialize default params
   for (const entry of catalog) {
@@ -101,50 +114,63 @@ export function createInstances(catalog: readonly SidebarEntry[], callbacks: Sid
     return `${presetId}#${n}`;
   }
 
-  /** Turn the primary instance on or off; it stays off if its params are rejected. */
+  const equalParams = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+    JSON.stringify(a) === JSON.stringify(b);
+
+  /**
+   * Turn the primary instance on or off; it stays off if its params are
+   * rejected. If a copy has the same params the row takes that copy over as
+   * it is, so that the line is not drawn twice.
+   */
   function setPrimary(id: string, active: boolean): void {
-    if (active) activeIds.add(id);
-    else activeIds.delete(id);
-    if (!callbacks.onToggle(id, active, getParams(id))) activeIds.delete(id);
+    if (!active) {
+      activeIds.delete(id);
+      callbacks.onToggle(id, false, getParams(id), primaryName(id));
+      return;
+    }
+    const copy = [...extraInstances.values()].find(
+      (ex) => ex.presetId === id && equalParams(ex.params, getParams(id)),
+    );
+    if (copy) {
+      extraInstances.delete(copy.snapshotName);
+      adoptedNames.set(id, copy.snapshotName);
+      activeIds.add(id);
+    } else if (callbacks.onToggle(id, true, getParams(id), primaryName(id))) {
+      activeIds.add(id);
+    }
   }
 
   /**
-   * The "+" button. While the row is off it turns the row on: a copy with the
-   * row's own params would look the same as the row once that is on too.
+   * The "+" button. While the row is off it turns the row on, unless a copy
+   * has the row's params. Otherwise it adds a copy with params of its own.
    */
   function addInstance(entry: SidebarEntry): void {
-    const own = getParams(entry.id);
-    const same = entry.sameParams ?? ((a, b) => JSON.stringify(a) === JSON.stringify(b));
-    const taken = [...extraInstances.values()].some(
-      (ex) => ex.presetId === entry.id && same(ex.params, own),
-    );
-    if (!activeIds.has(entry.id) && !taken) {
+    const params = getParams(entry.id);
+    const existing = [...extraInstances.values()]
+      .filter((ex) => ex.presetId === entry.id)
+      .map((ex) => ex.params);
+    const same = entry.sameParams ?? equalParams;
+    if (!activeIds.has(entry.id) && !existing.some((p) => same(p, params))) {
       setPrimary(entry.id, true);
       return;
     }
-    const params = differentiateParams(entry, getParams(entry.id));
-    const snapshotName = nextExtraKey(entry.id);
-    const extra: ExtraInstance = { presetId: entry.id, snapshotName, params };
-    extraInstances.set(snapshotName, extra);
-    if (!callbacks.onAddExtra(extra)) extraInstances.delete(snapshotName);
+    if (activeIds.has(entry.id)) existing.push(params);
+    const used = new Set(existing.map((p) => JSON.stringify(p)));
+    const candidates = entry.extraParams
+      ? [entry.extraParams(params, existing)]
+      : copyParams(entry.params, params, (p) => used.has(JSON.stringify(p)));
+    for (const candidate of candidates)
+      if (addCopy({ presetId: entry.id, params: candidate })) return;
+    console.warn(`${entry.id}: found no params to add another copy with`);
   }
 
-  /** Params for a new "+" instance that differ from every existing one. */
-  function differentiateParams(
-    entry: SidebarEntry,
-    params: Record<string, unknown>,
-  ): Record<string, unknown> {
-    const existing: Record<string, unknown>[] = [];
-    if (activeIds.has(entry.id)) existing.push(getParams(entry.id));
-    for (const ex of extraInstances.values()) {
-      if (ex.presetId === entry.id) existing.push(ex.params);
-    }
-    if (entry.extraParams) return entry.extraParams(params, existing);
-    return bumpUntilUnique(
-      entry.params,
-      params,
-      existing.map((p) => JSON.stringify(p)),
-    );
+  /** Add a copy; its snapshotName, or null if its params are rejected. */
+  function addCopy(copy: Omit<ExtraInstance, "snapshotName">): string | null {
+    const snapshotName = nextExtraKey(copy.presetId);
+    const extra: ExtraInstance = { ...copy, snapshotName };
+    if (!callbacks.onAddExtra(extra)) return null;
+    extraInstances.set(snapshotName, extra);
+    return snapshotName;
   }
 
   /**
@@ -157,7 +183,7 @@ export function createInstances(catalog: readonly SidebarEntry[], callbacks: Sid
     const previous = paramMap[p.key];
     paramMap[p.key] = val;
     if (!activeIds.has(entry.id)) return true;
-    if (callbacks.onParamChange(entry.id, getParams(entry.id))) return true;
+    if (callbacks.onParamChange(entry.id, getParams(entry.id), primaryName(entry.id))) return true;
     // Rejected by the indicator: keep the values it still runs with
     paramMap[p.key] = previous;
     return false;
@@ -173,12 +199,7 @@ export function createInstances(catalog: readonly SidebarEntry[], callbacks: Sid
 
   /** Add a copy with exactly these params; its snapshotName, or null if rejected. */
   function addExtra(presetId: string, params: Record<string, unknown>): string | null {
-    const snapshotName = nextExtraKey(presetId);
-    const extra: ExtraInstance = { presetId, snapshotName, params, paletteColor: true };
-    extraInstances.set(snapshotName, extra);
-    if (callbacks.onAddExtra(extra)) return snapshotName;
-    extraInstances.delete(snapshotName);
-    return null;
+    return addCopy({ presetId, params, paletteColor: true });
   }
 
   function removeExtra(snapshotName: string): void {

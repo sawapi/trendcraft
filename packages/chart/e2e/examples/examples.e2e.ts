@@ -394,6 +394,144 @@ test("indicator-showcase search and copies", async ({ page }) => {
   await expect.poll(() => legend(page)).toEqual(["SMA(30)", "SMA(5)", "SMA(25)"]);
   await add.click();
   await expect.poll(() => legend(page)).toEqual(["SMA(30)", "SMA(5)", "SMA(25)", "SMA(8)"]);
+
+  // A row turned on takes over the copy with its params.
+  await name.click();
+  await expect
+    .poll(async () => (await legend(page)).sort())
+    .toEqual(["SMA(25)", "SMA(30)", "SMA(5)", "SMA(8)"]);
+  // The line is the user's now, so it outlives the signal.
+  await sidebar.getByText("MA Cross (5/25)").click();
+  await expect
+    .poll(async () => (await legend(page)).sort())
+    .toEqual(["SMA(30)", "SMA(5)", "SMA(8)"]);
+  await name.click();
+  await expect.poll(async () => (await legend(page)).sort()).toEqual(["SMA(30)", "SMA(8)"]);
+  await name.click();
+  await name.click();
+  await expect.poll(async () => (await legend(page)).sort()).toEqual(["SMA(30)", "SMA(8)"]);
+
+  // An invalid value in a pill does not swallow the click that ends the edit.
+  await name.click();
+  await page.getByTitle("Click to edit").first().click();
+  await page.locator("#sidebar input[type=number]").last().fill("-3");
+  await name.click();
+  await expect.poll(async () => (await legend(page)).sort()).toEqual(["SMA(30)", "SMA(8)"]);
+});
+
+test("indicator-showcase keeps the RSI pane of a copy that the row takes over", async ({
+  page,
+}) => {
+  await open(page, "indicator-showcase");
+  await page.getByPlaceholder("Search indicators...").fill("Relative Strength Index");
+  const sidebar = page.locator("#sidebar");
+  await expect(sidebar.getByText("Simple Moving Average")).toHaveCount(0);
+  const row = sidebar.getByText("Relative Strength Index", { exact: true });
+  const add = sidebar.getByText("+", { exact: true }).first();
+  await add.click();
+  await add.click();
+  await row.click();
+  await expect.poll(() => legend(page)).toEqual(["RSI(21)"]);
+  await sidebar.getByText("RSI Divergence").click();
+  await sidebar.getByText("▾", { exact: true }).first().click();
+  await sidebar.getByRole("spinbutton").first().fill("21");
+  await sidebar.getByRole("spinbutton").first().press("Enter");
+  await keepAtRest(page);
+  // The chart, with the signal's marks on the RSI pane, stays as it is.
+  await row.click();
+  await expect(page.getByText("1 active")).toBeVisible();
+  await frames(page, 5);
+  expect(await changed(page)).toBe(0);
+  await expect.poll(() => legend(page)).toEqual(["RSI(21)"]);
+  // Nor are the marks lost when the row goes off and on again.
+  await row.click();
+  await expect.poll(() => legend(page)).toEqual([]);
+  await row.click();
+  await expect.poll(() => legend(page)).toEqual(["RSI(21)"]);
+  const names = () =>
+    page.evaluate(() => {
+      const showcase = window as unknown as { __showcase: { list(): string[] } };
+      return showcase.__showcase.list();
+    });
+  // The signal draws on the pane of this name.
+  expect(await names()).toEqual(["rsi#2"]);
+  // An edit changes that line and adds no other.
+  await sidebar.getByRole("spinbutton").first().fill("9");
+  await sidebar.getByRole("spinbutton").first().press("Enter");
+  await expect.poll(() => legend(page)).toEqual(["RSI(9)"]);
+  expect(await names()).toEqual(["rsi#2"]);
+});
+
+test("indicator-showcase leaves nothing behind of a rejected indicator", async ({ page }) => {
+  await open(page, "indicator-showcase");
+  await page.getByPlaceholder("Search indicators...").fill("Convergence Divergence");
+  const sidebar = page.locator("#sidebar");
+  await expect(sidebar.getByText("Simple Moving Average")).toHaveCount(0);
+  const row = sidebar.getByText("Moving Average Convergence Divergence", { exact: true });
+  const add = sidebar.getByText("+", { exact: true });
+  const fast = sidebar.getByRole("spinbutton").first();
+  const setFast = async (value: string) => {
+    await fast.fill(value);
+    await fast.press("Enter");
+  };
+  const before = ["MACD(12, 26, 9)", "MACD(18, 26, 9)", "MACD(8, 26, 9)"];
+  await page.getByRole("button", { name: "Live", exact: true }).click();
+  for (let i = 0; i < 3; i++) await add.click();
+  await expect.poll(() => legend(page)).toEqual(before);
+
+  // Refused while the row is on: it stays as it was, and so do the copies.
+  await sidebar.getByText("▾", { exact: true }).click();
+  await setFast("30");
+  await expect(fast).toHaveValue("12");
+  await expect.poll(async () => (await legend(page)).sort()).toEqual(before);
+
+  // Refused when the row is turned on: the copies stay.
+  await row.click();
+  await setFast("30");
+  await row.click();
+  await expect.poll(() => legend(page)).toEqual(before.slice(1));
+  await setFast("12");
+  await row.click();
+  await expect.poll(async () => (await legend(page)).sort()).toEqual(before);
+
+  const refused = problems.splice(0);
+  expect(refused).toHaveLength(2);
+  for (const text of refused) expect(text).toContain("macd: these params could not be applied");
+});
+
+test("indicator-showcase adds a new copy on every +", async ({ page }) => {
+  await open(page, "indicator-showcase");
+  const sidebar = page.locator("#sidebar");
+  const instances = () =>
+    page.evaluate(() => {
+      type Handle = { presetId: string; params: object };
+      const showcase = window as unknown as { __showcase: { conn: { list(): Handle[] } } };
+      return showcase.__showcase.conn.list().map((h) => h.presetId + JSON.stringify(h.params));
+    });
+  const copies = 6;
+  let expected = 0;
+  // MACD and the Awesome Oscillator reject a fast period that is not below
+  // the slow one; TSI and STC soon reach the largest value of their first field.
+  // Steps of 0.01 (Parabolic SAR) add up to long decimals, and Williams
+  // Fractals has only ten values in all.
+  for (const name of [
+    "Moving Average Convergence Divergence",
+    "Awesome Oscillator",
+    "True Strength Index",
+    "Schaff Trend Cycle",
+    "Parabolic SAR",
+    "Williams Fractals",
+  ]) {
+    await page.getByPlaceholder("Search indicators...").fill(name);
+    await expect(sidebar.getByText(name, { exact: true }).first()).toBeVisible();
+    await expect(sidebar.getByText("+", { exact: true })).toHaveCount(1);
+    for (let i = 0; i < copies; i++) await sidebar.getByText("+", { exact: true }).click();
+    expected += copies;
+    const list = await instances();
+    expect(list, name).toHaveLength(expected);
+    expect(new Set(list).size, name).toBe(expected);
+    expect(list.join(), name).not.toMatch(/\d\.\d{6}/);
+  }
 });
 
 test("indicator-showcase copies of Anchored VWAP", async ({ page }) => {
@@ -419,6 +557,15 @@ test("indicator-showcase copies of Anchored VWAP", async ({ page }) => {
   });
   expect(anchors).toHaveLength(2);
   expect(anchors[0]).not.toBe(anchors[1]);
+
+  // Turning the row on there keeps the copies that are apart on daily data.
+  const pills = sidebar.getByTitle("Click to edit");
+  const bars = async () => (await pills.allTextContents()).sort();
+  const before = await bars();
+  await row.click();
+  await expect(pills).toHaveCount(3);
+  await row.click();
+  expect(await bars()).toEqual(before);
 });
 
 test("indicator-showcase keeps a hidden series hidden when its period changes", async ({
