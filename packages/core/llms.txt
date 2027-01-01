@@ -527,6 +527,7 @@ const aligned = alignSeries(closedWeeklySma, dailySma);
 - `analyzePair(seriesA, seriesB, opts?)` — Full pairs analysis (cointegration, spread, mean reversion, signals); signals only with `hedgeRatioWindow` (rolling, no look-ahead), else `signals` is empty
 - `adfTest(series, maxLag?)` — Augmented Dickey-Fuller stationarity test
 - `calculateSpread(seriesY, seriesX, hedgeRatio, intercept, times, opts?)` — Spread and z-score calculation
+- `blendCandles(parts, opts?)` — Candles of a ratio, spread or basket from `{ candles, weight }[]`; open and close calculated, high and low estimated (`highLow`), `volume` 0. Parts must trade at the same hours
 - `analyzeMeanReversion(spreads, maxHalfLife?)` — Half-life and Hurst exponent of the spread (H < 0.5 mean-reverting)
 - `olsRegression(x, y)` — OLS regression
 

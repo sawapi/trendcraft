@@ -7228,6 +7228,49 @@ Calculate spread and z-scores between two price series given a hedge ratio. With
 
 **Returns:** `SpreadPoint[]` with `time`, `spread`, `zScore`, `mean`, `stdDev`.
 
+### `blendCandles(parts, options?)`
+
+Build candles of a ratio, a spread or a basket from the candles of its parts.
+
+**Use it only for parts that trade at the same hours.** Otherwise the range comes out wrong, and nothing in the input shows it. The ratio of a Tokyo and a New York stock that move alike is the worst case: its candles are far too narrow.
+
+```typescript
+import { atr, blendCandles } from "trendcraft";
+
+// Ratio: one part divided by the other
+const ratio = blendCandles([
+  { candles: nasdaqCandles, weight: 1 },
+  { candles: sp500Candles, weight: -1 },
+]);
+atr(ratio, { period: 14 });
+
+// Spread with a hedge ratio, in price units
+const spread = blendCandles(
+  [
+    { candles: brentCandles, weight: 1 },
+    { candles: wtiCandles, weight: -0.9 },
+  ],
+  { mode: "sum" },
+);
+```
+
+| Parameter | Type | Default | Description |
+|--------|------|---------|-------------|
+| `parts` | `BlendPart[]` | | Two or more `{ candles, weight }`. In `"product"` the weight is an exponent (`1` and `-1` for a ratio), in `"sum"` a multiplier (`1` and `-hedgeRatio` for a spread). Not 0 |
+| `mode` | `"product" \| "sum"` | `"product"` | Multiply the parts, or add them. `"product"` throws on a price of 0 or below |
+
+**Returns:** `BlendCandle[]`, a candle with one more field, `highLow`. It can go to `chart.setCandles` and to any indicator that takes candles.
+
+- **Open and close are calculated, high and low are estimates.** The parts do not reach their highs at the same moment, so the high of a ratio cannot be calculated from two bars. Dividing high by high makes the range too narrow for a ratio and too wide for a product. `blendCandles` estimates the range from the ranges of the parts and how closely they moved together over the last 40 bars. On daily candles of 32 ratios, spreads and currency crosses whose real candles were known, ATR(14) was 4 to 7% off on average, and 3 to 14% for a single one; it is least exact when the parts move almost alike. Single stocks and crypto were not measured.
+- **High and low differ from a chart that divides high by high.** Open and close are the same.
+- **Do not read from them whether a price was reached on one bar.** In a backtest, fixed stops and targets of the default `slTpMode: "close-only"` do not use them. Trailing stops, ATR stops, MFE/MAE, limit and stop orders and `slTpMode: "intraday"` do. `runBacktest` does not open a trade at a price of 0 or below, so do not backtest a spread that crosses zero.
+- `highLow` is `"estimated"`, or `"body"` on the first five candles, where high and low only span open and close. `resample` drops the field.
+- `volume` is always 0, so volume indicators say nothing here. `mfi` reads 50.
+- The parts are joined on `time`, and only bars present in all of them are used. Daily bars stamped at different times of day share none, and the result is empty.
+- A wrong high or low in a part widens that one bar; a wrong close also changes the 40 bars after it. `validateCandles` does not report a wick that is too long, so check the parts for one first.
+- **Finer bars give closer candles.** With 15-minute or hourly bars of the parts, blend those and pass the result to `resample`.
+- For live candles, compute the blended price on every tick and pass it to `createCandleAggregator` with a volume of 0. Estimating a bar that is still forming gives a high that can come down again.
+
 ### `analyzeMeanReversion(spreads, maxHalfLife?)`
 
 Analyze mean reversion properties using the AR(1) half-life and the Hurst exponent of the spread.

@@ -1301,11 +1301,13 @@ export {
   equityCurveHealth,
   rotateStrategies,
 } from "./meta-strategy";
+export type { BlendCandle, BlendCandlesOptions, BlendPart } from "./pairs";
 // Pairs Trading / Cointegration
 export {
   adfTest,
   analyzeMeanReversion,
   analyzePair,
+  blendCandles,
   calculateSpread,
   olsRegression,
 } from "./pairs";

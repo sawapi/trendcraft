@@ -1827,7 +1827,20 @@ const mr = analyzeMeanReversion(spread.map(p => p.spread)); // { halfLife, lambd
 // halfLife: -ln2/ln|lambda| for 0 < |lambda| < 1 (negative lambda included), 0 for lambda = 0; confidenceFactor is clamped to [0, 1]
 ```
 
-Types: `PairsAnalysisResult`, `SpreadPoint`, `PairsSignal`, `MeanReversionResult`.
+```typescript
+import { blendCandles } from 'trendcraft';
+
+// Candles of a ratio (weights are exponents); { mode: "sum" } adds the parts (weights are multipliers, e.g. 1 and -hedgeRatio)
+const ratio = blendCandles([
+  { candles: nasdaqCandles, weight: 1 },
+  { candles: sp500Candles, weight: -1 },
+]);
+// BlendCandle: a candle with highLow: "estimated" | "body" (first five bars); volume is always 0
+// open and close are calculated; high and low are estimates, so do not test on them whether a price was reached
+// parts must trade at the same hours; they are joined on time
+```
+
+Types: `PairsAnalysisResult`, `SpreadPoint`, `PairsSignal`, `MeanReversionResult`, `BlendCandle`, `BlendPart`, `BlendCandlesOptions`.
 
 ## Cross-Asset Correlation
 

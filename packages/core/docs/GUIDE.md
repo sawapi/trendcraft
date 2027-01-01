@@ -20,6 +20,7 @@ A practical guide to understanding technical indicators and trading signals.
 - [Volume Indicators](#volume-indicators)
 - [Advanced Volume Analysis](#advanced-volume-analysis)
 - [Relative Strength (RS)](#relative-strength-rs)
+- [Ratio and Spread Candles](#ratio-and-spread-candles)
 - [Price Patterns](#price-patterns)
 - [Multi-Timeframe (MTF) Analysis](#multi-timeframe-mtf-analysis)
 - [Range-Bound Detection](#range-bound-detection)
@@ -1017,6 +1018,47 @@ runBacktest(candles, entry, exit, {
   benchmark: sp500Candles,
 });
 ```
+
+---
+
+## Ratio and Spread Candles
+
+### What is it?
+
+A ratio chart divides one instrument by another (Nasdaq 100 / S&P 500, gold / silver) and shows which of the two is leading. A spread subtracts one from the other. `blendCandles` builds the candles of both, and of a basket of several instruments.
+
+### Basic Usage
+
+```typescript
+import { atr, blendCandles, supertrend } from 'trendcraft';
+
+const ratio = blendCandles([
+  { candles: nasdaqCandles, weight: 1 },
+  { candles: sp500Candles, weight: -1 },
+]);
+
+const range = atr(ratio, { period: 14 });
+const trend = supertrend(ratio);
+```
+
+For a spread, pass `{ mode: "sum" }` and the weights `1` and `-hedgeRatio`.
+
+### How to Read
+
+| Part of the candle | Where it comes from |
+|--------------------|---------------------|
+| Open and close | Calculated from the two instruments |
+| High and low | Estimated. The two do not reach their highs at the same moment, so two bars do not say what the high of the ratio was |
+
+### Tips
+
+- Pass the candles to `chart.setCandles` of `@trendcraft/chart` to draw them.
+- Good for the shape of the chart, ATR and Supertrend. Not for checking whether a price was reached on one day.
+- Use it only for instruments that trade at the same hours.
+- Indicators that only need closes (moving averages, RSI, Bollinger Bands) are not affected by the estimate.
+- With hourly or 15-minute bars, blend those and `resample` the result: it comes closer to the real candles.
+
+See [`blendCandles`](./API.md#blendcandlesparts-options) for all the limits.
 
 ---
 

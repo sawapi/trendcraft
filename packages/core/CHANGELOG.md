@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Added — candles of a ratio, a spread or a basket
+
+`blendCandles` builds candles from the candles of two or more instruments, for a
+ratio chart such as Nasdaq 100 / S&P 500 or a spread with a hedge ratio. Until
+now nothing in the library made such candles, and dividing high by high by hand
+gives an ATR that is off by tens of percent, because the parts do not reach
+their highs at the same moment.
+
+- Open and close are calculated. High and low are estimated from the ranges of
+  the parts and how closely they move together, and every candle says so in
+  `highLow`.
+- Use it for parts that trade at the same hours. `volume` is always 0.
+- The types are exported as `BlendPart`, `BlendCandlesOptions` and
+  `BlendCandle`. Nothing else changes.
+
 ## [0.11.0] - 2026-12-31
 
 Backtests now report what trading cost, and the experimental CandleFormer
