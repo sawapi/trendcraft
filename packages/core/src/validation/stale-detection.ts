@@ -31,35 +31,22 @@ export function detectStaleData(
   const findings: ValidationFinding[] = [];
 
   let streakStart = 0;
-  let streakCount = 1;
 
-  for (let i = 1; i < candles.length; i++) {
-    if (candles[i].close === candles[i - 1].close) {
-      streakCount++;
-    } else {
-      if (streakCount >= minConsecutive) {
-        findings.push({
-          severity: "warning",
-          category: "stale",
-          message: `Stale data: ${streakCount} consecutive bars with close=${candles[streakStart].close} from index ${streakStart} to ${i - 1}`,
-          index: streakStart,
-          time: candles[streakStart].time,
-        });
-      }
-      streakStart = i;
-      streakCount = 1;
+  // One step past the end, to close the last streak
+  for (let i = 1; i <= candles.length; i++) {
+    const { close, time } = candles[streakStart];
+    if (i < candles.length && candles[i].close === close) continue;
+    const streakCount = i - streakStart;
+    if (streakCount >= minConsecutive) {
+      findings.push({
+        severity: "warning",
+        category: "stale",
+        message: `Stale data: ${streakCount} consecutive bars with close=${close} from index ${streakStart} to ${i - 1}`,
+        index: streakStart,
+        time,
+      });
     }
-  }
-
-  // Check final streak
-  if (streakCount >= minConsecutive) {
-    findings.push({
-      severity: "warning",
-      category: "stale",
-      message: `Stale data: ${streakCount} consecutive bars with close=${candles[streakStart].close} from index ${streakStart} to ${candles.length - 1}`,
-      index: streakStart,
-      time: candles[streakStart].time,
-    });
+    streakStart = i;
   }
 
   return findings;

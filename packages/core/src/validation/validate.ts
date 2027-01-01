@@ -10,17 +10,9 @@ import type { Candle, NormalizedCandle } from "../types";
 import { detectDuplicates, removeDuplicates } from "./duplicate-detection";
 import { detectGaps } from "./gap-detection";
 import { detectOhlcErrors, detectPriceSpikes, detectVolumeAnomalies } from "./outlier-detection";
-import { detectSplitHints } from "./split-detection";
+import { detectSplitHints, detectUnadjustedSplits } from "./split-detection";
 import { detectStaleData } from "./stale-detection";
-import type {
-  GapDetectionOptions,
-  SpikeDetectionOptions,
-  StaleDetectionOptions,
-  ValidationFinding,
-  ValidationOptions,
-  ValidationResult,
-  VolumeAnomalyOptions,
-} from "./types";
+import type { ValidationFinding, ValidationOptions, ValidationResult } from "./types";
 
 /**
  * The candles to check, with times in epoch milliseconds. Unchecked: a
@@ -74,6 +66,10 @@ function detectOutOfOrder(candles: NormalizedCandle[]): ValidationFinding[] {
   return findings;
 }
 
+/** The settings of a check that is given as `true` or as its settings. */
+const detail = <T extends object>(option: boolean | T | undefined): T | undefined =>
+  typeof option === "object" ? option : undefined;
+
 /**
  * Validate candle data quality
  *
@@ -102,65 +98,32 @@ export function validateCandles(
   const opts: ValidationOptions = options ?? {};
   const findings: ValidationFinding[] = [];
 
-  // Duplicate detection (default: true)
-  if (opts.duplicates !== false) {
-    findings.push(...detectDuplicates(normalized));
-  }
-
-  // Time order (default: true)
-  if (opts.order !== false) {
-    findings.push(...detectOutOfOrder(normalized));
-  }
-
-  // Gap detection (default: true)
-  if (opts.gaps !== false) {
-    const gapOpts: GapDetectionOptions | undefined =
-      typeof opts.gaps === "object" ? opts.gaps : undefined;
-    findings.push(...detectGaps(normalized, gapOpts));
-  }
-
-  // OHLC consistency (default: true)
-  if (opts.ohlc !== false) {
-    findings.push(...detectOhlcErrors(normalized));
-  }
-
-  // Price spikes (default: true)
-  if (opts.spikes !== false) {
-    const spikeOpts: SpikeDetectionOptions | undefined =
-      typeof opts.spikes === "object" ? opts.spikes : undefined;
-    findings.push(...detectPriceSpikes(normalized, spikeOpts));
-  }
-
-  // Volume anomalies (default: true)
+  // On unless turned off
+  if (opts.duplicates !== false) findings.push(...detectDuplicates(normalized));
+  if (opts.order !== false) findings.push(...detectOutOfOrder(normalized));
+  if (opts.gaps !== false) findings.push(...detectGaps(normalized, detail(opts.gaps)));
+  if (opts.ohlc !== false) findings.push(...detectOhlcErrors(normalized));
+  if (opts.spikes !== false) findings.push(...detectPriceSpikes(normalized, detail(opts.spikes)));
   if (opts.volumeAnomalies !== false) {
-    const volOpts: VolumeAnomalyOptions | undefined =
-      typeof opts.volumeAnomalies === "object" ? opts.volumeAnomalies : undefined;
-    findings.push(...detectVolumeAnomalies(normalized, volOpts));
+    findings.push(...detectVolumeAnomalies(normalized, detail(opts.volumeAnomalies)));
   }
+  if (opts.stale !== false) findings.push(...detectStaleData(normalized, detail(opts.stale)));
 
-  // Stale data (default: true)
-  if (opts.stale !== false) {
-    const staleOpts: StaleDetectionOptions | undefined =
-      typeof opts.stale === "object" ? opts.stale : undefined;
-    findings.push(...detectStaleData(normalized, staleOpts));
-  }
+  // Off by default: the known splits not adjusted for, or hints
+  const splits = detail(opts.splits);
+  if (splits) findings.push(...detectUnadjustedSplits(normalized, splits));
+  else if (opts.splits === true) findings.push(...detectSplitHints(normalized));
 
-  // Split hints (default: false)
-  if (opts.splits === true) {
-    findings.push(...detectSplitHints(normalized));
-  }
-
-  // Categorize findings by severity
-  const errors = findings.filter((f) => f.severity === "error");
-  const warnings = findings.filter((f) => f.severity === "warning");
-  const info = findings.filter((f) => f.severity === "info");
+  const bySeverity = (severity: ValidationFinding["severity"]) =>
+    findings.filter((f) => f.severity === severity);
+  const errors = bySeverity("error");
 
   const result: ValidationResult = {
     valid: errors.length === 0,
     totalFindings: findings.length,
     errors,
-    warnings,
-    info,
+    warnings: bySeverity("warning"),
+    info: bySeverity("info"),
   };
 
   // Auto-clean: remove duplicates and sort by time

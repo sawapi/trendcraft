@@ -6,6 +6,8 @@ import { detectGaps } from "../gap-detection";
 import { detectOhlcErrors, detectPriceSpikes, detectVolumeAnomalies } from "../outlier-detection";
 import { detectSplitHints } from "../split-detection";
 import { detectStaleData } from "../stale-detection";
+import type { ValidationOptions } from "../types";
+
 import { validateCandles } from "../validate";
 
 // Helper to create test candles
@@ -247,6 +249,63 @@ describe("split-detection", () => {
     expect(findings[0].message).toContain("reverse split");
   });
 
+  it("finds ratios beyond 10, on a day when the price also moves", () => {
+    const quiet = Array.from({ length: 10 }, (_, i) =>
+      makeCandle(DAY * (i + 1), 1 + (i % 2) / 100),
+    );
+    const split = { ...makeCandle(DAY * 11, 15), open: 20 }; // opens at about 20x, closes at 15x
+    const findings = detectSplitHints([...quiet, split]);
+    expect(findings.length).toBe(1);
+    expect(findings[0].message).toContain("1:20 reverse split at index 10");
+  });
+
+  it("does not take a jump on news for a split: far more money is traded", () => {
+    const quiet = Array.from({ length: 10 }, (_, i) =>
+      makeCandle(DAY * (i + 1), 1 + (i % 2) / 100),
+    );
+    const onDay11 = (volume: number) =>
+      detectSplitHints([...quiet, makeCandle(DAY * 11, 3, volume)]);
+    expect(onDay11(1000 / 3)).toHaveLength(1);
+    expect(onDay11(1_000_000)).toEqual([]);
+  });
+
+  it("needs a jump of 1.8 times", () => {
+    const to = (close: number) =>
+      detectSplitHints([makeCandle(DAY, 100), makeCandle(DAY * 2, close)]);
+    expect(to(175)).toEqual([]);
+    expect(to(185)).toHaveLength(1);
+    expect(to(57)).toEqual([]);
+    expect(to(54)).toHaveLength(1);
+  });
+
+  it("compares turnover with the median of the 20 bars before, without empty ones", () => {
+    // Turnover of each bar before the jump; the jump's own is `times` x 100.
+    const found = (before: number[], times: number) =>
+      detectSplitHints([
+        ...before.map((t, i) => makeCandle(DAY * (i + 1), 1, t)),
+        makeCandle(DAY * (before.length + 1), 4, (times * 100) / 4),
+      ]).length;
+    const usual = new Array(20).fill(100);
+    expect(found(usual, 49)).toBe(1);
+    expect(found(usual, 51)).toBe(0);
+    // Older bars do not count, and neither do a few odd ones, high or low
+    expect(found([...new Array(30).fill(1e6), ...usual], 51)).toBe(0);
+    expect(found([...usual.slice(3), 1e6, 1e6, 1e6], 51)).toBe(0);
+    expect(found([...usual.slice(10), 1e6, ...usual.slice(11)], 51)).toBe(0);
+    expect(found([1, 1, 1, ...usual.slice(3)], 49)).toBe(1);
+    expect(found([...new Array(15).fill(0), ...usual.slice(15)], 49)).toBe(1);
+  });
+
+  it("does not read a fall during the day as a split", () => {
+    const fall = { ...makeCandle(DAY * 2, 50), open: 99 };
+    expect(detectSplitHints([makeCandle(DAY, 100), fall])).toEqual([]);
+  });
+
+  it("skips prices that are zero or not a number", () => {
+    const candles = [100, 0, 100, Number.NaN, 100].map((p, i) => makeCandle(DAY * (i + 1), p));
+    expect(detectSplitHints(candles)).toEqual([]);
+  });
+
   it("does not flag normal price changes", () => {
     const candles = [
       makeCandle(DAY, 100),
@@ -258,6 +317,19 @@ describe("split-detection", () => {
 });
 
 describe("validateCandles", () => {
+  it("passes each check its settings", () => {
+    const candles = [100, 101, 102, 102, 102, 103, 111].map((p, i) =>
+      makeCandle(DAY * 200 * 365 + DAY * i, p, i === 6 ? 1300 : 1000 + (i % 2) * 50),
+    );
+    const found = (options: ValidationOptions) =>
+      validateCandles(candles, options).warnings.map((w) => [w.category, w.index]);
+    expect(found({})).toEqual([]);
+    expect(found({ stale: { minConsecutive: 3 } })).toEqual([["stale", 2]]);
+    expect(found({ stale: { minConsecutive: 4 } })).toEqual([]);
+    expect(found({ spikes: { maxPriceChangePercent: 5 } })).toEqual([["spike", 6]]);
+    expect(found({ volumeAnomalies: { lookback: 5 } })).toEqual([["volume", 6]]);
+  });
+
   it("returns valid for clean data", () => {
     const candles = Array.from({ length: 10 }, (_, i) => makeCandle(DAY * (i + 1), 100 + i));
     const result = validateCandles(candles);
