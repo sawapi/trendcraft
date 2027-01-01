@@ -118,7 +118,7 @@ unfixed bug is a `test.fail` until the bug is fixed.
 | Rendering | hmmRegime draws; volume-profile levels stay put on scroll | covered (hmmRegime); volume profile by unit tests (`heatmap-series.test.ts`) |
 | Rendering | Volume Profile bars draw under the candles, its lines over them | covered |
 | Presets | Every preset of `indicatorPresets` (except `heikinAshi`, a chart type now) paints, overlays on the price pane and the others on a new pane with their name; it is named in the legend, leaves nothing behind when removed, and logs no error or chart warning | covered (`presets.e2e.ts`; new presets are picked up on their own) |
-| Examples | The five built examples open and log no error or warning. simple-chart: every control. indicator-showcase: one indicator, hourly data, every plugin, live bars. sparkline-showcase: both modes, the tooltip, phone width and a change of pixel ratio | covered (`pnpm test:examples`) |
+| Examples | The five built examples open and log no error or warning. simple-chart: every control. indicator-showcase: one indicator, hourly data, every plugin, live bars, the search, copies of an indicator, and what is kept when the data or the mode changes. sparkline-showcase: both modes, the tooltip, phone width and a change of pixel ratio | covered (`pnpm test:examples`) |
 | Wrappers | `TrendChart` in React and Vue: indicators, backtest, plugins (primitives and renderers), options and theme that change after mounting; unmounting; the hook and composable | covered (`pnpm test:examples`) |
 | Backtest | Trades after the last loaded candle are not drawn | covered |
 | Backtest | The equity curve is the one core computed, with partial position sizes and partial exits | covered |

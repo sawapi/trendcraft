@@ -8,6 +8,7 @@
  * Shown by the "Hook" tab in the demo header (see App.tsx).
  */
 
+import type { Drawing } from "@trendcraft/chart";
 import { registerDrawingTools } from "@trendcraft/chart/features";
 import { useTrendChart } from "@trendcraft/chart/react";
 import { useEffect, useState } from "react";
@@ -28,7 +29,8 @@ export function HookDemo({ theme }: { theme: "dark" | "light" }) {
     features: [registerDrawingTools],
   });
 
-  const [lastEvent, setLastEvent] = useState<string>("—");
+  // The price of the placed line, from the drawingComplete event
+  const [linePrice, setLinePrice] = useState<number | null>(null);
 
   // Imperative hookups land here: drawing tool, live feed, custom plugin
   // registration, etc. `chart` is `null` before mount and the real
@@ -38,8 +40,8 @@ export function HookDemo({ theme }: { theme: "dark" | "light" }) {
 
     chart.setDrawingTool("hline");
 
-    const onDrawing = (d: unknown) => {
-      setLastEvent(`drawingComplete ${JSON.stringify(d).slice(0, 80)}`);
+    const onDrawing = (d: Drawing) => {
+      if (d.type === "hline") setLinePrice(d.price);
     };
     chart.on("drawingComplete", onDrawing);
 
@@ -52,8 +54,9 @@ export function HookDemo({ theme }: { theme: "dark" | "light" }) {
   return (
     <div className="hook-demo">
       <div className="hook-demo-info">
-        useTrendChart demo — click the chart to place a horizontal line ·{" "}
-        <span className="muted">last:</span> {lastEvent}
+        {/* Both fit on one line on a phone, so the chart below stays in place */}
+        useTrendChart:{" "}
+        {linePrice === null ? "click to draw a line" : `line drawn at ${linePrice.toFixed(2)}`}
       </div>
       <div ref={containerRef} style={{ flex: 1, minHeight: 0 }} />
     </div>

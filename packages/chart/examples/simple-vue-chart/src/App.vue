@@ -205,19 +205,19 @@ const features = [registerBacktest];
     <h1>Vue Demo</h1>
     <span class="badge">Vue</span>
     <div class="tabs">
-      <button type="button" :class="{ active: view === 'component' }" @click="view = 'component'">Component</button>
-      <button type="button" :class="{ active: view === 'hook' }" @click="view = 'hook'">Hook</button>
+      <button type="button" :aria-pressed="view === 'component'" @click="view = 'component'">Component</button>
+      <button type="button" :aria-pressed="view === 'hook'" @click="view = 'hook'">Hook</button>
     </div>
     <div class="controls">
       <template v-if="view === 'component'">
-        <button type="button" :class="{ active: showSma }" @click="showSma = !showSma">SMA 50</button>
-        <button type="button" :class="{ active: showBb }" @click="showBb = !showBb">BB</button>
-        <button type="button" :class="{ active: showRsi }" @click="showRsi = !showRsi">RSI</button>
-        <button type="button" :class="{ active: showMacd }" @click="showMacd = !showMacd">MACD</button>
-        <button type="button" :class="{ active: showBacktest }" @click="showBacktest = !showBacktest">Backtest: SMA 5/25 cross</button>
-        <button type="button" :class="{ active: showSrZones }" @click="showSrZones = !showSrZones">S/R Zones</button>
-        <button type="button" :class="{ active: showTrail }" @click="showTrail = !showTrail">Trail Stop</button>
-        <button type="button" :class="{ active: showVolOverlay }" @click="showVolOverlay = !showVolOverlay">Vol Overlay</button>
+        <button type="button" :aria-pressed="showSma" @click="showSma = !showSma">SMA 50</button>
+        <button type="button" :aria-pressed="showBb" @click="showBb = !showBb">BB</button>
+        <button type="button" :aria-pressed="showRsi" @click="showRsi = !showRsi">RSI</button>
+        <button type="button" :aria-pressed="showMacd" @click="showMacd = !showMacd">MACD</button>
+        <button type="button" :aria-pressed="showBacktest" @click="showBacktest = !showBacktest">Backtest: SMA 5/25 cross</button>
+        <button type="button" :aria-pressed="showSrZones" @click="showSrZones = !showSrZones">S/R Zones</button>
+        <button type="button" :aria-pressed="showTrail" @click="showTrail = !showTrail">Trail Stop</button>
+        <button type="button" :aria-pressed="showVolOverlay" @click="showVolOverlay = !showVolOverlay">Vol Overlay</button>
       </template>
       <button type="button" @click="toggleTheme">Theme: {{ theme === 'dark' ? 'Dark' : 'Light' }}</button>
     </div>

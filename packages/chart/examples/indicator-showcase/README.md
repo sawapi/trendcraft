@@ -40,8 +40,9 @@ pnpm dev
 - **Static / Live toggle** — replays the dataset bar-by-bar through
   `connectIndicators({ live })`, exercising the same code path that production
   live feeds use. Switching mode or timeframe keeps the selected indicators
-  (with their params), plugins and signals; plugins and signals are rebuilt
-  against the new candles.
+  (with their params, and hidden if you hid them in the legend), plugins,
+  signals and the replay speed; plugins and signals are rebuilt against the
+  new candles.
 - **Signals panel** — overlay detected signals (crosses, divergences, …).
   MA Cross draws the SMA(5) and SMA(25) lines with a triangle at each cross
   (up for a golden cross, down for a death cross). The lines are SMA copies

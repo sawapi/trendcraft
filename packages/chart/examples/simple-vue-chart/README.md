@@ -17,7 +17,7 @@ pnpm dev
 The header has two tabs, one per API:
 
 - **Component** — `<TrendChart>` with reactive props (`src/App.vue`)
-- **Hook** — `useTrendChart` composable with imperative effects (`src/HookDemo.vue`): click the chart to place a horizontal line and watch the `drawingComplete` event
+- **Hook** — `useTrendChart` composable with imperative effects (`src/HookDemo.vue`): click the chart to place a horizontal line and read its price from the `drawingComplete` event
 
 The Component tab shows:
 

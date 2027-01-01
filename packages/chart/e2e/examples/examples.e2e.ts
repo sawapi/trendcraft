@@ -16,7 +16,6 @@ test.beforeEach(({ page }) => {
   page.on("pageerror", (e) => problems.push(e.message));
   page.on("console", (m) => {
     if (m.type() !== "error" && m.type() !== "warning") return;
-    if (m.location().url.endsWith("/favicon.ico")) return;
     // About this file's own reading of the pixels
     if (m.text().startsWith("Canvas2D: Multiple readback")) return;
     problems.push(m.text());
@@ -100,7 +99,9 @@ async function workToggles(page: Page, toggles: Toggle[]): Promise<void> {
   for (const toggle of toggles) {
     await test.step(toggle.button, async () => {
       const button = page.locator(".controls").getByRole("button", { name: toggle.button });
+      await expect(button).toHaveAttribute("aria-pressed", "false");
       await button.click();
+      await expect(button).toHaveAttribute("aria-pressed", "true");
       await expect.poll(() => legend(page)).toEqual(toggle.legend ?? legendBefore);
       await expect.poll(() => panes(page)).toEqual(toggle.panes ?? panesBefore);
       await expect.poll(() => changed(page)).toBeGreaterThan(1000);
@@ -190,11 +191,23 @@ for (const [name, example] of [
       // The component's chart went away with it, and no longer runs.
       await expect(page.locator("canvas")).toHaveCount(1);
       await expect.poll(() => runningCharts(page)).toBe(1);
-      const box = await page.locator("canvas").boundingBox();
+      const hookTab = page.getByRole("button", { name: "Hook" });
+      const componentTab = page.getByRole("button", { name: "Component" });
+      await expect(hookTab).toHaveAttribute("aria-pressed", "true");
+      await expect(componentTab).toHaveAttribute("aria-pressed", "false");
+      // The line of text changes when the line is drawn; the chart stays put.
+      await page.setViewportSize({ width: 320, height: 700 });
+      const info = page.locator(".hook-demo-info");
+      await expect(info).toContainText("click to draw a line");
+      const canvas = page.locator("canvas");
+      await expect.poll(async () => (await canvas.boundingBox())?.width).toBe(320);
+      const box = await canvas.boundingBox();
       if (!box) throw new Error("no canvas");
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 3);
-      await expect(page.locator(".hook-demo-info")).toContainText("drawingComplete");
-      await page.getByRole("button", { name: "Component" }).click();
+      await expect(info).toHaveText(/^\s*useTrendChart: line drawn at \d+\.\d\d\s*$/);
+      expect(await canvas.boundingBox()).toEqual(box);
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await componentTab.click();
       await expect.poll(() => legend(page)).toEqual(["SMA(50)"]);
       await expect(page.locator("canvas")).toHaveCount(1);
       await expect.poll(() => runningCharts(page)).toBe(1);
@@ -346,4 +359,123 @@ test("indicator-showcase", async ({ page }) => {
     await keep(page);
     await expect.poll(() => changed(page)).toBeGreaterThan(0);
   }
+});
+
+test("indicator-showcase search and copies", async ({ page }) => {
+  await open(page, "indicator-showcase");
+  const search = page.getByPlaceholder("Search indicators...");
+  await search.fill("no such thing");
+  await expect(page.getByText('No indicators match "no such thing"')).toBeVisible();
+  await search.fill("Simple Moving Average");
+  const sidebar = page.locator("#sidebar");
+  const name = sidebar.getByText("Simple Moving Average", { exact: true });
+  await expect(name).toHaveCount(1);
+  await expect(page.getByText("No indicators match")).toHaveCount(0);
+
+  // The first "+" turns the row on, so no copy has the row's own params.
+  const add = sidebar.getByText("+", { exact: true }).first();
+  await add.click();
+  await expect.poll(() => legend(page)).toEqual(["SMA(20)"]);
+  await add.click();
+  await expect.poll(() => legend(page)).toEqual(["SMA(20)", "SMA(30)"]);
+  await name.click();
+  await expect.poll(() => legend(page)).toEqual(["SMA(30)"]);
+  await add.click();
+  await expect.poll(async () => (await legend(page)).sort()).toEqual(["SMA(20)", "SMA(30)"]);
+
+  // With a copy on the row's params, "+" adds another copy instead. MA Cross
+  // adds copies with the periods 5 and 25.
+  await name.click();
+  await expect.poll(() => legend(page)).toEqual(["SMA(30)"]);
+  await sidebar.getByText("▾", { exact: true }).first().click();
+  await sidebar.getByRole("spinbutton").first().fill("5");
+  await sidebar.getByRole("spinbutton").first().press("Enter");
+  await sidebar.getByText("MA Cross (5/25)").click();
+  await expect.poll(() => legend(page)).toEqual(["SMA(30)", "SMA(5)", "SMA(25)"]);
+  await add.click();
+  await expect.poll(() => legend(page)).toEqual(["SMA(30)", "SMA(5)", "SMA(25)", "SMA(8)"]);
+});
+
+test("indicator-showcase copies of Anchored VWAP", async ({ page }) => {
+  await open(page, "indicator-showcase");
+  await page.getByPlaceholder("Search indicators...").fill("Anchored VWAP");
+  const sidebar = page.locator("#sidebar");
+  const row = sidebar.getByText("Anchored VWAP", { exact: true });
+  await expect(row).toHaveCount(1);
+  await sidebar.getByText("▾", { exact: true }).click();
+  await sidebar.getByRole("spinbutton").first().fill("700");
+  await sidebar.getByRole("spinbutton").first().press("Enter");
+  const add = sidebar.getByText("+", { exact: true });
+  await add.click(); // the row, on bar 700
+  await add.click(); // a copy, on bar 800
+  await row.click(); // the row off
+  // The hourly data ends before both bars, so both would be on its last one.
+  await page.getByRole("button", { name: "Timeframe: Daily" }).click();
+  await add.click();
+  const anchors = await page.evaluate(() => {
+    type Handle = { params: { anchorTime: number } };
+    const showcase = window as unknown as { __showcase: { conn: { list(): Handle[] } } };
+    return showcase.__showcase.conn.list().map((h) => h.params.anchorTime);
+  });
+  expect(anchors).toHaveLength(2);
+  expect(anchors[0]).not.toBe(anchors[1]);
+});
+
+test("indicator-showcase keeps a hidden series hidden when its period changes", async ({
+  page,
+}) => {
+  await open(page, "indicator-showcase");
+  await page.locator("#sidebar").getByText("Simple Moving Average", { exact: true }).click();
+  await page.getByRole("button", { name: "Toggle SMA(20) visibility" }).click();
+  await page.getByTitle("Click to edit").click();
+  await page.locator("#sidebar").getByRole("spinbutton").fill("22");
+  await page.locator("#sidebar").getByRole("spinbutton").press("Enter");
+  const sma = page.getByRole("button", { name: "Toggle SMA(22) visibility" });
+  await expect(sma).toHaveAttribute("aria-pressed", "false");
+});
+
+test("indicator-showcase keeps its state across rebuilds", async ({ page }) => {
+  await open(page, "indicator-showcase");
+  await page.evaluate(() => {
+    const showcase = window as unknown as { __showcase: { add(id: string): void } };
+    showcase.__showcase.add("ema");
+    showcase.__showcase.add("ichimoku");
+  });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const ema = button("Toggle EMA(20) visibility");
+  const ichimoku = button("Toggle Ichimoku(9, 26, 52) visibility");
+  const hidden = async () => {
+    await expect(ema).toHaveAttribute("aria-pressed", "false");
+    await expect(ichimoku).toHaveAttribute("aria-pressed", "true");
+  };
+  await ema.click();
+  await hidden();
+  await page.getByRole("button", { name: "Timeframe: Daily" }).click();
+  await expect(page.getByRole("button", { name: "Timeframe: 1H" })).toBeVisible();
+  await hidden();
+
+  const note = page.getByText("Chikou Span");
+  await expect(note).toBeHidden();
+  await button("Live").click();
+  await expect(note).toBeVisible();
+  await hidden();
+  const background = (name: string) =>
+    button(name).evaluate((e) => (e as HTMLElement).style.background);
+  await button("16×").click();
+  const on = await background("16×");
+  expect(await background("1×")).not.toBe(on);
+  await button("↺ Reset").click();
+  expect(await background("16×")).toBe(on);
+  // Well out of reach at 1×, which plays 4 bars a second.
+  await button("▶ Play").click();
+  const progress = () =>
+    page
+      .locator('#sidebar [style*="linear-gradient"]')
+      .evaluate((e) => Number.parseFloat((e as HTMLElement).style.width));
+  await expect.poll(progress, { timeout: 3000 }).toBeGreaterThan(20);
+  await button("Static").click();
+  await expect(note).toBeHidden();
+  await hidden();
+  await button("Live").click();
+  expect(await background("16×")).toBe(on);
 });
