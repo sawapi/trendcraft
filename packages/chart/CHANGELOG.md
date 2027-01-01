@@ -13,6 +13,14 @@ Choosing a drawing tool changes the cursor, but the first mouse move changed it
 back. It now stays until the drawing is placed or the tool is put away, and
 changes back right then instead of on the next mouse move.
 
+### Fixed — a refused indicator stayed on the live source
+
+With `connectIndicators({ live })`, an `add()` that threw because of its
+parameters, such as a MACD whose fast period is not below its slow one, left the
+indicator on the live source. It was computed on every bar without being drawn,
+and adding it again under the same name threw `already registered`. Nothing is
+left behind now.
+
 ## [0.12.1] - 2026-12-31
 
 This release fixes the best and worst price lines that `connectTradeAnalysis`
