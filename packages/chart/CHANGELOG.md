@@ -48,6 +48,30 @@ left behind now.
   `Accumulation (65%)`, and leaves it out when it is 0, as it is for an unknown
   phase.
 
+### Changed — marks for up and down follow the theme's candle colours
+
+A theme with its own `upColor` and `downColor` recoloured the candles and left
+the marks around them green and red. These now take the theme's colours:
+
+- buy and sell signals, trades, and the trades, stop-loss and take-profit exits
+  and drawdown shading of a backtest;
+- chart patterns, `connectPricePatterns`, `connectTradeAnalysis`, the order
+  blocks, sweeps and structure breaks of `connectSmcLayer`, and the trending
+  regimes of `connectRegimeHeatmap`;
+- the up and down lines and bars of the MACD, PPO, Klinger, DMI, Vortex, Aroon,
+  Supertrend, Swing Points, Session Breakout, Highest and Lowest presets, and
+  the zones of the FVG and Order Block presets.
+
+Nothing changes with the built-in themes, except for an indicator whose own
+`color` you set to exactly their green or red. Two lines of one indicator still
+never get the same colour: a DMI line that would match the ADX takes a palette
+colour instead. To keep the green and red of an
+indicator under your own theme, pass them as its `channelColors` or `color`.
+If you draw with `@trendcraft/chart/headless` yourself: the `channelColors` of
+MACD, DMI, Aroon and Supertrend from `INDICATOR_PRESETS` and `introspect` are now
+the tokens `"@up"` and `"@down"`, as the Pivot Points ones already were.
+`resolveThemeColor` from `@trendcraft/chart` turns them into colours.
+
 ### Changed — smaller files
 
 Internal property names, the ones with a leading underscore, are shortened in the

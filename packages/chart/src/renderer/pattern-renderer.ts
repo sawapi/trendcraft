@@ -26,12 +26,6 @@ export type ChartPatternSignal = {
   confirmed: boolean;
 };
 
-const PATTERN_COLORS: Record<string, string> = {
-  bullish: "#26a69a",
-  bearish: "#ef5350",
-  neutral: "#FF9800",
-};
-
 function getPatternDirection(type: string): string {
   if (
     type.includes("bullish") ||
@@ -84,7 +78,12 @@ export function renderPatterns(
 
   for (const signal of patterns) {
     const direction = getPatternDirection(signal.type);
-    const color = PATTERN_COLORS[direction];
+    const color =
+      direction === "bullish"
+        ? theme.upColor
+        : direction === "bearish"
+          ? theme.downColor
+          : "#FF9800";
     const keyPoints = signal.pattern.keyPoints;
 
     if (keyPoints.length < 2) continue;
@@ -151,7 +150,7 @@ export function renderPatterns(
       const x = timeScale.indexToX(lastKp.index);
       const targetY = ps.priceToY(signal.pattern.target) + mainPane.y;
 
-      ctx.strokeStyle = direction === "bullish" ? "#26a69a" : "#ef5350";
+      ctx.strokeStyle = direction === "bullish" ? theme.upColor : theme.downColor;
       ctx.lineWidth = 1;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();

@@ -8,7 +8,7 @@
 
 import type { DataLayer } from "../core/data-layer";
 import type { PriceScale, TimeScale } from "../core/scale";
-import type { CandleData, PaneRect, SignalMarker, TradeMarker } from "../core/types";
+import type { CandleData, PaneRect, SignalMarker, ThemeColors, TradeMarker } from "../core/types";
 import { tradeSpan } from "./trade-span";
 
 /**
@@ -22,6 +22,7 @@ export function renderSignals(
   paneRects: readonly PaneRect[],
   priceScales: Map<string, PriceScale>,
   timeScale: TimeScale,
+  theme: ThemeColors,
 ): void {
   if (signals.length === 0) return;
 
@@ -49,7 +50,7 @@ export function renderSignals(
     const y = ps.priceToY(price) + mainPane.y;
     const offset = isBuy ? 12 : -12;
 
-    ctx.fillStyle = isBuy ? "#26a69a" : "#ef5350";
+    ctx.fillStyle = isBuy ? theme.upColor : theme.downColor;
     ctx.beginPath();
     if (isBuy) {
       ctx.moveTo(x, y + offset - 8);
@@ -77,6 +78,7 @@ export function renderTrades(
   paneRects: readonly PaneRect[],
   priceScales: Map<string, PriceScale>,
   timeScale: TimeScale,
+  theme: ThemeColors,
 ): void {
   if (trades.length === 0) return;
 
@@ -99,8 +101,11 @@ export function renderTrades(
     const isWin = (trade.returnPercent ?? 0) >= 0;
     const x1 = timeScale.indexToX(span.entryIdx);
     const x2 = timeScale.indexToX(span.exitIdx);
-    ctx.fillStyle = isWin ? "rgba(38,166,154,0.08)" : "rgba(239,83,80,0.08)";
+    const color = isWin ? theme.upColor : theme.downColor;
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.08;
     ctx.fillRect(x1, mainPane.y, x2 - x1, mainPane.height);
+    ctx.globalAlpha = 1;
 
     const entryY = ps.priceToY(trade.entryPrice) + mainPane.y;
     if (span.entryInRange) {
@@ -112,14 +117,15 @@ export function renderTrades(
 
     const exitY = ps.priceToY(trade.exitPrice) + mainPane.y;
     if (span.exitInRange) {
-      ctx.fillStyle = isWin ? "#26a69a" : "#ef5350";
+      ctx.fillStyle = color;
       ctx.beginPath();
       ctx.arc(x2, exitY, 4, 0, Math.PI * 2);
       ctx.fill();
     }
     if (!span.entryInRange || !span.exitInRange) continue;
 
-    ctx.strokeStyle = isWin ? "rgba(38,166,154,0.3)" : "rgba(239,83,80,0.3)";
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.3;
     ctx.lineWidth = 1;
     ctx.setLineDash([2, 2]);
     ctx.beginPath();
@@ -127,6 +133,7 @@ export function renderTrades(
     ctx.lineTo(x2, exitY);
     ctx.stroke();
     ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
   }
 
   ctx.restore();

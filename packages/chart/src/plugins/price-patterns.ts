@@ -25,6 +25,7 @@
  */
 
 import { indexedOnChart } from "../core/align-to-candles";
+import { directionRgb, pickReadableTextColor } from "../core/color-utils";
 import { roundRectPath, withPaneClip } from "../core/draw-helper";
 import { canvasFont } from "../core/font";
 import { definePrimitive } from "../core/plugin-types";
@@ -80,9 +81,9 @@ export type PricePatternSignal = {
 };
 
 export type PricePatternsOptions = {
-  /** Hex color for bullish patterns (default: `"#26a69a"`) */
+  /** Hex color for bullish patterns (default: the theme's `upColor`) */
   bullColor?: string;
-  /** Hex color for bearish patterns (default: `"#ef5350"`) */
+  /** Hex color for bearish patterns (default: the theme's `downColor`) */
   bearColor?: string;
   /** Hex color for direction-neutral patterns (default: `"#9ca3af"`,
    *  slate grey). Used for `triangle_symmetrical`, `channel_horizontal`
@@ -90,8 +91,7 @@ export type PricePatternsOptions = {
   neutralColor?: string;
   /**
    * Comma-separated `r,g,b` triplet for bullish fills/translucent strokes.
-   * Defaults to the rgb decomposition of `bullColor` when only the hex
-   * form is supplied for the standard teal `#26a69a`.
+   * Defaults to the same colour as `bullColor`.
    */
   bullColorRgb?: string;
   bearColorRgb?: string;
@@ -126,14 +126,10 @@ export type PricePatternsOptions = {
 
 // ---- Defaults ----
 
-const DEFAULT_BULL = "#26a69a";
-const DEFAULT_BEAR = "#ef5350";
 const DEFAULT_NEUTRAL = "#9ca3af";
-const DEFAULT_BULL_RGB = "38,166,154";
-const DEFAULT_BEAR_RGB = "239,83,80";
 const DEFAULT_NEUTRAL_RGB = "156,163,175";
 /**
- * Pattern `type` strings that the chart treats as bullish (teal palette,
+ * Pattern `type` strings that the chart treats as bullish (up colour,
  * labels below the swing). Includes only types whose breakout direction
  * is established by classical TA convention before the move resolves —
  * e.g. `falling_wedge` (Bulkowski: ~70% break up despite the downward
@@ -265,7 +261,7 @@ function drawAnchoredLabel(
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = "#fff";
+  ctx.fillStyle = pickReadableTextColor(bg);
   ctx.textBaseline = "middle";
   ctx.textAlign = "center";
   ctx.fillText(text, anchorX, labelY + h / 2);
@@ -282,13 +278,7 @@ export function createPricePatterns(
   signals: PricePatternSignal[],
   options: PricePatternsOptions = {},
 ) {
-  const bull = options.bullColor ?? DEFAULT_BULL;
-  const bear = options.bearColor ?? DEFAULT_BEAR;
   const neutral = options.neutralColor ?? DEFAULT_NEUTRAL;
-  const bullRgb =
-    options.bullColorRgb ?? (bull === DEFAULT_BULL ? DEFAULT_BULL_RGB : hexToRgb(bull));
-  const bearRgb =
-    options.bearColorRgb ?? (bear === DEFAULT_BEAR ? DEFAULT_BEAR_RGB : hexToRgb(bear));
   const neutralRgb =
     options.neutralColorRgb ??
     (neutral === DEFAULT_NEUTRAL ? DEFAULT_NEUTRAL_RGB : hexToRgb(neutral));
@@ -316,7 +306,14 @@ export function createPricePatterns(
     pane: "main",
     zOrder: "above",
     defaultState: { renders },
-    render({ ctx, pane, timeScale, priceScale, dataLayer, fontFamily }, state) {
+    render({ ctx, pane, timeScale, priceScale, dataLayer, theme, fontFamily }, state) {
+      const { bullColor, bearColor } = options;
+      const upRgb = directionRgb(theme, true);
+      const downRgb = directionRgb(theme, false);
+      const bull = bullColor ?? `rgb(${upRgb})`;
+      const bear = bearColor ?? `rgb(${downRgb})`;
+      const bullRgb = options.bullColorRgb ?? (bullColor ? hexToRgb(bullColor) : upRgb);
+      const bearRgb = options.bearColorRgb ?? (bearColor ? hexToRgb(bearColor) : downRgb);
       withPaneClip(ctx, pane, () => {
         const start = timeScale.startIndex;
         const end = timeScale.endIndex;

@@ -3,8 +3,10 @@
  * Renders rectangular zones (Order Blocks, FVG, etc.).
  */
 
+import { directionRgb } from "../core/color-utils";
 import type { DataLayer } from "../core/data-layer";
 import type { PriceScale, TimeScale } from "../core/scale";
+import type { ThemeColors } from "../core/types";
 
 export type BoxData = {
   startTime: number;
@@ -38,6 +40,7 @@ export function renderBoxes(
   priceScale: PriceScale,
   dataLayer: DataLayer,
   options: Partial<BoxRenderOptions> = {},
+  theme?: ThemeColors,
 ): void {
   const opts = { ...DEFAULT_BOX_OPTIONS, ...options };
 
@@ -57,14 +60,14 @@ export function renderBoxes(
     const y1 = priceScale.priceToY(zone.high);
     const y2 = priceScale.priceToY(zone.low);
 
-    const boxColor = val.type === "bullish" ? "rgba(38,166,154," : "rgba(239,83,80,";
+    const rgb = directionRgb(theme, val.type === "bullish");
 
     // Fill
-    ctx.fillStyle = `${boxColor}0.1)`;
+    ctx.fillStyle = `rgba(${rgb},0.1)`;
     ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
 
     // Border
-    ctx.strokeStyle = `${boxColor}0.5)`;
+    ctx.strokeStyle = `rgba(${rgb},0.5)`;
     ctx.lineWidth = opts.borderWidth;
     ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
   }

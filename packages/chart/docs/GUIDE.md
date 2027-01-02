@@ -309,13 +309,15 @@ const chart = createChart(container, {
 chart.setTheme('light'); // runtime swap
 ```
 
+`upColor` and `downColor` colour more than the candles: buy and sell signals, winning and losing trades, stop-loss and take-profit exits, drawdown shading, chart patterns, order blocks, trend regimes, and the up and down lines of the built-in indicator presets use them too. Give them as hex or `rgb()` colours: zones and regimes in a colour the chart cannot read (`green`, `hsl()`) keep the built-in green and red.
+
 A series with no `color` of its own takes the next free colour of the theme's palette. Each built-in theme has its own palette: every colour has at least 3:1 contrast with that theme's background and stays clear of the candle colours. Switching the theme recolours these series.
 
 A colour can also name a theme colour instead of giving one. `color` and `channelColors` accept these tokens, resolved against the current theme each time the chart draws:
 
 | Token | Colour |
 |---|---|
-| `'@up'`, `'@down'` | The theme's `upColor` / `downColor`, for lines and marks that mean what the candles mean (the Fractals preset's triangles) |
+| `'@up'`, `'@down'` | The theme's `upColor` / `downColor`, for lines and marks that mean what the candles mean (the MACD histogram, +DI and -DI, Supertrend, the Fractals triangles) |
 | `'@profit'`, `'@profitSoft'`, `'@loss'`, `'@lossSoft'` | Profit-side and loss-side lines (take-profit and stop levels); the soft shade is a second line of the same meaning |
 | `'@neutral'` | A state that is neither (a sideways regime) |
 | `'@palette.N'` | Entry `N` of the theme palette, wrapping at its length |

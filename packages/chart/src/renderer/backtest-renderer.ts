@@ -15,13 +15,12 @@ import { tradeSpan } from "./trade-span";
 /** Simplified backtest result shape (compatible with trendcraft BacktestResult) */
 export type { BacktestResultData } from "../core/types";
 
-// Time exits, the end of data and any reason not listed are grey: the
-// fallback where the colour is looked up.
+// Stop losses and take profits have the theme's candle colours. Time exits,
+// the end of data and any reason not listed are grey: the fallback where the
+// colour is looked up.
 const EXIT_REASON_COLORS: Record<string, string> = {
   // Magenta, apart from the entry marker's blue
   signal: "#e040fb",
-  stopLoss: "#ef5350",
-  takeProfit: "#26a69a",
   trailing: "#FF9800",
   breakeven: "#9c27b0",
   partialTakeProfit: "#4caf50",
@@ -37,6 +36,7 @@ export function renderBacktestTrades(
   priceScales: Map<string, PriceScale>,
   timeScale: TimeScale,
   dataLayer: DataLayer,
+  theme: ThemeColors,
 ): void {
   const mainPane = paneRects.find((p) => p.id === "main");
   if (!mainPane) return;
@@ -56,14 +56,22 @@ export function renderBacktestTrades(
     const span = tradeSpan(dataLayer, trade.entryTime, trade.exitTime);
     if (!span) continue;
     const isWin = trade.returnPercent >= 0;
-    const exitColor = EXIT_REASON_COLORS[trade.exitReason ?? "signal"] ?? "#787b86";
+    const reason = trade.exitReason ?? "signal";
+    const exitColor =
+      reason === "takeProfit"
+        ? theme.upColor
+        : reason === "stopLoss"
+          ? theme.downColor
+          : (EXIT_REASON_COLORS[reason] ?? "#787b86");
 
     const x1 = timeScale.indexToX(span.entryIdx);
     const x2 = timeScale.indexToX(span.exitIdx);
 
     // Holding period shading
-    ctx.fillStyle = isWin ? "rgba(38,166,154,0.06)" : "rgba(239,83,80,0.06)";
+    ctx.fillStyle = isWin ? theme.upColor : theme.downColor;
+    ctx.globalAlpha = 0.06;
     ctx.fillRect(x1, mainPane.y, x2 - x1, mainPane.height);
+    ctx.globalAlpha = 1;
 
     // Entry marker (blue circle)
     const entryY = ps.priceToY(trade.entryPrice) + mainPane.y;
@@ -89,7 +97,8 @@ export function renderBacktestTrades(
     if (!span.entryInRange || !span.exitInRange) continue;
 
     // Connection line
-    ctx.strokeStyle = `${exitColor}66`;
+    ctx.strokeStyle = exitColor;
+    ctx.globalAlpha = 0.4;
     ctx.lineWidth = 1;
     ctx.setLineDash([2, 2]);
     ctx.beginPath();
@@ -97,6 +106,7 @@ export function renderBacktestTrades(
     ctx.lineTo(x2, exitY);
     ctx.stroke();
     ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
   }
 
   ctx.restore();
@@ -123,9 +133,10 @@ export function renderEquityCurve(
   ctx.rect(paneRect.x, paneRect.y, paneRect.width, paneRect.height);
   ctx.clip();
 
-  // Drawdown periods (red shading): from the bar that set a peak until the
-  // curve is back at it, or to the last drawn bar
-  ctx.fillStyle = "rgba(239,83,80,0.15)";
+  // Drawdown periods, shaded in the down colour: from the bar that set a peak
+  // until the curve is back at it, or to the last drawn bar
+  ctx.fillStyle = theme.downColor;
+  ctx.globalAlpha = 0.15;
   const shade = (fromIdx: number, toIdx: number) => {
     const x1 = timeScale.indexToX(fromIdx);
     ctx.fillRect(x1, paneRect.y, timeScale.indexToX(toIdx) - x1, paneRect.height);
@@ -148,6 +159,7 @@ export function renderEquityCurve(
     }
   }
   if (drawdownFrom !== null) shade(drawdownFrom, points[points.length - 1].idx);
+  ctx.globalAlpha = 1;
 
   // Equity line (use absolute y = paneRect.y + priceScale.priceToY)
   ctx.strokeStyle = theme.upColor;
