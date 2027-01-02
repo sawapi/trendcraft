@@ -63,3 +63,40 @@ test("End lands the window's right edge exactly on the right offset", async ({ p
   expect(end.to).toBeCloseTo(bars + 5, 3);
   expect(width(end)).toBeCloseTo(73.3, 3);
 });
+
+for (const how of ["wheel", "slow trackpad", "- key"] as const) {
+  test(`zooming out with the ${how} gets back to all the bars`, async ({ page }) => {
+    await openChart(page, "?bars=2000&volume=0");
+    await page.evaluate(() => window.__tc.chart.fitContent());
+    await expect.poll(async () => width(await logicalRange(page))).toBeGreaterThan(1900);
+    await expect.poll(() => isMoving(page), { intervals: [50] }).toBe(false);
+    const fitted = await logicalRange(page);
+
+    await page.evaluate(() => window.__tc.chart.setVisibleLogicalRange(900, 1000));
+    await expect.poll(async () => width(await logicalRange(page))).toBeCloseTo(100, 0);
+    await expect.poll(() => isMoving(page), { intervals: [50] }).toBe(false);
+
+    await page.evaluate(() => (document.querySelector("#chart canvas") as HTMLElement).focus());
+    await page.mouse.move(600, 200);
+    if (how === "slow trackpad") {
+      // Hundreds of events of a few pixels each: sent from the page, in time
+      await page.evaluate(() => {
+        const canvas = document.querySelector("#chart canvas") as HTMLElement;
+        const { left, top } = canvas.getBoundingClientRect();
+        const at = { clientX: left + 600, clientY: top + 200, cancelable: true };
+        for (let i = 0; i < 2000; i++) {
+          canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 4, ...at }));
+        }
+      });
+    } else {
+      for (let i = 0; i < 60; i++) {
+        if (how === "wheel") await page.mouse.wheel(0, 120);
+        else await page.keyboard.press("-");
+      }
+    }
+    await expect.poll(() => isMoving(page), { intervals: [50] }).toBe(false);
+    const after = await logicalRange(page);
+    expect(after.from).toBeCloseTo(fitted.from, 3);
+    expect(after.to).toBeCloseTo(fitted.to, 3);
+  });
+}
