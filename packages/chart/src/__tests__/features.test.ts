@@ -186,23 +186,34 @@ describe("with registration", () => {
 });
 
 describe("render pipeline", () => {
-  function render(features: ChartFeatures) {
+  function render(
+    features: ChartFeatures,
+    opts: {
+      ctx?: CanvasRenderingContext2D;
+      yScale?: "linear" | "log";
+      equityCurve?: number[];
+    } = {},
+  ) {
     const data = new DataLayer();
     data.setCandles(candles);
     data.setSignals([{ time: T0 + DAY, type: "buy" }]);
     data.setTrades([]);
-    data.setBacktestResult(BACKTEST);
+    data.setBacktestResult(
+      opts.equityCurve
+        ? { ...BACKTEST, equityCurve: opts.equityCurve, firstBarTime: T0 }
+        : BACKTEST,
+    );
     data.setPatterns([]);
     data.setScores([{ time: T0, value: 50 }]);
     data.addDrawing({ id: "h", type: "hline", price: 100 });
     const layout = new LayoutEngine();
     layout.setDimensions(800, 400, 60, 24);
-    layout.addPane({ id: "equity", flex: 0.8 });
+    layout.addPane({ id: "equity", flex: 0.8, yScale: opts.yScale });
     const timeScale = new TimeScale();
     timeScale.setWidth(740);
     timeScale.setTotalCount(candles.length);
     renderFrame({
-      ctx: mockCtx(),
+      ctx: opts.ctx ?? mockCtx(),
       pixelRatio: 1,
       canvasWidth: 800,
       canvasHeight: 400,
@@ -236,6 +247,35 @@ describe("render pipeline", () => {
     expect(() => render({})).not.toThrow();
   });
 
+  // The peak of the curve ran through the summary text above it. At 100 px per
+  // text the six items need two lines of the 740 px pane.
+  it.each(["linear", "log"] as const)(
+    "keeps the equity curve below the summary on a %s scale",
+    (yScale) => {
+      registerBacktest(chart);
+      const feature = (chart as unknown as { _features: ChartFeatures })._features.backtest;
+      if (!feature) throw new Error("backtest feature not registered");
+      const ctx = mockCtx();
+      vi.mocked(ctx.measureText).mockReturnValue({ width: 100 } as TextMetrics);
+      const curve = candles.map((_, i) => 1000 + 50 * i);
+      const curveTop: number[] = [];
+      const spy = {
+        ...feature,
+        renderEquityCurve: ((_c, _v, pane, scale) => {
+          curveTop.push(pane.y + scale.priceToY(Math.max(...curve)));
+        }) as typeof feature.renderEquityCurve,
+      };
+      render({ backtest: spy }, { ctx, yScale, equityCurve: curve });
+      const summary = vi
+        .mocked(ctx.fillText)
+        .mock.calls.filter(([text]) => /^(Return|Win|Sharpe|MaxDD|PF|Trades): $/.test(text));
+      const lines = new Set(summary.map(([, , y]) => y));
+      expect(summary).toHaveLength(6);
+      expect(lines.size).toBe(2);
+      expect(curveTop[0]).toBeGreaterThan(Math.max(...lines) + 11);
+    },
+  );
+
   it("calls each registered feature's renderers", () => {
     const features = {
       markers: {
@@ -249,7 +289,8 @@ describe("render pipeline", () => {
         equityRange: vi.fn(() => [900, 1200] as [number, number]),
         equityView: vi.fn(() => ({ ok: true, points: [], reached: [] })),
         equityWarning: vi.fn(() => ""),
-        isPartialRun: vi.fn(() => false),
+        partialRun: vi.fn(() => undefined),
+        summaryHeight: vi.fn(() => 20),
         renderTrades: vi.fn(),
         renderEquityCurve: vi.fn(),
         renderSummary: vi.fn(),

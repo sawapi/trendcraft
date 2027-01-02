@@ -196,6 +196,36 @@ const logScaleTicksOf = (min: number, max: number, maxTicks: number) => {
   return ps.getTicks(maxTicks);
 };
 
+describe("PriceScale top inset", () => {
+  it.each(["linear", "log"] as const)("keeps the pixels above the maximum free (%s)", (mode) => {
+    const ps = new PriceScale();
+    ps.setHeight(200);
+    ps.setMode(mode);
+    ps.setDataRange(100, 200, 50);
+    expect(ps.priceToY(200)).toBeCloseTo(50);
+    expect(ps.priceToY(100)).toBeLessThan(200);
+  });
+
+  it("changes nothing when the usual padding is enough", () => {
+    const ps = new PriceScale();
+    ps.setHeight(200);
+    ps.setDataRange(100, 200);
+    const y = ps.priceToY(200);
+    ps.setDataRange(100, 200, 5);
+    expect(ps.priceToY(200)).toBe(y);
+  });
+
+  it("takes at most half the pane, and none of a fixed range", () => {
+    const ps = new PriceScale();
+    ps.setHeight(40);
+    ps.setDataRange(100, 200, 400);
+    expect(ps.priceToY(200)).toBeCloseTo(20);
+    ps.setFixedRange([0, 200]);
+    ps.setDataRange(100, 200, 400);
+    expect(ps.priceToY(200)).toBe(0);
+  });
+});
+
 describe("PriceScale log mode", () => {
   const logScale = (min: number, max: number, fixed = false) => {
     const ps = new PriceScale();

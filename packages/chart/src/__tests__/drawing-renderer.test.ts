@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DataLayer } from "../core/data-layer";
 import type {
   ArrowDrawing,
@@ -93,6 +93,31 @@ describe("renderDrawings", () => {
     // 7 default fib levels = 7 horizontal lines + labels
     expect(ctx.fillText).toHaveBeenCalled();
     expect(ctx.stroke).toHaveBeenCalled();
+  });
+
+  // The level line ran through the middle of its own label.
+  it("puts each fibonacci label clear of its line, inside the pane", () => {
+    const { ctx, paneRects, priceScales, ts, dl, ps } = setup();
+    const top = ps.yToPrice(3);
+    const fib: FibRetracementDrawing = {
+      id: "fib-label",
+      type: "fibRetracement",
+      startTime: 1000,
+      startPrice: 90,
+      endTime: 3000,
+      endPrice: top,
+      levels: [0, 0.5],
+    };
+    const baselines: string[] = [];
+    vi.mocked(ctx.fillText).mockImplementation(() => {
+      baselines.push(ctx.textBaseline);
+    });
+    renderDrawings(ctx, [fib], paneRects, priceScales, ts, dl, theme, 11);
+    expect(baselines).toEqual(["bottom", "bottom"]);
+    const [atTop, middle] = vi.mocked(ctx.fillText).mock.calls.map(([, , y]) => y);
+    expect(middle).toBeCloseTo(ps.priceToY((90 + top) / 2) - 2);
+    // No room above a line at the pane's top edge: under it
+    expect(atTop - 11).toBeGreaterThan(3);
   });
 
   it("renders ray drawing (extends to pane edge, start dot only)", () => {
@@ -197,9 +222,9 @@ describe("renderDrawings", () => {
       };
       renderDrawings(ctx, [ext], paneRects, priceScales, ts, dl, theme, 11);
       // C + ratio × (B − A): 95, 105, 111.18 — not A + ratio × (B − A).
-      expect(labelCall(ctx, "0.0%")?.[2]).toBeCloseTo(ps.priceToY(95));
-      expect(labelCall(ctx, "100.0%")?.[2]).toBeCloseTo(ps.priceToY(105));
-      expect(labelCall(ctx, "161.8%")?.[2]).toBeCloseTo(ps.priceToY(111.18));
+      expect(labelCall(ctx, "0.0%")?.[2]).toBeCloseTo(ps.priceToY(95) - 2);
+      expect(labelCall(ctx, "100.0%")?.[2]).toBeCloseTo(ps.priceToY(105) - 2);
+      expect(labelCall(ctx, "161.8%")?.[2]).toBeCloseTo(ps.priceToY(111.18) - 2);
     });
 
     it("starts the level lines and labels at C and runs them to the right edge", () => {

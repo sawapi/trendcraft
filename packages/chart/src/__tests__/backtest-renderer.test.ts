@@ -1,4 +1,4 @@
-import { describe, expect, it, type vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DataLayer } from "../core/data-layer";
 import { DARK_THEME } from "../core/types";
 import {
@@ -361,5 +361,13 @@ describe("renderBacktestSummary profit factor", () => {
 
   it("still draws a finite profit factor to 2 decimals", () => {
     expect(drawn(1.8)).toContain("1.80");
+  });
+
+  // A NaN Sharpe ratio becomes null in JSON; it threw and stopped the chart.
+  it.each([null, undefined, Number.NaN])("draws a Sharpe ratio of %s as —", (sharpeRatio) => {
+    const ctx = mockCtx();
+    const result = { ...baseResult(), sharpeRatio: sharpeRatio as number };
+    renderBacktestSummary(ctx, result, 0, 0, DARK_THEME, 11);
+    expect(vi.mocked(ctx.fillText).mock.calls.map(([text]) => text)).toContain("—");
   });
 });

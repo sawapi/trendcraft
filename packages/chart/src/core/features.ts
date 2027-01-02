@@ -9,13 +9,14 @@
  */
 
 import type {
+  backtestSummaryHeight,
   renderBacktestSummary,
   renderBacktestTrades,
   renderEquityCurve,
 } from "../renderer/backtest-renderer";
 import type { renderDrawings } from "../renderer/drawing-renderer";
 import type { DrawingTool, DrawingToolDeps } from "../renderer/drawing-tool";
-import type { equityView, equityWarning, isPartialRun } from "../renderer/equity-view";
+import type { equityView, equityWarning, partialRun } from "../renderer/equity-view";
 import type { renderSignals, renderTrades } from "../renderer/marker-renderer";
 import type { renderPatterns } from "../renderer/pattern-renderer";
 import type { renderScoreHeatmap } from "../renderer/score-renderer";
@@ -36,7 +37,8 @@ export type BacktestFeature = {
   equityRange: (result: BacktestResultData, dataLayer: DataLayer) => [number, number];
   equityView: typeof equityView;
   equityWarning: typeof equityWarning;
-  isPartialRun: typeof isPartialRun;
+  partialRun: typeof partialRun;
+  summaryHeight: typeof backtestSummaryHeight;
   renderTrades: typeof renderBacktestTrades;
   renderEquityCurve: typeof renderEquityCurve;
   renderSummary: typeof renderBacktestSummary;

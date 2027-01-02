@@ -16,7 +16,7 @@ import { TimeScale } from "../core/scale";
 import { type BacktestResultData, type ChartInstance, DARK_THEME } from "../core/types";
 import { registerBacktest } from "../features";
 import { renderBacktestSummary, renderEquityCurve } from "../renderer/backtest-renderer";
-import { equityView, isPartialRun, maxDrawdownPercent } from "../renderer/equity-view";
+import { equityView, isPartialRun, maxDrawdownPercent, partialRun } from "../renderer/equity-view";
 import { type RenderContext, renderFrame } from "../renderer/render-pipeline";
 import { makeCandle, makePane, makePriceScale, makeTimeScale, mockCtx } from "./helpers/mock-ctx";
 
@@ -223,8 +223,7 @@ describe("renderBacktestSummary", () => {
   function texts(r: BacktestResultData, d: DataLayer): string {
     const ctx = mockCtx();
     const view = equityView(r, d);
-    const lastTime = d.timeAt(d.candleCount - 1) as number;
-    const partial = isPartialRun(r, view, d) ? { view, lastTime } : undefined;
+    const partial = partialRun(r, view, d);
     renderBacktestSummary(ctx, r, 0, 0, DARK_THEME, 11, undefined, DEFAULT_FONT_FAMILY, partial);
     return vi
       .mocked(ctx.fillText)

@@ -225,7 +225,7 @@ function renderFibLevels(
 
   ctx.font = canvasFont(fontSize, fontFamily);
   ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
+  ctx.textBaseline = "bottom";
 
   for (let i = 0; i < levels.length; i++) {
     const level = levels[i];
@@ -258,9 +258,12 @@ function renderFibLevels(
     const pct = (level * 100).toFixed(1);
     const label = `${pct}% (${autoFormatPrice(price)})`;
     ctx.fillStyle = color;
+    // On its line, so the line does not run through the text; under it at the
+    // top of the pane.
+    const labelY = y >= pane.y && y - fontSize - 2 < pane.y ? y + fontSize + 3 : y - 2;
     // Starts at the lines' left end, but never runs past the pane into the
     // price axis (an extension's C is often the latest swing, near the edge).
-    ctx.fillText(label, Math.min(x0 + 4, right - measureTextWidth(ctx, label) - 4), y);
+    ctx.fillText(label, Math.min(x0 + 4, right - measureTextWidth(ctx, label) - 4), labelY);
   }
 }
 

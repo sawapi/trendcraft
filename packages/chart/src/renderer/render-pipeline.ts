@@ -214,8 +214,20 @@ export function renderFrame(rc: RenderContext): RenderResult {
 
     // Equity pane: backtest range
     if (pane.id === "equity" && data.backtestResult && backtest) {
-      const [eqMin, eqMax] = backtest.equityRange(data.backtestResult, data);
-      scales.right.setDataRange(eqMin, eqMax);
+      const result = data.backtestResult;
+      const [eqMin, eqMax] = backtest.equityRange(result, data);
+      // Keep the curve below the summary text
+      const summaryHeight = backtest.summaryHeight(
+        ctx,
+        result,
+        theme,
+        rc.fontSize,
+        rc.locale,
+        rc.fontFamily,
+        backtest.partialRun(result, backtest.equityView(result, data), data),
+        pane.width,
+      );
+      scales.right.setDataRange(eqMin, eqMax, summaryHeight);
     } else {
       // Right scale range
       const rightSeries = data.getSeriesForScale(pane.id, "right");
@@ -641,11 +653,6 @@ export function renderFrame(rc: RenderContext): RenderResult {
       const view = backtest.equityView(btResult, data);
       if (!view.ok) warnNoEquityCurve(rc, backtest, btResult, view.reason);
       backtest.renderEquityCurve(ctx, view, equityPane, equityScale.right, timeScale, theme);
-      const lastTime = data.timeAt(data.candleCount - 1);
-      const partial =
-        lastTime !== undefined && backtest.isPartialRun(btResult, view, data)
-          ? { view, lastTime }
-          : undefined;
       backtest.renderSummary(
         ctx,
         btResult,
@@ -655,7 +662,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
         rc.fontSize,
         rc.locale,
         rc.fontFamily,
-        partial,
+        backtest.partialRun(btResult, view, data),
         equityPane.width,
       );
     }

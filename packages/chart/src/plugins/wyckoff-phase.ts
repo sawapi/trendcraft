@@ -302,7 +302,8 @@ function renderWyckoffPhase(
     // ----- 4. Corner badge (top-left) -----
     if (options.showPhaseBadge && last) {
       const label = PHASE_LABELS[last.phase] ?? last.phase;
-      const conf = last.confidence ?? 0;
+      // 0 to 100; an unknown phase has none
+      const conf = Math.round(last.confidence ?? 0);
       // The sub-phase ("Phase C" in classical Wyckoff notation, or arbitrary
       // text for forks like "Spring") gets its own chip rendered alongside
       // the main badge. Combining the two strings into one badge buries the
@@ -312,7 +313,7 @@ function renderWyckoffPhase(
       const rawSubPhase = last.subPhase ? last.subPhase.trim() : "";
       const schematic = /^phase_([a-e])$/i.exec(rawSubPhase);
       const subPhase = schematic ? `Phase ${schematic[1].toUpperCase()}` : rawSubPhase;
-      const text = `Wyckoff: ${label} (${conf.toFixed(0)})`;
+      const text = `Wyckoff: ${label}${conf > 0 ? ` (${conf}%)` : ""}`;
       const rgb = PHASE_COLORS[last.phase] ?? PHASE_COLORS.unknown;
 
       ctx.font = canvasFont(11, fontFamily, "bold");

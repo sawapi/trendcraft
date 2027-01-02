@@ -875,8 +875,13 @@ export class PriceScale {
     this._fixedRange = range;
   }
 
-  /** Update data range from visible candles/series */
-  setDataRange(min: number, max: number): void {
+  /**
+   * Update data range from visible candles/series.
+   *
+   * @param topInset - Pixels to keep free above `max`, for text drawn there
+   *   (at most half the pane). A fixed range is used as it is.
+   */
+  setDataRange(min: number, max: number, topInset = 0): void {
     if (this._fixedRange) {
       this._min = this._fixedRange[0];
       this._max = this._fixedRange[1];
@@ -902,17 +907,18 @@ export class PriceScale {
       hi += eps;
     }
 
+    const inset = this._height > 0 ? Math.min(topInset / this._height, 0.5) : 0;
     if (this._mode === "log" && lo > 0) {
       // Pad by a share of the log range: a linear pad of a range spanning
       // decades drives the bottom below zero, which the log floor turns
       // into ten-odd empty decades under the data.
       const pad = (hi / lo) ** this._padding;
       this._min = lo / pad;
-      this._max = hi * pad;
+      this._max = Math.max(hi * pad, this._min * (hi / this._min) ** (1 / (1 - inset)));
     } else {
       const pad = (hi - lo) * this._padding;
       this._min = lo - pad;
-      this._max = hi + pad;
+      this._max = Math.max(hi + pad, this._min + (hi - this._min) / (1 - inset));
     }
     this._updateLogCache();
   }
