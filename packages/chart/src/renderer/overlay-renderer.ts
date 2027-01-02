@@ -258,6 +258,9 @@ export function renderTimeframeOverlays(
   ctx.restore();
 }
 
+/** Opacity of the background behind a pane's title and values */
+export const TITLE_BACKDROP_OPACITY = 0.75;
+
 /** Opacity of the title of a pane whose series are all hidden */
 export const HIDDEN_TITLE_OPACITY = 0.5;
 
@@ -285,27 +288,37 @@ export function renderPaneTitles(
     if (pane.id === "main") continue;
     const y = pane.y + 6;
 
-    let x = 4;
+    const parts: [text: string, color: string][] = [];
     // The volume title comes first, then the labels of any series drawn
     // over the bars (Volume MA).
     if (pane.id === "volume") {
       const title = locale?.volumePaneTitle ?? "Volume";
-      ctx.fillStyle = theme.textSecondary;
-      ctx.fillText(title, x, y);
-      x += ctx.measureText(title).width + GAP;
+      parts.push([title, theme.textSecondary]);
     }
 
     // Render each series label in its own color, matching the DOM InfoOverlay.
     // With all of them hidden, the pane keeps its title dimmed.
     const hidden = dataLayer.getHiddenPaneSeries(pane.id);
-    if (hidden.length > 0) ctx.globalAlpha = HIDDEN_TITLE_OPACITY;
     for (const s of hidden.length > 0 ? hidden : dataLayer.getSeriesForPane(pane.id)) {
       const label = s.config.label;
-      if (!label) continue;
-      ctx.fillStyle = seriesColor(s.config, theme, s._rule);
-      ctx.fillText(label, x, y);
-      x += ctx.measureText(label).width + GAP;
+      if (label) parts.push([label, seriesColor(s.config, theme, s._rule)]);
     }
+    if (parts.length === 0) continue;
+
+    let x = 4;
+    const at = parts.map(([text]) => {
+      const left = x;
+      x += ctx.measureText(text).width + GAP;
+      return left;
+    });
+    ctx.globalAlpha = TITLE_BACKDROP_OPACITY;
+    ctx.fillStyle = theme.background;
+    ctx.fillRect(1, y - 2, Math.min(x - GAP + 3, pane.width) - 1, fontSize + 4);
+    ctx.globalAlpha = hidden.length > 0 ? HIDDEN_TITLE_OPACITY : 1;
+    parts.forEach(([text, color], i) => {
+      ctx.fillStyle = color;
+      ctx.fillText(text, at[i], y);
+    });
     ctx.globalAlpha = 1;
   }
 }

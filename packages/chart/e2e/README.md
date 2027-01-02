@@ -146,6 +146,7 @@ unfixed bug is a `test.fail` until the bug is fixed.
 | Lifecycle | A listener of any event can destroy the chart: no error, and nothing stays in the page | covered (`destroy-in-listener.e2e.ts`) |
 | Panes | Dragging a divider resizes both panes, stops at the 30 px minimum and does not pan the chart | covered (`pane-resize.e2e.ts`) |
 | Crosshair | `infoOverlay: false` hides the readout values and keeps the pane titles | covered |
+| Rendering | The titles and values of the lower panes have a background, which follows the theme | covered |
 | Touch | Two quick swipes pan; two quick taps fit the content | covered |
 | Page scroll | With `pageScroll`, vertical wheel and swipes scroll the page; sideways, pinch, Ctrl / ⌘ + wheel and a long press stay with the chart; by default the page never moves | covered in Chromium; not on a real iOS device |
 | Touch | Lifting one finger after a pinch leaves the other able to pan | covered |

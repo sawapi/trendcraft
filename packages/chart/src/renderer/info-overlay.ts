@@ -12,7 +12,7 @@ import { type ChartLocale, DEFAULT_LOCALE } from "../core/i18n";
 import type { RendererRegistry } from "../core/renderer-registry";
 import { defaultRegistry } from "../core/series-registry";
 import type { CandleData, InfoOverlayData, PaneRect, ThemeColors } from "../core/types";
-import { HIDDEN_TITLE_OPACITY } from "./overlay-renderer";
+import { HIDDEN_TITLE_OPACITY, TITLE_BACKDROP_OPACITY } from "./overlay-renderer";
 import { seriesColor } from "./series-color";
 
 export class InfoOverlay {
@@ -50,6 +50,7 @@ export class InfoOverlay {
     this._styleEl = document.createElement("style");
     this._styleEl.textContent = `
       .tc-info { position:absolute; z-index:10; pointer-events:none; font-size:11px; line-height:1.4; white-space:nowrap; max-width:calc(100% - 8px); overflow:hidden; text-overflow:ellipsis; }
+      .tc-info-text { background:var(--tc-info-bg); padding:0 3px; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
       @media (max-width:480px) { .tc-info { white-space:normal; font-size:10px; max-width:90vw; overflow:visible; text-overflow:clip; } }
     `;
     container.appendChild(this._styleEl);
@@ -170,7 +171,14 @@ export class InfoOverlay {
         this._paneInfos.set(pane.id, el);
       }
       el.style.top = `${pane.y + 6}px`;
-      el.style.left = "4px";
+      // The text starts at 4px and stops short of the price axis
+      el.style.left = "1px";
+      el.style.maxWidth = `${pane.width - 1}px`;
+      // A property, so that a colour the browser cannot read leaves no background
+      el.style.setProperty(
+        "--tc-info-bg",
+        `color-mix(in srgb, ${cssColor(this._theme.background)} ${TITLE_BACKDROP_OPACITY * 100}%, transparent)`,
+      );
 
       const hidden = hiddenByPane?.get(pane.id);
       const paneHtml = hidden
@@ -182,7 +190,7 @@ export class InfoOverlay {
             closeOnly ? [] : candles,
           );
       if (paneHtml !== this._lastPaneHtml.get(pane.id)) {
-        el.innerHTML = paneHtml;
+        el.innerHTML = paneHtml && `<span class="tc-info-text">${paneHtml}</span>`;
         this._lastPaneHtml.set(pane.id, paneHtml);
       }
     }
