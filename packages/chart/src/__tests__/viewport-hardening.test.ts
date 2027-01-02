@@ -625,6 +625,22 @@ describe("non-mutating gestures never dissolve a grant", () => {
     ).toBeCloseTo(100, 3);
   });
 
+  it("a zoom after one that ended at the limit is around the cursor", async () => {
+    const { chart, scale, canvas } = chartWith([0, 500]);
+    chart.setCandles(makeCandles(3000));
+    const wheel = (deltaY: number, clientX: number) => {
+      const event = new WheelEvent("wheel", { deltaY, cancelable: true });
+      // happy-dom's WheelEvent has no pointer position
+      Object.defineProperty(event, "clientX", { value: clientX });
+      canvas.dispatchEvent(event);
+    };
+    for (let i = 0; i < 100; i++) wheel(120, 100);
+    await sleep(250);
+    const before = 600 / scale.barSpacing + scale.rawStartIndex;
+    wheel(-120, 600);
+    expect(600 / scale.barSpacing + scale.rawStartIndex).toBeCloseTo(before, 6);
+  });
+
   it("a wheel-session timer does not corrupt a concurrent drag's settle", async () => {
     const { scale, canvas } = chartWith([215, 310]);
     // Wheel pan mutates and arms the 150ms session timer...

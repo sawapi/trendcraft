@@ -73,6 +73,9 @@ Small zoom steps were dropped, so a slow trackpad scroll or pinch stopped even
 earlier, and the wheel could not zoom in from a fitted view of several thousand
 bars. Every step now counts.
 
+Zooming in with the wheel after zooming out to the limit now zooms around the
+cursor, not around the place where the zoom out began.
+
 ### Added — blue and orange themes for red-green colour blindness
 
 `BLUE_ORANGE_DARK_THEME` and `BLUE_ORANGE_LIGHT_THEME`, from the new entry

@@ -73,6 +73,9 @@ export function attachWheelHandlers(
     if (ctx.wheel.timer) clearTimeout(ctx.wheel.timer);
     ctx.wheel.timer = setTimeout(() => {
       ctx.wheel.dir = null;
+      // The next zoom is around the cursor again. Inertia still running keeps
+      // the anchor and drops it at its own end.
+      if (ctx.zoom.raf === null) ctx.zoom.anchorX = null;
       // Settle side effects belong ONLY to a session that actually moved
       // the viewport (gated on the session's OWN flag, never DragState's —
       // a concurrent pointer drag owns that). A fully-absorbed session must
