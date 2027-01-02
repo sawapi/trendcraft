@@ -129,6 +129,7 @@ unfixed bug is a `test.fail` until the bug is fixed.
 | Backtest | Trades after the last loaded candle are not drawn | covered |
 | Backtest | The equity curve is the one core computed, with partial position sizes and partial exits | covered |
 | Pan / zoom | Wheel up zooms in | covered |
+| Pan / zoom | Zooming out with the wheel or the `-` key gets back to all the bars | covered |
 | Pan / zoom | A wheel notch with Ctrl zooms as far as one without | covered |
 | Pan / zoom | Mouse drag pans | covered |
 | Pan / zoom | A horizontal wheel flick starts a fling | covered |

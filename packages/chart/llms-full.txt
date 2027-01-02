@@ -254,6 +254,17 @@ Windows, and with browser zoom):
 
 Bars and lines are the same as before at a pixel ratio of 1, 2 or 3.
 
+### Fixed — zooming out stopped before all the bars were in view
+
+Zooming out with the wheel, a pinch or the `-` key stopped at one pixel per bar.
+With more bars than the chart has pixels, such as 1,000 bars on a 940 px chart,
+the first and last ones could not be brought back. It now goes on until every bar
+is in view, as `fitContent()` shows them, down to 0.1 px per bar.
+
+Small zoom steps were dropped, so a slow trackpad scroll or pinch stopped even
+earlier, and the wheel could not zoom in from a fitted view of several thousand
+bars. Every step now counts.
+
 ### Added — blue and orange themes for red-green colour blindness
 
 `BLUE_ORANGE_DARK_THEME` and `BLUE_ORANGE_LIGHT_THEME`, from the new entry

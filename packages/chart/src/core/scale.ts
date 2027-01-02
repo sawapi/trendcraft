@@ -24,6 +24,9 @@ export type TimeProportionalOptions = {
   sessionGapBars?: number;
 };
 
+/** Smallest bar spacing, in pixels: the render pipeline's floor. */
+const MIN_SPACING = 0.1;
+
 /**
  * Maps candle indices (and optionally wall-clock time) to x-pixel positions.
  *
@@ -500,17 +503,20 @@ export class TimeScale {
     const ax = anchorX !== undefined && Number.isFinite(anchorX) ? anchorX : this._width / 2;
     const anchorIndex = ax / this._barSpacing - 0.5 + this._startIndex;
 
-    // Zoom-out minimum: 1px per bar. This ensures decimated candles render correctly.
-    // fitContent() can go below 1px internally but interactive zoom stops here.
+    // Zoom-out minimum: 1px per bar, or less where the whole content needs
+    // less, so zooming out always gets back to what fitContent() shows.
     // When the current spacing sits OUTSIDE [1, maxBarSpacing] (reachable via
     // setVisibleLogicalRange's exact-span policy), the bounds fold the current
     // value in so the first gesture moves continuously TOWARD the range —
     // a hard clamp would teleport to the boundary, inverting the gesture
     // direction (e.g. zoom-in at 800px/bar snapping out to 50px/bar).
-    const lo = Math.min(1, this._barSpacing);
+    const fit = this._width > 0 ? this.fitSpacing : 1;
+    const lo = Math.min(1, fit, this._barSpacing);
     const hi = Math.max(this._maxBarSpacing, this._barSpacing);
     const newSpacing = Math.max(lo, Math.min(hi, this._barSpacing * factor));
-    if (Math.abs(newSpacing - this._barSpacing) < 0.01) return;
+    // A slow trackpad or pinch sends many tiny steps, and each one counts. Only
+    // a rounding error does not: a view animated to the limit may miss it by one.
+    if (Math.abs(newSpacing - this._barSpacing) < 1e-6 * this._barSpacing) return;
 
     this._barSpacing = newSpacing;
     this.recalcVisibleCount();
@@ -519,6 +525,9 @@ export class TimeScale {
     // ax = (anchorIndex - newStart + 0.5) * newSpacing
     // → newStart = anchorIndex + 0.5 - ax / newSpacing
     this._startIndex = anchorIndex + 0.5 - ax / newSpacing;
+    // The whole content just fits: show it from its first bar. At the 0.1px
+    // floor it may not fit, and the anchor stays.
+    if (newSpacing === fit && fit < 1 && fit > MIN_SPACING) this._startIndex = 0;
     this.clamp();
   }
 
@@ -538,17 +547,21 @@ export class TimeScale {
     this.clamp();
   }
 
+  /** Bar spacing at which the whole content, with the right offset, just fits. */
+  private get fitSpacing(): number {
+    // virtualTotal, not totalCount: in a gap-expanded layout the content
+    // spans more slots than there are bars, and each slot costs width.
+    const slots = this.virtualTotal + this._rightOffset;
+    return Math.max(MIN_SPACING, Math.min(this._maxBarSpacing, this._width / slots));
+  }
+
   /** Fit all candles (plus the configured right offset) in view.
    *  barSpacing may go below 1px; the render pipeline remaps decimated
    *  candles to fill the canvas correctly in that case. */
   fitContent(): void {
     if (this._totalCount <= 0 || this._width <= 0) return;
     this._granted = null; // fitting to content releases any viewport grant
-    // virtualTotal, not totalCount: in a gap-expanded layout the content
-    // spans more slots than there are bars, and each slot costs width.
-    const slots = this.virtualTotal + this._rightOffset;
-    this._barSpacing = Math.min(this._maxBarSpacing, this._width / slots);
-    this._barSpacing = Math.max(0.1, this._barSpacing);
+    this._barSpacing = this.fitSpacing;
     this.recalcVisibleCount();
     this._startIndex = 0;
   }
@@ -605,7 +618,7 @@ export class TimeScale {
     if (!(span > 0) || this._width <= 0) return;
     // A denormal-small span passes the > 0 check but overflows the
     // division to Infinity — refuse rather than poison the spacing.
-    const spacing = Math.max(0.1, this._width / span);
+    const spacing = Math.max(MIN_SPACING, this._width / span);
     if (!Number.isFinite(spacing)) return;
     this._barSpacing = spacing;
     this.recalcVisibleCount();
@@ -626,7 +639,7 @@ export class TimeScale {
    *  beyond the scroll boundary (setVisibleLogicalRange) — clamping here
    *  would silently pull them back. Clamping is the entry points' job. */
   setImmediate(startIndex: number, barSpacing: number): void {
-    this._barSpacing = Math.max(0.1, barSpacing);
+    this._barSpacing = Math.max(MIN_SPACING, barSpacing);
     this.recalcVisibleCount();
     this._startIndex = startIndex;
   }

@@ -576,3 +576,86 @@ describe("TimeScale.setWidth keeps the right edge", () => {
     expect(ts.rawStartIndex).toBe(0);
   });
 });
+
+describe("zooming out to the whole content", () => {
+  const scale = (bars: number, width = 940) => {
+    const ts = new TimeScale();
+    ts.setWidth(width);
+    ts.setTotalCount(bars);
+    return ts;
+  };
+  /** Zoom by `factor` until nothing moves, as a key held down does. */
+  const zoomFully = (ts: TimeScale, factor: number, anchor?: number) => {
+    for (let i = 0; i < 20_000; i++) {
+      const before = ts.barSpacing;
+      ts.zoom(factor, anchor);
+      if (ts.barSpacing === before) return;
+    }
+    throw new Error("still zooming");
+  };
+
+  it.each([
+    [0.87, undefined],
+    [0.87, 0],
+    [0.95, 900],
+    // Steps of a slow trackpad or pinch
+    [0.985, 300],
+    [0.999, 300],
+  ])("gets back to what fitContent shows (factor %s, anchor %s)", (factor, anchor) => {
+    for (const bars of [1000, 2500, 9000]) {
+      for (const start of [0, bars / 2, bars - 60]) {
+        const ts = scale(bars);
+        ts.setRightOffset(5);
+        ts.fitContent();
+        const fitted = ts.getVisibleLogicalRange();
+        ts.setVisibleRange(start, start + 60);
+        zoomFully(ts, factor, anchor);
+        expect(ts.getVisibleLogicalRange(), `${bars} bars from ${start}`).toEqual(fitted);
+        // And zooming in works from there
+        ts.zoom(1.15);
+        expect(ts.getVisibleLogicalRange().to).toBeLessThan(fitted.to);
+      }
+    }
+  });
+
+  it("starts at the first bar where the fitted span rounds to just under the content", () => {
+    const ts = scale(987);
+    ts.setRightOffset(26.5);
+    ts.setVisibleRange(900, 960);
+    zoomFully(ts, 0.87, 100);
+    expect(ts.rawStartIndex).toBe(0);
+  });
+
+  it("zooms in from a fitted view by small steps", () => {
+    const ts = scale(5000);
+    ts.fitContent();
+    const fitted = ts.barSpacing;
+    for (let i = 0; i < 20; i++) ts.zoom(1.03);
+    expect(ts.barSpacing).toBeCloseTo(fitted * 1.03 ** 20, 9);
+  });
+
+  it("covers the gaps of a session layout", () => {
+    const ts = scale(1200);
+    ts.setGapsBefore(Array.from({ length: 10 }, (_, i) => ({ index: 100 * (i + 1), size: 20 })));
+    ts.setVisibleRange(600, 660);
+    zoomFully(ts, 0.87);
+    expect(ts.startIndex).toBe(0);
+    expect(ts.endIndex).toBe(1200);
+    expect(ts.indexToX(1199)).toBeLessThan(940);
+  });
+
+  it("still stops at 1px per bar where the content is narrower than the window", () => {
+    const ts = scale(200);
+    zoomFully(ts, 0.87);
+    expect(ts.barSpacing).toBe(1);
+  });
+
+  it("stays at the newest bars where the content does not fit at 0.1px per bar", () => {
+    const ts = scale(50_000);
+    ts.scrollToEnd();
+    zoomFully(ts, 0.87, 940);
+    expect(ts.barSpacing).toBe(0.1);
+    expect(ts.endIndex).toBe(50_000);
+    expect(ts.startIndex).toBeGreaterThan(0);
+  });
+});
