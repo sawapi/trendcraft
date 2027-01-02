@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DataLayer } from "../core/data-layer";
 import { DARK_THEME } from "../core/types";
 import { renderSignals, renderTrades } from "../renderer/marker-renderer";
@@ -133,6 +133,28 @@ describe("renderPaneTitles", () => {
     const paneRects = [makePane("main"), makePane("volume")];
     renderPaneTitles(ctx, paneRects, dl, theme, 11);
     expect(ctx.fillText).toHaveBeenCalled();
+  });
+
+  it("draws one faint background in the theme's colour, behind all the titles of a pane", () => {
+    const ctx = mockCtx();
+    const drawn: string[] = [];
+    vi.mocked(ctx.fillRect).mockImplementation((x, _y, w) => {
+      drawn.push(`rect ${x}..${x + w} ${ctx.fillStyle} ${ctx.globalAlpha}`);
+    });
+    vi.mocked(ctx.fillText).mockImplementation((text, x) => {
+      drawn.push(`${text} ${x} ${ctx.globalAlpha}`);
+    });
+    vi.mocked(ctx.measureText).mockReturnValue({ width: 50 } as TextMetrics);
+    const dl = new DataLayer();
+    dl.addSeries([{ time: 1, value: 1 }], { pane: "volume", label: "MA" }, "line");
+    renderPaneTitles(ctx, [makePane("volume"), makePane("empty")], dl, theme, 11);
+    // The text spans 4..54 and 62..112, with 3 px on each side
+    expect(drawn).toEqual([`rect 1..115 ${theme.background} 0.75`, "Volume 4 1", "MA 62 1"]);
+
+    // It stops at the price axis
+    drawn.length = 0;
+    renderPaneTitles(ctx, [{ ...makePane("volume"), width: 80 }], dl, theme, 11);
+    expect(drawn[0]).toBe(`rect 1..80 ${theme.background} 0.75`);
   });
 
   it("skips main pane", () => {
