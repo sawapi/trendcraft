@@ -1,7 +1,7 @@
 /**
  * E2E fixture page.
  *
- * Mounts one chart built from the package source (not dist) with
+ * Mounts one chart built from the package source (or dist, with USE_DIST=1) with
  * deterministic candles, and exposes it on `window.__tc` so specs can drive
  * the public API and read state back. `?bars=N` sets the candle count,
  * `?volume=0` hides the volume pane, `?infoOverlay=0` hides the crosshair

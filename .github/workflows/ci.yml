@@ -137,6 +137,11 @@ jobs:
 
       - run: cd packages/chart && pnpm test:e2e
 
+      # The same specs against the minified files that users get.
+      - run: pnpm --filter @trendcraft/chart build
+
+      - run: cd packages/chart && pnpm test:e2e:dist
+
       - name: Upload traces on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

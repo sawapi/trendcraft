@@ -4,6 +4,7 @@ import { defineConfig } from "vite";
 import { configDefaults } from "vitest/config";
 import dts from "vite-plugin-dts";
 import { esmDts } from "../../scripts/dts-options";
+import { shortInternals } from "./scripts/short-internals";
 
 export default defineConfig({
   build: {
@@ -36,6 +37,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    shortInternals(__dirname),
     dts({
       ...esmDts,
       insertTypesEntry: true,
