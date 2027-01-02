@@ -7,6 +7,7 @@
 
 import { isUpBar } from "../core/close-points";
 import type { DataLayer, InternalSeries } from "../core/data-layer";
+import { crispLineWidth, snapLine } from "../core/draw-helper";
 import { canvasFont, DEFAULT_FONT_FAMILY } from "../core/font";
 import { autoFormatPrice, measureTextWidth } from "../core/format";
 import type { PriceScale, TimeScale } from "../core/scale";
@@ -65,12 +66,12 @@ export function renderPriceLine(
   // run across the pane below (volume, indicators).
   if (y >= top && y <= bottom) {
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = crispLineWidth();
     ctx.setLineDash([4, 3]);
     ctx.globalAlpha = 0.7;
     ctx.beginPath();
-    ctx.moveTo(mainPane.x, Math.round(y) + 0.5);
-    ctx.lineTo(mainPane.x + mainPane.width, Math.round(y) + 0.5);
+    ctx.moveTo(mainPane.x, snapLine(y));
+    ctx.lineTo(mainPane.x + mainPane.width, snapLine(y));
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;

@@ -220,7 +220,7 @@ export function dispatchSeries(
       const end = timeScale.endIndex;
       const barWidth = oddPixelWidth(timeScale.barSpacing * 0.6);
       const zeroY = priceScale.priceToY(0);
-      const bars = new BarBatch(barWidth);
+      const bars = new BarBatch(barWidth, timeScale.barSpacing);
       // "change": the colour of the bar before the first visible one, carried
       // forward so an equal value keeps it.
       let falling =

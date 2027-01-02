@@ -77,6 +77,28 @@ describe("DPR tracking", () => {
     chart.destroy();
   });
 
+  it("shows the canvas at the size its pixels have, so the browser does not stretch it", () => {
+    Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 1.25 });
+    document.body.innerHTML = "";
+    const chart = createChart(makeContainer(), { width: 902, height: 401 });
+    const canvas = document.querySelector("canvas") as HTMLCanvasElement;
+    for (const width of [900, 901, 902, 903, 640.6]) {
+      chart.resize(width, 401);
+      expect(Number.parseFloat(canvas.style.width) * 1.25).toBeCloseTo(canvas.width, 6);
+      expect(width * 1.25 - canvas.width).toBeLessThan(1);
+      expect(Number.parseFloat(canvas.style.height) * 1.25).toBeCloseTo(canvas.height, 6);
+    }
+
+    // A container sized by the canvas reports the canvas size back, in 1/64 px
+    chart.resize(902, 401);
+    const before = canvas.width;
+    for (let i = 0; i < 5; i++) {
+      chart.resize(Math.floor(Number.parseFloat(canvas.style.width) * 64) / 64, 401);
+    }
+    expect(canvas.width).toBe(before);
+    chart.destroy();
+  });
+
   it("falls back to 1 when devicePixelRatio is 0 / undefined / non-finite", () => {
     Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 0 });
     const chart = createChart(makeContainer(), { width: 800, height: 400 });

@@ -5,7 +5,13 @@
 
 import type { DataLayer, InternalSeries } from "../core/data-layer";
 import { decimateCandles, getDecimationTarget } from "../core/decimation";
-import { DrawHelper, isolateCanvasState, withPaneClip } from "../core/draw-helper";
+import {
+  DrawHelper,
+  isolateCanvasState,
+  setPixelGrid,
+  snapEdge,
+  withPaneClip,
+} from "../core/draw-helper";
 import type { BacktestFeature } from "../core/features";
 import { canvasFont } from "../core/font";
 import { formatVolume } from "../core/format";
@@ -153,6 +159,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
   const height = rc.canvasHeight / pr;
 
   ctx.setTransform(pr, 0, 0, pr, 0, 0);
+  setPixelGrid(pr);
 
   // Clear
   ctx.fillStyle = theme.background;
@@ -376,7 +383,8 @@ export function renderFrame(rc: RenderContext): RenderResult {
         );
       }
 
-      ctx.translate(0, pane.y);
+      // A whole pixel, so lines aligned inside the pane stay aligned
+      ctx.translate(0, snapEdge(pane.y));
 
       // Score heatmap
       if (pane.id === "main" && scores && data.scores.length > 0) {

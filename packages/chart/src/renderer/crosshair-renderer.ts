@@ -8,6 +8,7 @@
  */
 
 import { pickReadableTextColor } from "../core/color-utils";
+import { crispLineWidth, snapEdge, snapLine } from "../core/draw-helper";
 import { canvasFont, DEFAULT_FONT_FAMILY } from "../core/font";
 import {
   autoFormatPrice,
@@ -52,13 +53,13 @@ export function renderCrosshair(
 
   ctx.setLineDash([4, 3]);
   ctx.strokeStyle = theme.crosshair;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = crispLineWidth();
 
   // Vertical line through all panes
   for (const pane of paneRects) {
     ctx.beginPath();
-    ctx.moveTo(Math.round(x) + 0.5, pane.y);
-    ctx.lineTo(Math.round(x) + 0.5, pane.y + pane.height);
+    ctx.moveTo(snapLine(x), pane.y);
+    ctx.lineTo(snapLine(x), pane.y + pane.height);
     ctx.stroke();
   }
 
@@ -89,8 +90,10 @@ export function renderCrosshair(
     }
 
     ctx.beginPath();
-    ctx.moveTo(0, Math.round(snappedY) + 0.5);
-    ctx.lineTo(priceAxisX, Math.round(snappedY) + 0.5);
+    // Aligned as the lines drawn inside the pane are
+    const lineY = snapEdge(activePane.y) + snapLine(snappedY - activePane.y);
+    ctx.moveTo(0, lineY);
+    ctx.lineTo(priceAxisX, lineY);
     ctx.stroke();
 
     // Price label on right axis

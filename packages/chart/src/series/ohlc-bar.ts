@@ -2,7 +2,7 @@
  * OHLC Bar Renderer — Traditional OHLC bars (vertical line + left/right ticks).
  */
 
-import { oddPixelWidth } from "../core/draw-helper";
+import { crispLineWidth, oddPixelWidth, snapLine } from "../core/draw-helper";
 import type { PriceScale, TimeScale } from "../core/scale";
 import type { CandleData, ThemeColors } from "../core/types";
 
@@ -23,18 +23,18 @@ export function renderOhlcBars(
     if (!candle) continue;
 
     const x = timeScale.indexToX(originalIndices ? originalIndices[i] : i);
-    const sx = Math.round(x) + 0.5; // snap to pixel grid
+    const sx = snapLine(x); // snap to pixel grid
     const isUp = candle.close >= candle.open;
     const color = isUp ? theme.upColor : theme.downColor;
 
     const highY = priceScale.priceToY(candle.high);
     const lowY = priceScale.priceToY(candle.low);
-    const openY = Math.round(priceScale.priceToY(candle.open)) + 0.5;
-    const closeY = Math.round(priceScale.priceToY(candle.close)) + 0.5;
+    const openY = snapLine(priceScale.priceToY(candle.open));
+    const closeY = snapLine(priceScale.priceToY(candle.close));
 
     ctx.strokeStyle = color;
     // Odd whole-pixel width, centred on round(x) + 0.5 like the crosshair
-    ctx.lineWidth = oddPixelWidth(timeScale.candleWidth * 0.15);
+    ctx.lineWidth = Math.max(crispLineWidth(), oddPixelWidth(timeScale.candleWidth * 0.15));
 
     // Vertical line (high to low)
     ctx.beginPath();

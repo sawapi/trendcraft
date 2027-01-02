@@ -3,7 +3,7 @@
  * Renders vertical bars for volume, MACD histogram, etc.
  */
 
-import { barLeft, oddPixelWidth } from "../core/draw-helper";
+import { barLeft, gridRatio, oddPixelWidth } from "../core/draw-helper";
 import type { PriceScale, TimeScale } from "../core/scale";
 import type { CandleData, ThemeColors } from "../core/types";
 
@@ -27,11 +27,11 @@ export type HistogramRenderOptions = {
  * closer than a pixel overlap, so the bars of one colour that start in the
  * same pixel column fold into a single rect spanning them all: zoomed out to
  * 0.1px spacing, a frame draws one rect per column instead of one per bar.
- * Each bar touches the zero line, and bars at least a pixel wide
- * that start within a pixel of each other leave no gap, so the fold covers
- * the pixels its bars did: from the first bar's left edge to the last one's
- * right edge, from the highest top to the lowest bottom. (A short bar beside
- * a tall one gains the tall one's height for its sub-pixel offset.) Where a
+ * Each bar touches the zero line, so the fold covers the pixels its bars did,
+ * from the highest top to the lowest bottom. "Pixel" is one of the grid the
+ * bars are aligned to: a device pixel at a fractional pixel ratio. There, bars
+ * less than two pixels apart would leave a gap after every few bars, so each
+ * one reaches to the next, as they touch on a whole ratio. Where a
  * column holds both colours, the taller rect is
  * drawn behind the shorter one, so both stay visible as they did when the
  * bars overlapped one by one.
@@ -49,18 +49,31 @@ export class BarBatch {
   private readonly _top = [0, 0];
   private readonly _bottom = [0, 0];
 
-  constructor(private readonly _width: number) {
+  /** Whether a bar closes a gap of one pixel to the next one. */
+  private readonly _dense: boolean;
+  /** Colour of the last bar added. */
+  private _k = 0;
+
+  /** Bars of `_width`, `barSpacing` apart, both in CSS pixels. */
+  constructor(
+    private readonly _width: number,
+    barSpacing: number,
+  ) {
+    this._dense = gridRatio !== 1 && barSpacing * gridRatio < 2;
     this._reset();
   }
 
   /** Add the bar at screen `x` (its left edge) from `top` to `bottom`. */
   add(x: number, top: number, bottom: number, down: boolean): void {
-    const col = Math.floor(x);
+    const col = Math.round(x * gridRatio);
     if (col !== this._col) {
+      // Two columns on with bars one pixel wide: one pixel would stay empty
+      if (this._dense && col - this._col === 2) this._last[this._k] += 1 / gridRatio;
       this._flush();
       this._col = col;
     }
     const k = down ? 1 : 0;
+    this._k = k;
     if (this._top[k] > this._bottom[k]) this._first[k] = x;
     this._last[k] = x;
     if (top < this._top[k]) this._top[k] = top;
@@ -120,7 +133,7 @@ export function renderVolume(
   // Odd whole-pixel width, centred on the crosshair's pixel column
   const barWidth = oddPixelWidth(timeScale.barSpacing * 0.6);
   const zeroY = priceScale.priceToY(0);
-  const bars = new BarBatch(barWidth);
+  const bars = new BarBatch(barWidth, timeScale.barSpacing);
 
   for (let i = start; i < end && i < candles.length; i++) {
     const candle = candles[i];
@@ -153,7 +166,7 @@ export function renderHistogram(
   const widthFraction = options.widthFraction ?? 0.6;
   const barWidth = oddPixelWidth(timeScale.barSpacing * widthFraction);
   const zeroY = priceScale.priceToY(0);
-  const bars = new BarBatch(barWidth);
+  const bars = new BarBatch(barWidth, timeScale.barSpacing);
 
   for (let i = start; i < end && i < values.length; i++) {
     const val = values[i];

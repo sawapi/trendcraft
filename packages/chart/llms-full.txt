@@ -240,6 +240,20 @@ left behind now.
   `Accumulation (65%)`, and leaves it out when it is 0, as it is for an unknown
   phase.
 
+### Fixed — blurred bars and lines at 125% and 150% display scaling
+
+At a pixel ratio that is not a whole number, such as 1.25 and 1.5 (common on
+Windows, and with browser zoom):
+
+- The edges of candles, volume and histogram bars, and the grid, crosshair and
+  level lines fell inside a pixel and were drawn in a mixed colour. Their widths
+  and positions are now whole device pixels, so a bar can be up to about two
+  device pixels narrower than before.
+- At some chart widths the whole picture, text included, was stretched by a
+  pixel and blurred.
+
+Bars and lines are the same as before at a pixel ratio of 1, 2 or 3.
+
 ### Added — blue and orange themes for red-green colour blindness
 
 `BLUE_ORANGE_DARK_THEME` and `BLUE_ORANGE_LIGHT_THEME`, from the new entry

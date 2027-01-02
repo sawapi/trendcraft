@@ -304,7 +304,7 @@ export function strokeLevelSegments(
   const half = timeScale.barSpacing / 2;
 
   ctx.strokeStyle = style.color;
-  ctx.lineWidth = style.lineWidth ?? 1.5;
+  ctx.lineWidth = crispLineWidth(style.lineWidth ?? 1.5);
   ctx.lineCap = "butt";
   ctx.setLineDash(style.dash ?? []);
 
@@ -319,7 +319,7 @@ export function strokeLevelSegments(
     let last = i;
     while (last + 1 < end && values[last + 1] === val) last++;
     // Whole pixels plus a half, so a 1px level stays one pixel wide.
-    const y = Math.round(priceScale.priceToY(val)) + 0.5;
+    const y = snapLine(priceScale.priceToY(val));
     ctx.moveTo(timeScale.indexToX(i) - half, y);
     ctx.lineTo(timeScale.indexToX(last) + half, y);
     i = last + 1;
@@ -424,19 +424,55 @@ export function barFillSpans(barSpacing: number): (x: number) => [number, number
 }
 
 /**
+ * Device pixels per unit of the pixel grid that bars and thin lines are
+ * aligned to. At a whole pixel ratio a CSS pixel has whole device pixels, and
+ * the grid is the CSS pixel (1). At a fractional one (1.25 and 1.5 are common
+ * on Windows) its edges fall inside a device pixel, which is then drawn half
+ * in the bar's colour: there the grid is the device pixel.
+ */
+export let gridRatio = 1;
+
+/** Set the pixel ratio of the canvas about to be drawn. */
+export function setPixelGrid(pixelRatio: number): void {
+  gridRatio = Number.isInteger(pixelRatio) ? 1 : pixelRatio;
+}
+
+/** `v` moved to the nearest pixel edge; as it is at a whole pixel ratio. */
+export function snapEdge(v: number): number {
+  return gridRatio === 1 ? v : Math.round(v * gridRatio) / gridRatio;
+}
+
+/**
+ * Centre of a thin line at `v`: the middle of a pixel, so a line of an odd
+ * number of pixels ({@link crispLineWidth}) has sharp edges.
+ */
+export function snapLine(v: number): number {
+  return (Math.round(v * gridRatio) + 0.5) / gridRatio;
+}
+
+/**
+ * Width to draw a horizontal or vertical line of `width` CSS pixels with. At
+ * a fractional pixel ratio, the nearest odd number of device pixels.
+ */
+export function crispLineWidth(width = 1): number {
+  if (gridRatio === 1) return width;
+  return (2 * Math.floor((width * gridRatio) / 2) + 1) / gridRatio;
+}
+
+/**
  * A bar width in whole pixels, odd so the bar has a middle pixel column.
- * The crosshair and the candle wick are 1 px lines at x = round(x) + 0.5,
- * i.e. pixel column round(x); an odd-width bar starting at
- * {@link barLeft} puts that column exactly in its middle. An even width
- * steps down by one (at least 1). Widths are in CSS pixels, so the edges
- * land on device pixels at a pixel ratio of 1 or 2.
+ * The crosshair and the candle wick are thin lines at {@link snapLine}, i.e.
+ * pixel column round(x); an odd-width bar starting at {@link barLeft} puts
+ * that column exactly in its middle. An even width steps down by one (at
+ * least 1). The result is in CSS pixels, so it can be below 1 at a fractional
+ * pixel ratio.
  */
 export function oddPixelWidth(width: number): number {
-  const w = Math.max(1, Math.round(width));
-  return w % 2 === 0 ? w - 1 : w;
+  const w = Math.max(1, Math.round(width * gridRatio));
+  return (w % 2 === 0 ? w - 1 : w) / gridRatio;
 }
 
 /** Left edge of a bar of odd pixel width `w` centred on the column of `x`. */
 export function barLeft(x: number, w: number): number {
-  return Math.round(x) - (w - 1) / 2;
+  return (Math.round(x * gridRatio) - (Math.round(w * gridRatio) - 1) / 2) / gridRatio;
 }
