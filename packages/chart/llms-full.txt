@@ -212,6 +212,15 @@ indicator on the live source. It was computed on every bar without being drawn,
 and adding it again under the same name threw `already registered`. Nothing is
 left behind now.
 
+### Changed — smaller files
+
+Internal property names, the ones with a leading underscore, are shortened in the
+published files. The main entry is about 0.9 kB smaller (minified and brotli),
+and so are the React and Vue wrappers. The names on the exported
+`InternalSeries` type, such as `_dataVersion`, are unchanged. Code that reached
+into other underscore properties of a chart, which was never supported, no longer
+finds them.
+
 ## [0.12.1] - 2026-12-31
 
 This release fixes the best and worst price lines that `connectTradeAnalysis`

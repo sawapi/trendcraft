@@ -11,12 +11,17 @@ Build core first (`pnpm --filter trendcraft build`): some specs import the built
 ```bash
 pnpm test:e2e                 # all specs (starts the fixture server itself)
 pnpm test:e2e -g "wheel"      # by title
+pnpm test:e2e:dist            # all specs against the built files; run `pnpm build` first
 pnpm exec playwright show-trace test-results/<dir>/trace.zip   # after a failure
 ```
 
 Locally the installed Google Chrome is used, so no browser download is
 needed. CI uses Playwright's Chromium (`playwright install --with-deps
 chromium`).
+
+`test:e2e:dist` runs the same specs against `dist/`, where internal names
+(`_data`) are shortened (`scripts/short-internals.ts`) and the code is
+minified. CI runs both.
 
 ## The built examples
 
@@ -37,7 +42,7 @@ the chart. CI runs them right after its "Build examples" step.
 
 ## Layout
 
-- `fixture/` — `index.html` mounts a chart built from `src/` (not `dist/`)
+- `fixture/` — `index.html` mounts a chart built from `src/` (`dist/` in `test:e2e:dist`)
   with deterministic candles and exposes it as `window.__tc`
   (`chart`, `candles`, `events`, `ready`). Query params: `?bars=N`,
   `?volume=0`, `?infoOverlay=0`, `?pageScroll=1`, `?sessionGaps=1` (time-proportional layout;
@@ -48,7 +53,7 @@ the chart. CI runs them right after its "Build examples" step.
   `logicalRange`, `chartBox`, `frames`, `isMoving`, `isFlinging`,
   `wheelFlick`, `scrollbarThumb` and `touchDriver` (multi-touch over the
   DevTools protocol), and `sourceUrl` / `TRENDCRAFT_URL` to import chart source
-  or the built `trendcraft` inside the page.
+  (`dist/` in `test:e2e:dist`) or the built `trendcraft` inside the page.
 - `vite.config.ts` — serves the fixture on port 5310. The config never reuses
   a server already on that port, so stop any stray one first.
 

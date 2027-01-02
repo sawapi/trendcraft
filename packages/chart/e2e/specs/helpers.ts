@@ -169,12 +169,16 @@ export async function scrollbarThumb(page: Page): Promise<{ x: number; y: number
 }
 
 /**
- * URL of a file of the package source, for `import()` inside the fixture page:
- * the page then uses its own copy, served by Vite. `path` is relative to
- * `packages/chart`.
+ * URL of an entry of the package source, for `import()` inside the fixture
+ * page: the page then uses its own copy, served by Vite. `path` is relative to
+ * `packages/chart`. With USE_DIST=1 it is the built file of that entry.
  */
 export function sourceUrl(path: string): string {
-  return `/@fs${fileURLToPath(new URL(`../../${path}`, import.meta.url))}`;
+  const file =
+    process.env.USE_DIST === "1"
+      ? path.replace(/^src\//, "dist/").replace(/(?<=.\/.+)\/index\.ts$|\.ts$/, ".js")
+      : path;
+  return `/@fs${fileURLToPath(new URL(`../../${file}`, import.meta.url))}`;
 }
 
 /** URL of the built `trendcraft` package, for `import()` inside the fixture page. */

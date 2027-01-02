@@ -67,6 +67,7 @@
     "test:watch": "vitest",
     "test:perf": "vitest run src/__tests__/performance.test.ts",
     "test:e2e": "playwright test",
+    "test:e2e:dist": "USE_DIST=1 playwright test",
     "test:examples": "playwright test --config playwright.examples.config.ts",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
