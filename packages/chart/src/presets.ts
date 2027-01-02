@@ -18,6 +18,7 @@
  * ```
  */
 
+import { directionRgb } from "./core/color-utils";
 import type { IntrospectionRule } from "./core/series-registry";
 import type { ChartInstance } from "./core/types";
 import type { IndicatorPreset } from "./integration/indicator-presets";
@@ -463,8 +464,8 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
       channelColors: {
         ppo: "#2196F3",
         signal: "#FF9800",
-        histogramUp: "#26a69a",
-        histogramDown: "#ef5350",
+        histogramUp: "@up",
+        histogramDown: "@down",
       },
     },
   ],
@@ -483,7 +484,7 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
     {
       pane: "sub",
       label: "Vortex",
-      channelColors: { viPlus: "#26a69a", viMinus: "#ef5350" },
+      channelColors: { viPlus: "@up", viMinus: "@down" },
     },
   ],
   [
@@ -533,8 +534,8 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
       channelColors: {
         kvo: "#2196F3",
         signal: "#FF9800",
-        histogramUp: "#26a69a",
-        histogramDown: "#ef5350",
+        histogramUp: "@up",
+        histogramDown: "@down",
       },
     },
   ],
@@ -610,11 +611,11 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
   ["slowStochastics", { color: "#FF9800" }],
 
   // Additional Price
-  ["swingPoints", { channelColors: { high: "#ef5350", low: "#26a69a" } }],
+  ["swingPoints", { channelColors: { high: "@down", low: "@up" } }],
   ["zigzag", { color: "#FF9800" }],
 
   // Session
-  ["sessionBreakout", { channelColors: { high: "#ef5350", low: "#26a69a" } }],
+  ["sessionBreakout", { channelColors: { high: "@down", low: "@up" } }],
 
   // SMC
   ["liquiditySweep", { color: "#e91e63" }],
@@ -624,8 +625,8 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
   ["roofingFilter", { pane: "sub", color: "#4dd0e1", referenceLines: [0] }],
 
   // Price utilities
-  ["highest", { pane: "main", color: "#ef5350", lineWidth: 1 }],
-  ["lowest", { pane: "main", color: "#26a69a", lineWidth: 1 }],
+  ["highest", { pane: "main", color: "@down", lineWidth: 1 }],
+  ["lowest", { pane: "main", color: "@up", lineWidth: 1 }],
   ["returns", { pane: "sub", color: "#9575cd", referenceLines: [0] }],
   ["cumulativeReturns", { pane: "sub", color: "#7986cb" }],
   ["medianPrice", { pane: "main", color: "#ffb74d", lineWidth: 1 }],
@@ -682,7 +683,7 @@ const TRENDCRAFT_RENDERERS: SeriesRendererPlugin[] = [
   // FVG Zone Renderer
   defineSeriesRenderer({
     type: "fairValueGap",
-    render: ({ ctx, series, timeScale, priceScale }: SeriesRenderContext) => {
+    render: ({ ctx, series, timeScale, priceScale, theme }: SeriesRenderContext) => {
       const data = series.data as { value: unknown }[];
       const lastIdx = Math.min(timeScale.endIndex - 1, data.length - 1);
       if (lastIdx < 0) return;
@@ -714,7 +715,7 @@ const TRENDCRAFT_RENDERERS: SeriesRendererPlugin[] = [
         );
         const topY = priceScale.priceToY(zone.high);
         const bottomY = priceScale.priceToY(zone.low);
-        const rgb = zone.type === "bullish" ? "38,166,154" : "239,83,80";
+        const rgb = directionRgb(theme, zone.type === "bullish");
         const fillA = zone.filled ? 0.08 : 0.18;
         const borderA = zone.filled ? 0.25 : 0.6;
         ctx.fillStyle = `rgba(${rgb},${fillA})`;
@@ -732,7 +733,7 @@ const TRENDCRAFT_RENDERERS: SeriesRendererPlugin[] = [
   // Order Block Zone Renderer
   defineSeriesRenderer({
     type: "orderBlock",
-    render: ({ ctx, series, timeScale, priceScale }: SeriesRenderContext) => {
+    render: ({ ctx, series, timeScale, priceScale, theme }: SeriesRenderContext) => {
       const data = series.data as { value: unknown }[];
       const lastIdx = Math.min(timeScale.endIndex - 1, data.length - 1);
       if (lastIdx < 0) return;
@@ -750,7 +751,7 @@ const TRENDCRAFT_RENDERERS: SeriesRendererPlugin[] = [
         const endX = timeScale.indexToX(timeScale.endIndex);
         const topY = priceScale.priceToY(ob.high);
         const bottomY = priceScale.priceToY(ob.low);
-        const rgb = ob.type === "bullish" ? "38,166,154" : "239,83,80";
+        const rgb = directionRgb(theme, ob.type === "bullish");
         ctx.fillStyle = `rgba(${rgb},0.12)`;
         ctx.fillRect(startX, topY, endX - startX, bottomY - topY);
         ctx.strokeStyle = `rgba(${rgb},0.5)`;

@@ -18,6 +18,7 @@
  * ```
  */
 
+import { directionRgb } from "../core/color-utils";
 import { withPaneClip } from "../core/draw-helper";
 import { canvasFont } from "../core/font";
 import type { PrimitivePlugin, PrimitiveRenderContext } from "../core/plugin-types";
@@ -83,13 +84,6 @@ function resolveOptions(options: TradeAnalysisOptions = {}): Required<TradeAnaly
   return { ...DEFAULT_OPTIONS, ...options };
 }
 
-// ---- Colors ----
-
-const MFE_COLOR = "38,166,154";
-const MAE_COLOR = "239,83,80";
-const TRADE_WIN_COLOR = "38,166,154";
-const TRADE_LOSS_COLOR = "239,83,80";
-
 // ---- Helpers ----
 
 function findIndex(candles: readonly { time: number }[], time: number): number {
@@ -146,11 +140,13 @@ function computeMfeMaePrice(
 // ---- Render ----
 
 function renderTradeAnalysis(
-  { ctx, pane, timeScale, priceScale, dataLayer, fontFamily }: PrimitiveRenderContext,
+  { ctx, pane, timeScale, priceScale, dataLayer, theme, fontFamily }: PrimitiveRenderContext,
   state: TradeAnalysisState,
 ): void {
   const { trades, candles, options } = state;
   if (trades.length === 0 || candles.length === 0) return;
+  const up = directionRgb(theme, true);
+  const down = directionRgb(theme, false);
 
   withPaneClip(ctx, pane, () => {
     for (const trade of trades) {
@@ -185,7 +181,7 @@ function renderTradeAnalysis(
       // MFE dashed line
       ctx.save();
       ctx.setLineDash([3, 2]);
-      ctx.strokeStyle = `rgba(${MFE_COLOR},0.5)`;
+      ctx.strokeStyle = `rgba(${up},0.5)`;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(entryX, mfeY);
@@ -196,7 +192,7 @@ function renderTradeAnalysis(
       // MAE dashed line
       ctx.save();
       ctx.setLineDash([3, 2]);
-      ctx.strokeStyle = `rgba(${MAE_COLOR},0.5)`;
+      ctx.strokeStyle = `rgba(${down},0.5)`;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(entryX, maeY);
@@ -209,9 +205,9 @@ function renderTradeAnalysis(
         ctx.font = canvasFont(9, fontFamily);
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        ctx.fillStyle = `rgba(${MFE_COLOR},0.85)`;
+        ctx.fillStyle = `rgba(${up},0.85)`;
         ctx.fillText(options.priceFormatter(mfePrice), exitX + 4, mfeY);
-        ctx.fillStyle = `rgba(${MAE_COLOR},0.85)`;
+        ctx.fillStyle = `rgba(${down},0.85)`;
         ctx.fillText(options.priceFormatter(maePrice), exitX + 4, maeY);
       }
 
@@ -223,7 +219,7 @@ function renderTradeAnalysis(
 
       // Trade line (entry → exit)
       const isWin = trade.returnPercent >= 0;
-      ctx.strokeStyle = `rgba(${isWin ? TRADE_WIN_COLOR : TRADE_LOSS_COLOR},0.6)`;
+      ctx.strokeStyle = `rgba(${isWin ? up : down},0.6)`;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(entryX, entryY);
@@ -237,7 +233,7 @@ function renderTradeAnalysis(
       ctx.fill();
 
       // Exit dot
-      ctx.fillStyle = `rgba(${isWin ? TRADE_WIN_COLOR : TRADE_LOSS_COLOR},0.8)`;
+      ctx.fillStyle = `rgba(${isWin ? up : down},0.8)`;
       ctx.beginPath();
       ctx.arc(exitX, exitY, 3, 0, Math.PI * 2);
       ctx.fill();
@@ -252,11 +248,11 @@ function renderTradeAnalysis(
         ctx.textAlign = "left";
         if (isWin) {
           ctx.textBaseline = "bottom";
-          ctx.fillStyle = `rgba(${TRADE_WIN_COLOR},0.95)`;
+          ctx.fillStyle = `rgba(${up},0.95)`;
           ctx.fillText(label, exitX + 5, exitY - 4);
         } else {
           ctx.textBaseline = "top";
-          ctx.fillStyle = `rgba(${TRADE_LOSS_COLOR},0.95)`;
+          ctx.fillStyle = `rgba(${down},0.95)`;
           ctx.fillText(label, exitX + 5, exitY + 4);
         }
       }

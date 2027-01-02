@@ -24,10 +24,11 @@
  * ```
  */
 
+import { directionRgb } from "../core/color-utils";
 import { withPaneClip } from "../core/draw-helper";
 import type { PrimitivePlugin, PrimitiveRenderContext } from "../core/plugin-types";
 import { definePrimitive } from "../core/plugin-types";
-import type { ChartInstance, DataPoint } from "../core/types";
+import type { ChartInstance, DataPoint, ThemeColors } from "../core/types";
 import { buildSmcState, placeSmcState } from "./smc-adapter";
 import { drawSmcLabels } from "./smc-labels";
 
@@ -128,9 +129,9 @@ export type SmcLayerOptions = {
 // ---- Render helpers ----
 
 /** Color of an item by direction, as `r,g,b`. Gaps have their own pair. */
-export function smcRgb(type: "bullish" | "bearish", gap = false): string {
+export function smcRgb(theme: ThemeColors, type: "bullish" | "bearish", gap = false): string {
   if (gap) return type === "bullish" ? "33,150,243" : "255,152,0";
-  return type === "bullish" ? "38,166,154" : "239,83,80";
+  return directionRgb(theme, type === "bullish");
 }
 
 /** Left and right end of a level's line, in pixels. */
@@ -153,7 +154,7 @@ export function sweptLine({ index, level, levelIndex }: SmcMarker): [number, num
 export const SWEEP_SIZE = 5;
 
 function renderZones(
-  { ctx, timeScale, priceScale }: PrimitiveRenderContext,
+  { ctx, timeScale, priceScale, theme }: PrimitiveRenderContext,
   zones: readonly SmcZone[],
   gaps: boolean,
   midline = false,
@@ -171,7 +172,7 @@ function renderZones(
     if (w <= 0 || h <= 0) continue;
 
     const { mitigated } = zone;
-    const rgb = smcRgb(zone.type, gaps);
+    const rgb = smcRgb(theme, zone.type, gaps);
     const base = gaps ? 0.1 : 0.08 + (zone.strength / 100) * 0.1;
     const used = gaps ? 0.04 : 0.05;
 
@@ -198,14 +199,14 @@ function horizontalLine(ctx: CanvasRenderingContext2D, x1: number, x2: number, y
 }
 
 function renderSweepMarkers(
-  { ctx, timeScale, priceScale }: PrimitiveRenderContext,
+  { ctx, timeScale, priceScale, theme }: PrimitiveRenderContext,
   markers: readonly SmcMarker[],
   levels: boolean,
 ): void {
   for (const marker of markers) {
     const x = timeScale.indexToX(marker.index);
     const y = priceScale.priceToY(marker.price);
-    const rgb = smcRgb(marker.type);
+    const rgb = smcRgb(theme, marker.type);
 
     // Dotted line at the swept level, from the swing bar that set it to the sweep.
     const line = levels && sweptLine(marker);
@@ -231,14 +232,14 @@ function renderSweepMarkers(
 }
 
 function renderBosLevels(
-  { ctx, timeScale, priceScale }: PrimitiveRenderContext,
+  { ctx, timeScale, priceScale, theme }: PrimitiveRenderContext,
   levels: readonly SmcLevel[],
 ): void {
   ctx.save();
   ctx.setLineDash([6, 4]);
   ctx.lineWidth = 1;
   for (const level of levels) {
-    ctx.strokeStyle = `rgba(${smcRgb(level.type)},0.6)`;
+    ctx.strokeStyle = `rgba(${smcRgb(theme, level.type)},0.6)`;
     horizontalLine(ctx, ...levelSpan(level, timeScale), priceScale.priceToY(level.price));
   }
   ctx.restore();

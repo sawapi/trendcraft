@@ -9,7 +9,7 @@ import { alignToCandles } from "../core/align-to-candles";
 import { DataLayer } from "../core/data-layer";
 import type { PrimitiveRenderContext } from "../core/plugin-types";
 import type { PriceScale, TimeScale } from "../core/scale";
-import type { CandleData, PaneRect } from "../core/types";
+import { type CandleData, DARK_THEME, type PaneRect } from "../core/types";
 import { createAndrewsPitchfork } from "../plugins/andrews-pitchfork";
 import { createMarketProfile } from "../plugins/market-profile";
 import { createPricePatterns } from "../plugins/price-patterns";
@@ -83,6 +83,7 @@ function renderCtx(ctx: CanvasRenderingContext2D, dataLayer: DataLayer): Primiti
     timeScale: ts,
     priceScale: { priceToY: (p: number) => 200 - p } as PriceScale,
     dataLayer,
+    theme: DARK_THEME,
     fontFamily: "sans-serif",
   } as PrimitiveRenderContext;
 }

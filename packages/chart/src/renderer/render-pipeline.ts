@@ -646,7 +646,7 @@ export function renderFrame(rc: RenderContext): RenderResult {
   // Backtest
   const btResult = data.backtestResult;
   if (btResult && backtest) {
-    backtest.renderTrades(ctx, btResult, paneRects, _rightScaleMap, timeScale, data);
+    backtest.renderTrades(ctx, btResult, paneRects, _rightScaleMap, timeScale, data, theme);
     const equityPane = paneRects.find((p) => p.id === "equity");
     const equityScale = rc.priceScales.get("equity");
     if (equityPane && equityScale) {
@@ -724,8 +724,9 @@ export function renderFrame(rc: RenderContext): RenderResult {
     paneRects,
     _rightScaleMap,
     timeScale,
+    theme,
   );
-  markers?.renderTrades(ctx, data.trades, data, paneRects, _rightScaleMap, timeScale);
+  markers?.renderTrades(ctx, data.trades, data, paneRects, _rightScaleMap, timeScale, theme);
 
   // Crosshair
   renderCrosshair(

@@ -87,6 +87,8 @@ export function isThemeColorToken(color: string | undefined): color is string {
   return typeof color === "string" && color.charCodeAt(0) === 64; // "@"
 }
 
+const isCandleToken = (color: string) => color === "@up" || color === "@down";
+
 /** The slot of a `"@palette.N"` token, or `undefined` for anything else. */
 export function paletteSlot(color: string | undefined): number | undefined {
   if (!color?.startsWith(PALETTE_PREFIX)) return undefined;
@@ -192,7 +194,9 @@ type ColorFields = Pick<SeriesConfig, "color" | "channelColors" | "markers">;
  * given that colour itself, takes the first palette colour no other channel
  * has: a series' own colour can land on another of its lines only after a
  * theme switch, so this check is made here, at draw time, and not when the
- * series is added.
+ * series is added. A candle colour stays where the match is meant: on
+ * histogram bars, and where the first channel has a candle colour too (a
+ * theme with one colour for both directions).
  */
 export function resolveSeriesColors<T extends ColorFields>(config: T, theme: ThemeColors): T {
   const markers = config.markers;
@@ -238,6 +242,9 @@ export function resolveSeriesColors<T extends ColorFields>(config: T, theme: The
       const taken = new Set(keys.map((k) => resolved[k].toLowerCase()));
       for (const k of keys.slice(1)) {
         if (resolved[k].toLowerCase() !== firstColor || cc[k] === cc[first]) continue;
+        if (isCandleToken(cc[k]) && (isCandleToken(cc[first]) || k.startsWith("histogram"))) {
+          continue;
+        }
         const spare = themePalette(theme).find((c) => !taken.has(c.toLowerCase()));
         if (spare) {
           resolved[k] = spare;

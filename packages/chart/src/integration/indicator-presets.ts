@@ -83,8 +83,8 @@ export const INDICATOR_PRESETS = new Map<string, IndicatorPreset>([
       channelColors: {
         macd: "#2196F3",
         signal: "#FF9800",
-        histogramUp: "#26a69a",
-        histogramDown: "#ef5350",
+        histogramUp: "@up",
+        histogramDown: "@down",
       },
     },
   ],
@@ -97,8 +97,8 @@ export const INDICATOR_PRESETS = new Map<string, IndicatorPreset>([
       label: "DMI",
       channelColors: {
         adx: "#FF9800",
-        plusDi: "#26a69a",
-        minusDi: "#ef5350",
+        plusDi: "@up",
+        minusDi: "@down",
       },
       yRange: [0, 100],
     },
@@ -141,8 +141,8 @@ export const INDICATOR_PRESETS = new Map<string, IndicatorPreset>([
       pane: "sub",
       label: "Aroon",
       channelColors: {
-        up: "#26a69a",
-        down: "#ef5350",
+        up: "@up",
+        down: "@down",
       },
       yRange: [0, 100],
     },
@@ -155,8 +155,8 @@ export const INDICATOR_PRESETS = new Map<string, IndicatorPreset>([
       pane: "main",
       label: "Supertrend",
       channelColors: {
-        upperBand: "#ef5350",
-        lowerBand: "#26a69a",
+        upperBand: "@down",
+        lowerBand: "@up",
       },
     },
   ],

@@ -7,9 +7,11 @@
  * background keeps labels readable regardless of theme.
  */
 
+import type { ThemeColors } from "./types/theme";
+
 /**
  * Parse a CSS color string into an sRGB triplet in the [0, 1] range.
- * Supports `#rgb`, `#rrggbb`, `rgb()`, `rgba()`, and the named colors `black` / `white`.
+ * Supports `#rgb`, `#rrggbb` (an alpha digit or pair is ignored), `rgb()`, `rgba()`, and the named colors `black` / `white`.
  * Returns `null` on unrecognized input — callers fall back to a safe default.
  */
 export function parseColor(input: string): [number, number, number] | null {
@@ -21,7 +23,7 @@ export function parseColor(input: string): [number, number, number] | null {
 
   if (s.startsWith("#")) {
     const hex = s.slice(1);
-    if (hex.length === 3) {
+    if (hex.length === 3 || hex.length === 4) {
       const r = Number.parseInt(hex[0] + hex[0], 16);
       const g = Number.parseInt(hex[1] + hex[1], 16);
       const b = Number.parseInt(hex[2] + hex[2], 16);
@@ -41,11 +43,9 @@ export function parseColor(input: string): [number, number, number] | null {
   if (s.startsWith("rgb")) {
     const m = s.match(/^rgba?\(([^)]+)\)$/);
     if (!m) return null;
-    const parts = m[1].split(",").map((p) => p.trim());
+    const parts = m[1].split(/[\s,/]+/).filter(Boolean);
     if (parts.length < 3) return null;
-    const r = Number.parseFloat(parts[0]);
-    const g = Number.parseFloat(parts[1]);
-    const b = Number.parseFloat(parts[2]);
+    const [r, g, b] = parts.map((p) => Number.parseFloat(p) * (p.endsWith("%") ? 2.55 : 1));
     if (![r, g, b].every((n) => Number.isFinite(n))) return null;
     return [r / 255, g / 255, b / 255];
   }
@@ -82,4 +82,16 @@ export function withAlpha(color: string, alpha: number): string {
   if (!rgb) return color;
   const [r, g, b] = rgb.map((v) => Math.round(v * 255));
   return `rgba(${r},${g},${b},${alpha})`;
+}
+
+/**
+ * The theme's candle colour of a direction as an `"r,g,b"` triplet, for marks
+ * drawn at several opacities. A colour that cannot be read (a named one,
+ * `hsl()`) gives the built-in theme's: drawn opaque, a shade would hide the
+ * candles.
+ */
+export function directionRgb(theme: ThemeColors | undefined, up: boolean): string {
+  const rgb = theme && parseColor(up ? theme.upColor : theme.downColor);
+  if (!rgb) return up ? "38,166,154" : "239,83,80";
+  return rgb.map((v) => Math.round(v * 255)).join();
 }

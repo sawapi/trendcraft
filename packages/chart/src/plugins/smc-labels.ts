@@ -67,7 +67,7 @@ function collectLabels(
   state: SmcState,
   inView: boolean,
 ): SmcLabel[] {
-  const { ctx, pane, timeScale, priceScale } = context;
+  const { ctx, pane, timeScale, priceScale, theme } = context;
   const labels: SmcLabel[] = [];
 
   const add = (
@@ -119,7 +119,7 @@ function collectLabels(
     add(
       // The tag tells used zones apart without relying on color.
       zone.mitigated ? `${name} ✕` : name,
-      `${smcRgb(zone.type, gap)},${zone.mitigated ? 0.45 : 0.85}`,
+      `${smcRgb(theme, zone.type, gap)},${zone.mitigated ? 0.45 : 0.85}`,
       tier,
       zone.strength,
       zone.startIndex,
@@ -141,7 +141,7 @@ function collectLabels(
     const y = priceScale.priceToY(level.price);
     add(
       level.label,
-      `${smcRgb(level.type)},0.8`,
+      `${smcRgb(theme, level.type)},0.8`,
       4,
       0,
       level.startIndex,
@@ -158,7 +158,7 @@ function collectLabels(
     const up = marker.type === "bullish";
     add(
       up ? "SSL" : "BSL",
-      `${smcRgb(marker.type)},0.95`,
+      `${smcRgb(theme, marker.type)},0.95`,
       3,
       0,
       marker.index,

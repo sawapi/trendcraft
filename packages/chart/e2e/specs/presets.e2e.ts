@@ -68,13 +68,14 @@ for (const [category, ids] of byCategory) {
         });
 
         // Everything the chart draws itself is in the background colour, so
-        // what can be seen is the preset. Some presets in their own pane use
-        // the up and down colours; there, only that pane is looked at.
+        // what can be seen is the preset. Many presets use the up and down
+        // colours, so those stay: a black series covers the candles, and the
+        // last-price line is counted before a preset is added.
         const blank = Object.fromEntries(
           Object.keys(DARK_THEME).map((key) => [key, "#000000"]),
         ) as unknown as typeof DARK_THEME;
         const { upColor, downColor, volumeUp, volumeDown } = DARK_THEME;
-        const paneTheme = { ...blank, upColor, downColor, volumeUp, volumeDown };
+        const theme = { ...blank, upColor, downColor, volumeUp, volumeDown };
 
         registerTrendCraftPresets(chart);
         chart.setCandles(candles);
@@ -97,7 +98,19 @@ for (const [category, ids] of byCategory) {
           return n;
         };
 
-        chart.setTheme(blank);
+        chart.registerRenderer({
+          type: "cover",
+          render: ({ ctx, paneWidth }) => {
+            ctx.fillStyle = "#000000";
+            ctx.fillRect(0, 0, paneWidth, canvas.height);
+          },
+          priceRange: () => [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY],
+        });
+        chart.addIndicator(
+          candles.map(({ time }) => ({ time, value: null })),
+          { type: "cover", pane: "main", label: "cover" },
+        );
+        chart.setTheme(theme);
         await frames(30);
         const empty = painted(0);
         const out: {
@@ -112,7 +125,6 @@ for (const [category, ids] of byCategory) {
         }[] = [];
         for (const id of ids) {
           const { overlay, label } = indicatorPresets[id].meta;
-          chart.setTheme(overlay ? blank : paneTheme);
           const panesBefore = document.querySelectorAll(".tc-info").length;
           const handle = connection.add(id);
           await frames(3);
@@ -121,11 +133,10 @@ for (const [category, ids] of byCategory) {
           const seen = painted(
             pane ? pane.getBoundingClientRect().top - canvas.getBoundingClientRect().top : 0,
           );
-          const legend = [...document.querySelectorAll(".tc-legend-btn")].map(
-            (e) => e.textContent ?? "",
-          );
+          const legend = [...document.querySelectorAll(".tc-legend-btn")]
+            .map((e) => e.textContent ?? "")
+            .filter((text) => text !== "cover");
           handle.remove();
-          chart.setTheme(blank);
           await frames(2);
           out.push({
             id,

@@ -67,7 +67,7 @@ describe("renderSignals", () => {
     const paneRects = [makePane("main")];
     const ps = makePriceScale(400, 90, 120);
     const ts = makeTimeScale(5);
-    renderSignals(ctx, [], [], dl, paneRects, new Map([["main", ps]]), ts);
+    renderSignals(ctx, [], [], dl, paneRects, new Map([["main", ps]]), ts, DARK_THEME);
     expect(ctx.save).not.toHaveBeenCalled();
   });
 
@@ -84,7 +84,7 @@ describe("renderSignals", () => {
       { time: 1000, type: "buy" as const },
       { time: 2000, type: "sell" as const },
     ];
-    renderSignals(ctx, signals, candles, dl, paneRects, new Map([["main", ps]]), ts);
+    renderSignals(ctx, signals, candles, dl, paneRects, new Map([["main", ps]]), ts, DARK_THEME);
     expect(ctx.save).toHaveBeenCalled();
     expect(ctx.fill).toHaveBeenCalled();
     expect(ctx.restore).toHaveBeenCalled();
@@ -98,7 +98,7 @@ describe("renderTrades", () => {
     const paneRects = [makePane("main")];
     const ps = makePriceScale(400, 90, 120);
     const ts = makeTimeScale(5);
-    renderTrades(ctx, [], dl, paneRects, new Map([["main", ps]]), ts);
+    renderTrades(ctx, [], dl, paneRects, new Map([["main", ps]]), ts, DARK_THEME);
     expect(ctx.save).not.toHaveBeenCalled();
   });
 
@@ -120,7 +120,7 @@ describe("renderTrades", () => {
         returnPercent: 10,
       },
     ];
-    renderTrades(ctx, trades, dl, paneRects, new Map([["main", ps]]), ts);
+    renderTrades(ctx, trades, dl, paneRects, new Map([["main", ps]]), ts, DARK_THEME);
     expect(ctx.arc).toHaveBeenCalled(); // entry + exit dots
     expect(ctx.fillRect).toHaveBeenCalled(); // holding period shading
   });

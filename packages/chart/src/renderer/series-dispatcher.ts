@@ -4,7 +4,7 @@
  */
 
 import { isUpBar } from "../core/close-points";
-import { withAlpha } from "../core/color-utils";
+import { directionRgb, withAlpha } from "../core/color-utils";
 import { type DataLayer, type InternalSeries, lastValueIndex } from "../core/data-layer";
 import { getDecimationTarget, lttb } from "../core/decimation";
 import { barLeft, DrawHelper, oddPixelWidth } from "../core/draw-helper";
@@ -322,8 +322,8 @@ export function dispatchSeries(
     if (bars) {
       const cc = config.channelColors;
       renderHistogram(ctx, bars, timeScale, priceScale, {
-        upColor: cc?.histogramUp ?? "rgba(38,166,154,0.6)",
-        downColor: cc?.histogramDown ?? "rgba(239,83,80,0.6)",
+        upColor: cc?.histogramUp ?? `rgba(${directionRgb(theme, true)},0.6)`,
+        downColor: cc?.histogramDown ?? `rgba(${directionRgb(theme, false)},0.6)`,
       });
       const names = [...channels.keys()].filter((name) => name !== "histogram");
       names.forEach((name, i) => {
@@ -382,8 +382,8 @@ export function dispatchSeries(
     const lower = channels.get("lowerBand") ?? [];
     const trend = channels.get("trend") ?? [];
     const cc = config.channelColors;
-    const upColor = cc?.lowerBand ?? "#26a69a";
-    const downColor = cc?.upperBand ?? "#ef5350";
+    const upColor = cc?.lowerBand ?? theme?.upColor ?? "#26a69a";
+    const downColor = cc?.upperBand ?? theme?.downColor ?? "#ef5350";
     const start = timeScale.startIndex;
     const end = timeScale.endIndex;
     const candles = dataLayer?.candles;
@@ -412,8 +412,10 @@ export function dispatchSeries(
           ctx.lineTo(xBuf[j], stBuf[j]);
         }
         ctx.closePath();
-        ctx.fillStyle = fillDir === 1 ? `${upColor}20` : `${downColor}20`;
+        ctx.fillStyle = fillDir === 1 ? upColor : downColor;
+        ctx.globalAlpha = 0.1255;
         ctx.fill();
+        ctx.globalAlpha = 1;
         xBuf = [];
         closeBuf = [];
         stBuf = [];
@@ -501,7 +503,7 @@ export function dispatchSeries(
 
   // Box zones (generic)
   if (rule.seriesType === "box" && dataLayer) {
-    renderBoxes(ctx, s.data as { value: unknown }[], timeScale, priceScale, dataLayer);
+    renderBoxes(ctx, s.data as { value: unknown }[], timeScale, priceScale, dataLayer, {}, theme);
     return;
   }
 

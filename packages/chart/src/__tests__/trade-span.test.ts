@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { DataLayer } from "../core/data-layer";
-import type { TradeMarker } from "../core/types";
+import { DARK_THEME, type TradeMarker } from "../core/types";
 import { type BacktestResultData, renderBacktestTrades } from "../renderer/backtest-renderer";
 import { renderTrades } from "../renderer/marker-renderer";
 import { tradeSpan } from "../renderer/trade-span";
@@ -90,12 +90,21 @@ describe.each([
         new Map([["main", ps]]),
         ts,
         dl(),
+        DARK_THEME,
       ),
   ],
   [
     "addTrades",
     (ctx: CanvasRenderingContext2D, trades: Trade[]) =>
-      renderTrades(ctx, trades, dl(), [makePane("main", 300)], new Map([["main", ps]]), ts),
+      renderTrades(
+        ctx,
+        trades,
+        dl(),
+        [makePane("main", 300)],
+        new Map([["main", ps]]),
+        ts,
+        DARK_THEME,
+      ),
   ],
 ])("%s beyond the loaded candles", (_name, render) => {
   it("draws nothing for a trade after the last candle", () => {

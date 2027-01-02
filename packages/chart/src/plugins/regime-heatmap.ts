@@ -2,9 +2,9 @@
  * Regime Heatmap Plugin — Visualizes HMM regime detection as background coloring.
  *
  * Renders per-bar background rectangles colored by regime state:
- * - trending-up → green
+ * - trending-up → the theme's up colour
  * - ranging → yellow
- * - trending-down → red
+ * - trending-down → the theme's down colour
  *
  * Alpha is modulated by confidence (higher confidence = more opaque). The
  * shading draws under the candles and the regime badge over them.
@@ -23,11 +23,12 @@
  */
 
 import { alignToCandles } from "../core/align-to-candles";
+import { directionRgb, pickReadableTextColor } from "../core/color-utils";
 import { barFillSpans, roundRectPath, withPaneClip } from "../core/draw-helper";
 import { canvasFont } from "../core/font";
 import type { PrimitivePlugin, PrimitiveRenderContext } from "../core/plugin-types";
 import { definePrimitive } from "../core/plugin-types";
-import type { ChartInstance, DataPoint } from "../core/types";
+import type { ChartInstance, DataPoint, ThemeColors } from "../core/types";
 
 // ---- Types (duck-typed, no core dependency) ----
 
@@ -60,25 +61,23 @@ type RegimeHeatmapState = {
 
 // ---- Colors ----
 
-const REGIME_COLORS: Record<string, string> = {
-  "trending-up": "38,166,154",
-  ranging: "255,193,7",
-  "trending-down": "239,83,80",
-};
+const RANGING = "255,193,7"; // amber
 
-/** Fallback color by regime index when label is absent */
-const REGIME_INDEX_COLORS = ["239,83,80", "255,193,7", "38,166,154"];
+/** Regimes by index, for a label that is absent or not one of these */
+const REGIMES = ["trending-down", "ranging", "trending-up"];
 
-function regimeToRgb(regime: number, label?: string): string {
-  if (label && REGIME_COLORS[label]) return REGIME_COLORS[label];
-  return REGIME_INDEX_COLORS[regime] ?? "255,193,7";
+/** The candle colours for a trend, amber for anything else. */
+function regimeToRgb(theme: ThemeColors, regime: number, label = ""): string {
+  const name = REGIMES.includes(label) ? label : REGIMES[regime];
+  if (name === "trending-up") return directionRgb(theme, true);
+  return name === "trending-down" ? directionRgb(theme, false) : RANGING;
 }
 
 // ---- Render ----
 
 /** Per-bar regime shading under the candles. */
 function renderRegimeHeatmap(
-  { ctx, pane, timeScale, dataLayer }: PrimitiveRenderContext,
+  { ctx, pane, timeScale, dataLayer, theme }: PrimitiveRenderContext,
   state: RegimeHeatmapState,
 ): void {
   if (state.data.length === 0) return;
@@ -94,7 +93,7 @@ function renderRegimeHeatmap(
       if (!point?.value) continue;
 
       const { regime, label } = point.value;
-      const rgb = regimeToRgb(regime, label);
+      const rgb = regimeToRgb(theme, regime, label);
       // Light enough that the candles drawn over it stay readable in both
       // themes; confidence still deepens the shade, from 0.06 to 0.16
       const alpha = 0.06 + (regimeConfidence(point.value) ?? 0.5) * 0.1;
@@ -109,7 +108,7 @@ function renderRegimeHeatmap(
 
 /** The corner badge, over the candles so a tall bar can't cover it. */
 function renderRegimeOverlay(
-  { ctx, pane, timeScale, dataLayer, fontFamily }: PrimitiveRenderContext,
+  { ctx, pane, timeScale, dataLayer, theme, fontFamily }: PrimitiveRenderContext,
   { data, options }: RegimeHeatmapState,
 ): void {
   if (options.showBadge && data.length > 0) {
@@ -119,6 +118,7 @@ function renderRegimeOverlay(
       alignToCandles(data, dataLayer),
       timeScale.startIndex,
       timeScale.endIndex,
+      theme,
       fontFamily,
     );
   }
@@ -137,6 +137,7 @@ function renderRegimeBadge(
   data: readonly (RegimeDataPoint | undefined)[],
   visibleStart: number,
   visibleEnd: number,
+  theme: ThemeColors,
   fontFamily: string,
 ): void {
   const lastVisibleIdx = Math.min(visibleEnd - 1, data.length - 1);
@@ -151,7 +152,7 @@ function renderRegimeBadge(
   }
   if (!value) return;
 
-  const rgb = regimeToRgb(value.regime, value.label);
+  const rgb = regimeToRgb(theme, value.regime, value.label);
   // Treat empty string the same as missing — upstream normalizers sometimes
   // emit `""` for "no label", and `??` would otherwise produce `" · 72%"`
   // or a blank pill.
@@ -179,9 +180,8 @@ function renderRegimeBadge(
   roundRectPath(ctx, pillX, pillY, pillW, pillH, pillH / 2);
   ctx.fill();
 
-  // White text — high contrast against the saturated pill regardless of
-  // the host theme (light vs dark).
-  ctx.fillStyle = "#fff";
+  // White text, unless the theme's candle colour is too light for it
+  ctx.fillStyle = rgb === RANGING ? "#fff" : pickReadableTextColor(`rgb(${rgb})`);
   ctx.fillText(display, pillX + padX, pillY + padY);
   ctx.restore();
 }

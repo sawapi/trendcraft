@@ -46,6 +46,7 @@ describe("renderBacktestTrades", () => {
       priceScales,
       ts,
       dl(),
+      DARK_THEME,
     );
     expect(ctx.arc).not.toHaveBeenCalled();
   });
@@ -61,12 +62,15 @@ describe("renderBacktestTrades", () => {
       new Map(),
       ts,
       dl(),
+      DARK_THEME,
     );
     expect(ctx.arc).not.toHaveBeenCalled();
   });
 
   it("renders winning trade with green shading", () => {
     const ctx = mockCtx();
+    const shadeAlpha: number[] = [];
+    vi.mocked(ctx.fillRect).mockImplementation(() => void shadeAlpha.push(ctx.globalAlpha));
     const fills: string[] = [];
     Object.defineProperty(ctx, "fillStyle", {
       set(v: string) {
@@ -92,14 +96,19 @@ describe("renderBacktestTrades", () => {
       priceScales,
       ts,
       dl(),
+      DARK_THEME,
     );
-    expect(fills.some((c) => c.startsWith("rgba(38,166,154"))).toBe(true);
+    // The shading comes first, faint enough to leave the candles readable
+    expect(fills[0]).toBe(DARK_THEME.upColor);
+    expect(shadeAlpha).toEqual([0.06]);
     expect(ctx.arc).toHaveBeenCalledTimes(1); // entry (the exit is a diamond)
     expect(ctx.fill).toHaveBeenCalledTimes(2);
   });
 
   it("renders losing trade with red shading", () => {
     const ctx = mockCtx();
+    const shadeAlpha: number[] = [];
+    vi.mocked(ctx.fillRect).mockImplementation(() => void shadeAlpha.push(ctx.globalAlpha));
     const fills: string[] = [];
     Object.defineProperty(ctx, "fillStyle", {
       set(v: string) {
@@ -125,8 +134,11 @@ describe("renderBacktestTrades", () => {
       priceScales,
       ts,
       dl(),
+      DARK_THEME,
     );
-    expect(fills.some((c) => c.startsWith("rgba(239,83,80"))).toBe(true);
+    // The shading comes first, faint enough to leave the candles readable
+    expect(fills[0]).toBe(DARK_THEME.downColor);
+    expect(shadeAlpha).toEqual([0.06]);
   });
 
   it("falls back on unknown exitReason to default grey", () => {
@@ -156,6 +168,7 @@ describe("renderBacktestTrades", () => {
       priceScales,
       ts,
       dl(),
+      DARK_THEME,
     );
     expect(strokes.some((c) => c.startsWith("#787b86"))).toBe(true);
   });
@@ -180,6 +193,7 @@ describe("renderBacktestTrades", () => {
       priceScales,
       ts,
       dl(),
+      DARK_THEME,
     );
     // fills: holding shade, entry marker, exit marker
     expect(fills.at(-1)).toBe("#e040fb");
@@ -213,6 +227,7 @@ describe("renderBacktestTrades", () => {
         priceScales,
         ts,
         dl(),
+        DARK_THEME,
       );
       expect(fills.at(-1)).toBe("#787b86");
     }
@@ -247,6 +262,7 @@ describe("renderBacktestTrades", () => {
       priceScales,
       ts,
       dl(),
+      DARK_THEME,
     );
     const [, entry, exit] = fills;
     expect(entry).toBe("#2196F3");
