@@ -109,7 +109,7 @@ export function renderTrades(
 
     const entryY = ps.priceToY(trade.entryPrice) + mainPane.y;
     if (span.entryInRange) {
-      ctx.fillStyle = "#2196F3";
+      ctx.fillStyle = theme.semantic?.accent ?? "#2196F3";
       ctx.beginPath();
       ctx.arc(x1, entryY, 4, 0, Math.PI * 2);
       ctx.fill();

@@ -16,12 +16,14 @@ import {
   connectIndicators,
   connectPricePatterns,
   connectRegimeHeatmap,
+  connectSqueezeDots,
   connectTradeAnalysis,
   createChart,
   createSmcLayer,
 } from "../index";
 import { INDICATOR_PRESETS } from "../integration/indicator-presets";
 import { registerTrendCraftPresets } from "../presets";
+import { BLUE_ORANGE_DARK_THEME } from "../themes";
 
 let styles: string[] = [];
 let frames: FrameRequestCallback[] = [];
@@ -156,6 +158,15 @@ const CASES: [string, (chart: ChartInstance) => void][] = [
       ),
   ],
   [
+    "squeeze dots",
+    (chart) =>
+      void connectSqueezeDots(
+        chart,
+        candles.map((c, i) => ({ time: c.time, value: i % 20 < 10 })),
+        candles,
+      ),
+  ],
+  [
     "SMC layer",
     (chart) => {
       const zone = { high: 104, low: 98, strength: 80, mitigated: false };
@@ -238,6 +249,40 @@ describe("direction colours follow the theme", () => {
     expect(builtIn.length).toBeGreaterThan(0);
     expect(new Set(draw(OTHER, add))).toEqual(new Set(builtIn.map(followed)));
   });
+});
+
+it("marks a trade's entry, a trailing stop and a neutral pattern in the accent colours", () => {
+  const marks = (theme: ThemeColors) =>
+    draw(theme, (chart) => {
+      chart.addTrades(TRADES);
+      connectTradeAnalysis(chart, TRADES as never, candles);
+      chart.addPatterns([pattern("triangle_symmetrical", 20, [95, 105, 95])] as never);
+    });
+  expect(marks(DARK_THEME)).toEqual(expect.arrayContaining(["#2196F3", "#FF9800"]));
+  const { accent, accentAlt } = BLUE_ORANGE_DARK_THEME.semantic ?? {};
+  const blue = marks(BLUE_ORANGE_DARK_THEME);
+  expect(blue).toEqual(expect.arrayContaining([accent, accentAlt]));
+  expect(blue.filter((c) => /#2196F3|#FF9800|33,150,243/i.test(c))).toEqual([]);
+});
+
+it("leaves the Ichimoku cloud unfilled in a colour it cannot read", () => {
+  const theme = { ...DARK_THEME, semantic: { cloudUp: "green", cloudDown: "hsl(0 80% 50%)" } };
+  const styles = draw(theme, indicator("ichimoku"));
+  expect(styles).toContain("transparent");
+  expect(styles.join(" ")).not.toMatch(/76,175,80|244,67,54/);
+});
+
+it("draws the Ichimoku cloud in the theme's cloud colours", () => {
+  const cloud = (theme: ThemeColors) => draw(theme, indicator("ichimoku")).join(" ");
+  expect(cloud(DARK_THEME)).toMatch(/rgba\(76,175,80,0.4\)[\s\S]*rgba\(244,67,54,0.4\)/);
+  expect(cloud(DARK_THEME)).toContain("rgba(76,175,80,0.15)");
+  expect(cloud(DARK_THEME)).toContain("rgba(244,67,54,0.15)");
+  const blue = cloud(BLUE_ORANGE_DARK_THEME);
+  for (const c of ["63,140,255", "245,166,35"]) {
+    expect(blue).toContain(`rgba(${c},0.4)`);
+    expect(blue).toContain(`rgba(${c},0.15)`);
+  }
+  expect(blue).not.toMatch(/76,175,80|244,67,54/);
 });
 
 it.each([

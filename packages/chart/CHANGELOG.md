@@ -48,6 +48,33 @@ left behind now.
   `Accumulation (65%)`, and leaves it out when it is 0, as it is for an unknown
   phase.
 
+### Added — blue and orange themes for red-green colour blindness
+
+`BLUE_ORANGE_DARK_THEME` and `BLUE_ORANGE_LIGHT_THEME`, from the new entry
+`@trendcraft/chart/themes`, draw up in blue and down in orange. The two stay apart
+with protanopia and deuteranopia, where green and red look alike:
+
+```ts
+import { BLUE_ORANGE_DARK_THEME } from "@trendcraft/chart/themes";
+
+chart.setTheme(BLUE_ORANGE_DARK_THEME);
+```
+
+The score heatmap and the Wyckoff phases keep their own green and red.
+
+A theme's `semantic` has four new optional names, which any theme can set and any
+series can use as a colour:
+
+- `accent` and `accentAlt`: the two lines of MACD, PPO, TRIX, TSI, KST, Klinger,
+  Stochastics and CVD with a signal line. `accent` is also the volume average,
+  the VSA spread and the entry mark of a trade; `accentAlt` the ADX, Parabolic
+  SAR, ZigZag, the short Force Index, chart patterns of no direction and
+  trailing-stop exits.
+- `cloudUp` and `cloudDown`: the Ichimoku cloud.
+
+Their built-in colours are the ones these had, so the built-in themes look the
+same.
+
 ### Changed — marks for up and down follow the theme's candle colours
 
 A theme with its own `upColor` and `downColor` recoloured the candles and left
@@ -58,6 +85,8 @@ the marks around them green and red. These now take the theme's colours:
 - chart patterns, `connectPricePatterns`, `connectTradeAnalysis`, the order
   blocks, sweeps and structure breaks of `connectSmcLayer`, and the trending
   regimes of `connectRegimeHeatmap`;
+- the dots of `connectSqueezeDots` (down colour while the squeeze is on, up
+  colour on its release);
 - the up and down lines and bars of the MACD, PPO, Klinger, DMI, Vortex, Aroon,
   Supertrend, Swing Points, Session Breakout, Highest and Lowest presets, and
   the zones of the FVG and Order Block presets.
@@ -68,8 +97,9 @@ never get the same colour: a DMI line that would match the ADX takes a palette
 colour instead. To keep the green and red of an
 indicator under your own theme, pass them as its `channelColors` or `color`.
 If you draw with `@trendcraft/chart/headless` yourself: the `channelColors` of
-MACD, DMI, Aroon and Supertrend from `INDICATOR_PRESETS` and `introspect` are now
-the tokens `"@up"` and `"@down"`, as the Pivot Points ones already were.
+MACD, DMI, Stochastics, Ichimoku, Aroon and Supertrend, and the `color` of
+Parabolic SAR, from `INDICATOR_PRESETS` and `introspect` now hold tokens such as
+`"@up"` and `"@accent"`, as the Pivot Points ones already did.
 `resolveThemeColor` from `@trendcraft/chart` turns them into colours.
 
 ### Changed — smaller files

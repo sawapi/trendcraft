@@ -15,13 +15,13 @@ import { tradeSpan } from "./trade-span";
 /** Simplified backtest result shape (compatible with trendcraft BacktestResult) */
 export type { BacktestResultData } from "../core/types";
 
-// Stop losses and take profits have the theme's candle colours. Time exits,
+// Stop losses and take profits have the theme's candle colours, and trailing
+// stops its second accent. Time exits,
 // the end of data and any reason not listed are grey: the fallback where the
 // colour is looked up.
 const EXIT_REASON_COLORS: Record<string, string> = {
   // Magenta, apart from the entry marker's blue
   signal: "#e040fb",
-  trailing: "#FF9800",
   breakeven: "#9c27b0",
   partialTakeProfit: "#4caf50",
 };
@@ -62,7 +62,9 @@ export function renderBacktestTrades(
         ? theme.upColor
         : reason === "stopLoss"
           ? theme.downColor
-          : (EXIT_REASON_COLORS[reason] ?? "#787b86");
+          : reason === "trailing"
+            ? (theme.semantic?.accentAlt ?? "#FF9800")
+            : (EXIT_REASON_COLORS[reason] ?? "#787b86");
 
     const x1 = timeScale.indexToX(span.entryIdx);
     const x2 = timeScale.indexToX(span.exitIdx);
@@ -73,10 +75,10 @@ export function renderBacktestTrades(
     ctx.fillRect(x1, mainPane.y, x2 - x1, mainPane.height);
     ctx.globalAlpha = 1;
 
-    // Entry marker (blue circle)
+    // Entry marker (a circle, blue in the built-in themes)
     const entryY = ps.priceToY(trade.entryPrice) + mainPane.y;
     if (span.entryInRange) {
-      ctx.fillStyle = "#2196F3";
+      ctx.fillStyle = theme.semantic?.accent ?? "#2196F3";
       ctx.beginPath();
       ctx.arc(x1, entryY, 4, 0, Math.PI * 2);
       ctx.fill();

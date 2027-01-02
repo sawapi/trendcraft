@@ -72,12 +72,17 @@ export const BUILTIN_SEMANTIC: Readonly<Record<"dark" | "light", SemanticColors>
   },
 };
 
+/** Built-in semantic colours that are the same in both modes. */
+const SHARED_SEMANTIC: Readonly<Record<string, string>> = {
+  accent: "#2196F3",
+  accentAlt: "#FF9800",
+  cloudUp: "rgba(76,175,80,0.4)",
+  cloudDown: "rgba(244,67,54,0.4)",
+};
+
 const SEMANTIC_NAMES: ReadonlySet<string> = new Set([
-  "profit",
-  "profitSoft",
-  "loss",
-  "lossSoft",
-  "neutral",
+  ...Object.keys(BUILTIN_SEMANTIC.dark),
+  ...Object.keys(SHARED_SEMANTIC),
 ]);
 
 const PALETTE_PREFIX = "@palette.";
@@ -155,6 +160,8 @@ export function themePalette(theme: ThemeColors): readonly string[] {
  * - `"@up"` / `"@down"`: the candle colours (`upColor`, `downColor`)
  * - `"@profit"`, `"@profitSoft"`, `"@loss"`, `"@lossSoft"`, `"@neutral"`:
  *   the theme's `semantic` colours, or the built-in ones for its mode
+ * - `"@accent"`, `"@accentAlt"`, `"@cloudUp"`, `"@cloudDown"`: the theme's
+ *   `semantic` colours, or the built-in ones
  * - `"@palette.N"`: entry `N` of the theme's `palette` (or the built-in
  *   one), wrapping at its length
  *
@@ -174,7 +181,11 @@ export function resolveThemeColor(color: string, theme: ThemeColors): string {
   if (name === "down") return theme.downColor;
   if (SEMANTIC_NAMES.has(name)) {
     const key = name as keyof SemanticColors;
-    return theme.semantic?.[key] ?? BUILTIN_SEMANTIC[readThemeMode(theme) ?? "dark"][key];
+    return (
+      theme.semantic?.[key] ??
+      SHARED_SEMANTIC[key] ??
+      (BUILTIN_SEMANTIC[readThemeMode(theme) ?? "dark"][key] as string)
+    );
   }
   const slot = paletteSlot(color);
   if (slot !== undefined) {
@@ -245,7 +256,11 @@ export function resolveSeriesColors<T extends ColorFields>(config: T, theme: The
         if (isCandleToken(cc[k]) && (isCandleToken(cc[first]) || k.startsWith("histogram"))) {
           continue;
         }
-        const spare = themePalette(theme).find((c) => !taken.has(c.toLowerCase()));
+        const spares = themePalette(theme);
+        // An orange MACD line swaps colours with its signal line
+        const spare = (
+          cc[k] === "@accentAlt" ? [resolveThemeColor("@accent", theme), ...spares] : spares
+        ).find((c) => !taken.has(c.toLowerCase()));
         if (spare) {
           resolved[k] = spare;
           taken.add(spare.toLowerCase());

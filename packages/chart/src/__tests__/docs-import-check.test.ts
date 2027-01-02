@@ -54,6 +54,7 @@ const SOURCE_TO_ENTRY: Record<string, string> = {
   "@trendcraft/chart": "../index",
   "@trendcraft/chart/headless": "../headless",
   "@trendcraft/chart/presets": "../presets",
+  "@trendcraft/chart/themes": "../themes",
   "@trendcraft/chart/replay": "../replay",
   "@trendcraft/chart/features": "../features",
   "@trendcraft/chart/sparkline": "../sparkline",

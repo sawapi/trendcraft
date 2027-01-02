@@ -311,6 +311,21 @@ chart.setTheme('light'); // runtime swap
 
 `upColor` and `downColor` colour more than the candles: buy and sell signals, winning and losing trades, stop-loss and take-profit exits, drawdown shading, chart patterns, order blocks, trend regimes, and the up and down lines of the built-in indicator presets use them too. Give them as hex or `rgb()` colours: zones and regimes in a colour the chart cannot read (`green`, `hsl()`) keep the built-in green and red.
 
+### Blue and orange themes
+
+Green and red look alike with red-green colour blindness. `BLUE_ORANGE_DARK_THEME` and `BLUE_ORANGE_LIGHT_THEME` use blue for up and orange for down. Their line palette, their profit and loss colours and the lines drawn over candle colours (MACD, ADX, the Ichimoku cloud) are chosen to stay apart from those two:
+
+```typescript
+import { createChart } from '@trendcraft/chart';
+import { BLUE_ORANGE_DARK_THEME } from '@trendcraft/chart/themes';
+
+const chart = createChart(container, { theme: BLUE_ORANGE_DARK_THEME });
+```
+
+They do not change the score heatmap and the Wyckoff phases, which use their own green and red, or an indicator with a fixed colour of its own.
+
+### Palette and colour names
+
 A series with no `color` of its own takes the next free colour of the theme's palette. Each built-in theme has its own palette: every colour has at least 3:1 contrast with that theme's background and stays clear of the candle colours. Switching the theme recolours these series.
 
 A colour can also name a theme colour instead of giving one. `color` and `channelColors` accept these tokens, resolved against the current theme each time the chart draws:
@@ -320,6 +335,8 @@ A colour can also name a theme colour instead of giving one. `color` and `channe
 | `'@up'`, `'@down'` | The theme's `upColor` / `downColor`, for lines and marks that mean what the candles mean (the MACD histogram, +DI and -DI, Supertrend, the Fractals triangles) |
 | `'@profit'`, `'@profitSoft'`, `'@loss'`, `'@lossSoft'` | Profit-side and loss-side lines (take-profit and stop levels); the soft shade is a second line of the same meaning |
 | `'@neutral'` | A state that is neither (a sideways regime) |
+| `'@accent'`, `'@accentAlt'` | The main line of an indicator with several lines (the MACD line, %K), and the line beside it (a signal line, %D, ADX) or marks drawn over the candles (Parabolic SAR, ZigZag). `'@accent'` also marks the entry of a trade |
+| `'@cloudUp'`, `'@cloudDown'` | The Ichimoku cloud, by which Senkou span is on top. Give them as hex or `rgb()`: in another form the cloud has edges but no fill |
 | `'@palette.N'` | Entry `N` of the theme palette, wrapping at its length |
 
 Profit and loss are their own colours, apart from the candle colours: a stop line never reads as a candle, even after you change `upColor` / `downColor`. A custom theme can set its own palette and semantic colours:

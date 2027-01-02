@@ -9,6 +9,7 @@ Complete API surface for `@trendcraft/chart`. This is the reference; for concept
 | `@trendcraft/chart` | `createChart`, `connectIndicators`, `connectLivePrimitives`, plugin helpers, plugins, all types | Browser only — throws in SSR |
 | `@trendcraft/chart/headless` | `DataLayer`, `TimeScale`, `PriceScale`, `LayoutEngine`, `introspect`, `lttb`, formatters | Any (Node / SSR / tests) |
 | `@trendcraft/chart/presets` | `registerTrendCraftPresets` — opt-in introspection rules + visual presets for TrendCraft-specific indicator shapes | Browser only |
+| `@trendcraft/chart/themes` | `BLUE_ORANGE_DARK_THEME`, `BLUE_ORANGE_LIGHT_THEME` — themes that stay readable with red-green colour blindness | Any (Node / SSR / tests) |
 | `@trendcraft/chart/sparkline` | `createSparkline`, `createSparklineGroup`, line/candle mini-chart renderers | Browser only |
 | `@trendcraft/chart/replay` | `createLiveSimulator` — replay historical candles as a live feed | Any (Node / SSR / tests) |
 | `@trendcraft/chart/features` | `registerDrawingTools`, `registerBacktest`, `registerMarkers`, `registerScores`, `registerAll` — optional features (see [Optional features](#optional-features)) | Browser only |
@@ -474,9 +475,9 @@ Closes with a volume are not close-only data: pass candles with the four prices 
 |---|---|---|
 | `mode` | `'dark' \| 'light'` | Picks the built-in palette and semantic colours when `palette` or `semantic` is left out. Read from `background` when omitted; a background that is not an opaque colour counts as dark, with a warning. |
 | `palette` | `readonly string[]` | Colours handed out to series without a colour of their own. |
-| `semantic` | `Partial<SemanticColors>` | `profit`, `profitSoft`, `loss`, `lossSoft`, `neutral`. A name left out takes the built-in colour. |
+| `semantic` | `Partial<SemanticColors>` | `profit`, `profitSoft`, `loss`, `lossSoft`, `neutral`, `accent`, `accentAlt`, `cloudUp`, `cloudDown`. A name left out takes the built-in colour. |
 
-`SeriesConfig.color` and `channelColors` accept a `ThemeColorToken` in place of a CSS colour: `'@up'`, `'@down'`, `'@profit'`, `'@profitSoft'`, `'@loss'`, `'@lossSoft'`, `'@neutral'` or `'@palette.N'`. Tokens are resolved against the current theme each time the chart draws, so `setTheme()` recolours them. An unknown token is drawn in the theme's text colour, with a warning. `resolveThemeColor(color, theme)` returns the CSS colour a token stands for (a CSS colour comes back as it is), for a renderer plugin's own colour options.
+`SeriesConfig.color` and `channelColors` accept a `ThemeColorToken` in place of a CSS colour: `'@up'`, `'@down'`, `'@profit'`, `'@profitSoft'`, `'@loss'`, `'@lossSoft'`, `'@neutral'`, `'@accent'`, `'@accentAlt'`, `'@cloudUp'`, `'@cloudDown'` or `'@palette.N'`. Tokens are resolved against the current theme each time the chart draws, so `setTheme()` recolours them. An unknown token is drawn in the theme's text colour, with a warning. `resolveThemeColor(color, theme)` returns the CSS colour a token stands for (a CSS colour comes back as it is), for a renderer plugin's own colour options.
 
 A series added without a colour gets `'@palette.N'`, the lowest slot no other series has. When `setTheme()` switches to a palette of another length, two slots can land on one colour (`N % length`); the series that would share a colour with an earlier one moves to the lowest free slot, and the others keep theirs. This holds for every `'@palette.N'` series, including one re-added with `IndicatorHandle.colorSpec`. Limits:
 
@@ -782,7 +783,7 @@ Tree-shakeable visualization primitives bundled with the library:
 | `createVolumeProfile` / `connectVolumeProfile` | Horizontal volume-by-price histogram along the right edge, with highlighted Value Area. The bars draw under the candles and the dashed POC / VAH / VAL lines and labels over them |
 | `createMarketProfile` / `connectMarketProfile` | TPO (Time Price Opportunity) market profile — one time-at-price histogram per session, drawn over that session's bars, with Value Area and POC. The rows draw under the candles and the POC / VAH / VAL lines and labels over them |
 | `createPricePatterns` / `connectPricePatterns` | Chart pattern outlines (double top/bottom, head & shoulders, triangles, etc.). A head-and-shoulders neckline runs through its two troughs (peaks, for the inverse) to the breakout bar; a pattern with `confirmed: false` is drawn faded. `filterPricePatterns` narrows a `PricePatternSignal[]` set before connecting |
-| `createSqueezeDots` / `connectSqueezeDots` | Squeeze dots along the pane baseline: red on squeeze bars, green on the bar the squeeze releases. Takes a per-bar state (`{ time, value: boolean }`, e.g. Bollinger Bands inside Keltner) or squeeze events such as `bollingerSqueeze()` output, which get no release dots (see `SqueezeDotsInput`) |
+| `createSqueezeDots` / `connectSqueezeDots` | Squeeze dots along the pane baseline: red on squeeze bars, green on the bar the squeeze releases (the theme's `downColor` and `upColor`). Takes a per-bar state (`{ time, value: boolean }`, e.g. Bollinger Bands inside Keltner) or squeeze events such as `bollingerSqueeze()` output, which get no release dots (see `SqueezeDotsInput`) |
 
 Each `create*` returns a `PrimitivePlugin`; each `connect*` registers it and returns an update handle.
 

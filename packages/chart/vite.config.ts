@@ -13,6 +13,7 @@ export default defineConfig({
         index: resolve(__dirname, "src/index.ts"),
         headless: resolve(__dirname, "src/headless.ts"),
         presets: resolve(__dirname, "src/presets.ts"),
+        themes: resolve(__dirname, "src/themes.ts"),
         sparkline: resolve(__dirname, "src/sparkline/index.ts"),
         replay: resolve(__dirname, "src/replay.ts"),
         features: resolve(__dirname, "src/features/index.ts"),

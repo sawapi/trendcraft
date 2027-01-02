@@ -29,6 +29,7 @@ const EXPECTED_SYMBOLS = {
   ".": ["createChart", "connectIndicators", "defineIndicator", "DARK_THEME", "LIGHT_THEME"],
   "./headless": ["DataLayer", "TimeScale", "PriceScale", "introspect", "lttb"],
   "./presets": ["registerTrendCraftPresets"],
+  "./themes": ["BLUE_ORANGE_DARK_THEME", "BLUE_ORANGE_LIGHT_THEME"],
   "./replay": ["createLiveSimulator"],
   "./react": ["TrendChart", "useTrendChart"],
   "./vue": ["TrendChart", "useTrendChart"],

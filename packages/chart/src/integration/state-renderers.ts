@@ -36,7 +36,7 @@ export const STATE_COLORS = {
   // nothing of direction, with 3:1 contrast on both built-in themes.
   volumeAnomaly: { high: "@neutral", extreme: "#D81B60" },
   volumeTrend: { up: "@up", down: "@down", divergence: "@neutral" },
-  vsa: { spread: "#2196F3", strength: "@up", weakness: "@down", climax: "@neutral" },
+  vsa: { spread: "@accent", strength: "@up", weakness: "@down", climax: "@neutral" },
   // Calm blue to amber to crimson, apart from the candle colours, with 3:1
   // contrast on both built-in themes.
   volatilityRegime: {

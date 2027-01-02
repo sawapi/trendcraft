@@ -149,6 +149,7 @@ Runnable example apps live in the repo. Each installs on its own: from the examp
 | `@trendcraft/chart/vue` | `<TrendChart>` component + `useTrendChart` composable |
 | `@trendcraft/chart/sparkline` | Vanilla sparkline (also `/react/sparkline`, `/vue/sparkline`) |
 | `@trendcraft/chart/replay` | Live-feed replay simulator |
+| `@trendcraft/chart/themes` | Blue and orange themes, readable with red-green colour blindness |
 | `@trendcraft/chart/presets` | `registerTrendCraftPresets` for TrendCraft-specific series shapes |
 
 ## Documentation

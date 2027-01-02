@@ -462,8 +462,8 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
       pane: "sub",
       label: "PPO",
       channelColors: {
-        ppo: "#2196F3",
-        signal: "#FF9800",
+        ppo: "@accent",
+        signal: "@accentAlt",
         histogramUp: "@up",
         histogramDown: "@down",
       },
@@ -492,7 +492,7 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
     {
       pane: "sub",
       label: "TRIX",
-      channelColors: { trix: "#2196F3", signal: "#FF9800" },
+      channelColors: { trix: "@accent", signal: "@accentAlt" },
       referenceLines: [0],
     },
   ],
@@ -501,7 +501,7 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
     {
       pane: "sub",
       label: "TSI",
-      channelColors: { tsi: "#2196F3", signal: "#FF9800" },
+      channelColors: { tsi: "@accent", signal: "@accentAlt" },
       referenceLines: [0],
     },
   ],
@@ -510,7 +510,7 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
     {
       pane: "sub",
       label: "KST",
-      channelColors: { kst: "#2196F3", signal: "#FF9800" },
+      channelColors: { kst: "@accent", signal: "@accentAlt" },
       referenceLines: [0],
     },
   ],
@@ -522,7 +522,7 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
       // Short = entry timing (lighter / faster), Long = trend bias (deeper /
       // slower). Same orange palette as the other dual-line momentum
       // oscillators so the canonical pairing reads consistently.
-      channelColors: { short: "#FF9800", long: "#673ab7" },
+      channelColors: { short: "@accentAlt", long: "#673ab7" },
       referenceLines: [0],
     },
   ],
@@ -532,8 +532,8 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
       pane: "sub",
       label: "Klinger",
       channelColors: {
-        kvo: "#2196F3",
-        signal: "#FF9800",
+        kvo: "@accent",
+        signal: "@accentAlt",
         histogramUp: "@up",
         histogramDown: "@down",
       },
@@ -604,15 +604,15 @@ const TRENDCRAFT_PRESETS: [string, IndicatorPreset][] = [
   // Drawn over the volume bars, on their scale, so each bar can be read
   // against its average. Blue, so the line stands apart from the up / down
   // colours of the bars it is drawn on.
-  ["volumeMa", { pane: "volume", color: "#2196F3" }],
-  ["cvdWithSignal", { channelColors: { cvd: "#2196F3", signal: "#FF9800" } }],
+  ["volumeMa", { pane: "volume", color: "@accent" }],
+  ["cvdWithSignal", { channelColors: { cvd: "@accent", signal: "@accentAlt" } }],
   // Additional Momentum
-  ["fastStochastics", { color: "#2196F3" }],
-  ["slowStochastics", { color: "#FF9800" }],
+  ["fastStochastics", { color: "@accent" }],
+  ["slowStochastics", { color: "@accentAlt" }],
 
   // Additional Price
   ["swingPoints", { channelColors: { high: "@down", low: "@up" } }],
-  ["zigzag", { color: "#FF9800" }],
+  ["zigzag", { color: "@accentAlt" }],
 
   // Session
   ["sessionBreakout", { channelColors: { high: "@down", low: "@up" } }],

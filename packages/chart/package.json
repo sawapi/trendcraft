@@ -14,6 +14,10 @@
       "types": "./dist/presets.d.mts",
       "default": "./dist/presets.js"
     },
+    "./themes": {
+      "types": "./dist/themes.d.mts",
+      "default": "./dist/themes.js"
+    },
     "./headless": {
       "types": "./dist/headless.d.mts",
       "default": "./dist/headless.js"

@@ -54,6 +54,25 @@ export type SemanticColors = {
   lossSoft: string;
   /** A state that is neither (a sideways regime) */
   neutral: string;
+  /**
+   * The main line of an indicator with several lines (the MACD line, %K),
+   * and the entry mark of a trade.
+   * With `accentAlt`, one colour on both built-in themes.
+   */
+  accent?: string;
+  /**
+   * The line beside it (a signal line, %D, ADX), and marks drawn over the
+   * candles (Parabolic SAR, ZigZag, chart patterns of no direction)
+   */
+  accentAlt?: string;
+  /**
+   * The Ichimoku cloud while Senkou A is above B: the edge of A, and a lighter
+   * fill. The fill needs a hex or `rgb()` colour; in another form (`hsl()`, a
+   * name) the cloud has edges only.
+   */
+  cloudUp?: string;
+  /** The Ichimoku cloud while Senkou A is below B: the edge of B, and a lighter fill */
+  cloudDown?: string;
 };
 
 /**
