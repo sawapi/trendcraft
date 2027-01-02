@@ -6,6 +6,7 @@
  * HeatmapRenderOptions.)
  */
 
+import { crispLineWidth, snapLine } from "../core/draw-helper";
 import type { PriceScale, TimeScale } from "../core/scale";
 
 export type HeatmapLevel = {
@@ -51,7 +52,7 @@ function strokeSteps(
       continue;
     }
     const x = timeScale.indexToX(i);
-    const y = Math.round(priceScale.priceToY(v)) + 0.5;
+    const y = snapLine(priceScale.priceToY(v));
     if (open) ctx.lineTo(x - half, y);
     else ctx.moveTo(x - half, y);
     ctx.lineTo(x + half, y);
@@ -80,12 +81,12 @@ export function renderHeatmap(
 
   if (poc) {
     ctx.strokeStyle = opts.pocColor;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = crispLineWidth(2);
     ctx.setLineDash([]);
     strokeSteps(ctx, poc, timeScale, priceScale);
   }
   ctx.strokeStyle = opts.vahValColor;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = crispLineWidth();
   ctx.setLineDash([4, 3]);
   if (vah) strokeSteps(ctx, vah, timeScale, priceScale);
   if (val) strokeSteps(ctx, val, timeScale, priceScale);

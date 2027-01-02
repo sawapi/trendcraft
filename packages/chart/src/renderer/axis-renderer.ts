@@ -2,6 +2,7 @@
  * Axis Renderer — Draws price (Y) and time (X) axes.
  */
 
+import { crispLineWidth, snapEdge, snapLine } from "../core/draw-helper";
 import { canvasFont, DEFAULT_FONT_FAMILY } from "../core/font";
 import {
   autoFormatTime,
@@ -350,12 +351,12 @@ export function renderGrid(
   future: readonly number[] = [],
 ): void {
   ctx.strokeStyle = theme.grid;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = crispLineWidth();
 
   // Horizontal grid lines
   if (priceScale) {
     for (const tick of priceScale.getTicks(Math.max(2, maxTicks ?? 6))) {
-      const tickY = Math.round(priceScale.priceToY(tick) + y) + 0.5;
+      const tickY = snapEdge(y) + snapLine(priceScale.priceToY(tick));
       if (tickY < y || tickY > y + height) continue;
       ctx.beginPath();
       ctx.moveTo(x, tickY);
@@ -367,7 +368,7 @@ export function renderGrid(
   // Vertical grid lines (aligned with time axis labels)
   if (timeScale && candles) {
     for (const i of timeAxisMarks(candles, timeScale, future)) {
-      const gridX = Math.round(timeScale.indexToX(i)) + 0.5;
+      const gridX = snapLine(timeScale.indexToX(i));
       ctx.beginPath();
       ctx.moveTo(gridX, y);
       ctx.lineTo(gridX, y + height);
@@ -389,11 +390,11 @@ export function renderReferenceLines(
   color: string,
 ): void {
   ctx.strokeStyle = color;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = crispLineWidth();
   ctx.setLineDash([4, 3]);
 
   for (const val of lines) {
-    const lineY = Math.round(priceScale.priceToY(val) + y) + 0.5;
+    const lineY = snapEdge(y) + snapLine(priceScale.priceToY(val));
     ctx.beginPath();
     ctx.moveTo(x, lineY);
     ctx.lineTo(x + width, lineY);

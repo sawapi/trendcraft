@@ -3,6 +3,7 @@
  */
 
 import type { DataLayer } from "../core/data-layer";
+import { crispLineWidth, snapLine } from "../core/draw-helper";
 import { DEFAULT_FIB_EXTENSION_LEVELS } from "../core/fib-levels";
 import { canvasFont, DEFAULT_FONT_FAMILY } from "../core/font";
 import { autoFormatPrice, measureTextWidth } from "../core/format";
@@ -147,11 +148,11 @@ function renderHLine(
   const color = drawing.color ?? "#FF9800";
 
   ctx.strokeStyle = color;
-  ctx.lineWidth = drawing.lineWidth ?? 1;
+  ctx.lineWidth = crispLineWidth(drawing.lineWidth);
   ctx.setLineDash([6, 3]);
   ctx.beginPath();
-  ctx.moveTo(pane.x, Math.round(y) + 0.5);
-  ctx.lineTo(pane.x + pane.width, Math.round(y) + 0.5);
+  ctx.moveTo(pane.x, snapLine(y));
+  ctx.lineTo(pane.x + pane.width, snapLine(y));
   ctx.stroke();
   ctx.setLineDash([]);
 
@@ -235,12 +236,12 @@ function renderFibLevels(
 
     // Horizontal line
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = crispLineWidth();
     ctx.setLineDash(level === 0 || level === 1 ? [] : [4, 3]);
     ctx.globalAlpha = 0.7;
     ctx.beginPath();
-    ctx.moveTo(x0, Math.round(y) + 0.5);
-    ctx.lineTo(right, Math.round(y) + 0.5);
+    ctx.moveTo(x0, snapLine(y));
+    ctx.lineTo(right, snapLine(y));
     ctx.stroke();
 
     // Fill between levels
@@ -344,11 +345,11 @@ function renderHRay(ctx: CanvasRenderingContext2D, drawing: HRayDrawing, c: Draw
   const color = drawing.color ?? "#FF9800";
 
   ctx.strokeStyle = color;
-  ctx.lineWidth = drawing.lineWidth ?? 1;
+  ctx.lineWidth = crispLineWidth(drawing.lineWidth);
   ctx.setLineDash([6, 3]);
   ctx.beginPath();
-  ctx.moveTo(x, Math.round(y) + 0.5);
-  ctx.lineTo(pane.x + pane.width, Math.round(y) + 0.5);
+  ctx.moveTo(x, snapLine(y));
+  ctx.lineTo(pane.x + pane.width, snapLine(y));
   ctx.stroke();
   ctx.setLineDash([]);
 
@@ -365,11 +366,11 @@ function renderVLine(ctx: CanvasRenderingContext2D, drawing: VLineDrawing, c: Dr
   const color = drawing.color ?? "#9C27B0";
 
   ctx.strokeStyle = color;
-  ctx.lineWidth = drawing.lineWidth ?? 1;
+  ctx.lineWidth = crispLineWidth(drawing.lineWidth);
   ctx.setLineDash([6, 3]);
   ctx.beginPath();
-  ctx.moveTo(Math.round(x) + 0.5, pane.y);
-  ctx.lineTo(Math.round(x) + 0.5, pane.y + pane.height);
+  ctx.moveTo(snapLine(x), pane.y);
+  ctx.lineTo(snapLine(x), pane.y + pane.height);
   ctx.stroke();
   ctx.setLineDash([]);
 }

@@ -3,7 +3,7 @@
  * Renders OHLCV candles with wicks and colored bodies.
  */
 
-import { barLeft, oddPixelWidth } from "../core/draw-helper";
+import { barLeft, crispLineWidth, oddPixelWidth, snapLine } from "../core/draw-helper";
 import type { PriceScale, TimeScale } from "../core/scale";
 import type { CandleData, ThemeColors } from "../core/types";
 import { isFiniteOHLC } from "../core/validation";
@@ -27,7 +27,11 @@ export function renderCandlesticks(
   // Odd whole-pixel widths: the wick, the body and the crosshair share the
   // pixel column round(x), with the wick and crosshair in the body's middle.
   const bodyWidth = oddPixelWidth(timeScale.candleWidth);
-  const wickWidth = oddPixelWidth(timeScale.candleWidth * 0.1);
+  // About a CSS pixel or more, as the other lines, but within the body
+  const wickWidth = Math.min(
+    bodyWidth,
+    Math.max(crispLineWidth(), oddPixelWidth(timeScale.candleWidth * 0.1)),
+  );
 
   for (let i = start; i < end && i < candles.length; i++) {
     const candle = candles[i];
@@ -38,7 +42,7 @@ export function renderCandlesticks(
     if (!isFiniteOHLC(candle)) continue;
 
     const x = timeScale.indexToX(originalIndices ? originalIndices[i] : i);
-    const sx = Math.round(x) + 0.5; // snap to pixel grid for crisp 1px lines
+    const sx = snapLine(x); // snap to pixel grid for crisp 1px lines
     const isUp = candle.close >= candle.open;
 
     const openY = priceScale.priceToY(candle.open);
@@ -65,7 +69,7 @@ export function renderCandlesticks(
     // Body border for very small candles
     if (bodyHeight <= 1) {
       ctx.strokeStyle = isUp ? theme.upColor : theme.downColor;
-      ctx.lineWidth = 1;
+      ctx.lineWidth = crispLineWidth();
       ctx.beginPath();
       ctx.moveTo(bodyLeft, bodyTop);
       ctx.lineTo(bodyLeft + bodyWidth, bodyTop);

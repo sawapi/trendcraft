@@ -1926,10 +1926,17 @@ export class CanvasChart implements ChartInstance {
       this._pixelRatio = safeDevicePixelRatio();
     }
     const pr = this._pixelRatio;
-    this._canvas.width = w * pr;
-    this._canvas.height = h * pr;
-    this._canvas.style.width = `${w}px`;
-    this._canvas.style.height = `${h}px`;
+    // A canvas has whole pixels: 902 CSS px at 1.25 is 1127.5. Shown at the
+    // full 902 px, its 1127 would be stretched over 1128 on the screen and
+    // blur, so it is shown at the size those pixels have. The 0.1 is for
+    // rounding: browsers keep sizes in 1/64 px, and a container that takes
+    // its size from the canvas must not lose a pixel on every resize.
+    const pw = Math.max(1, Math.floor(w * pr + 0.1));
+    const ph = Math.max(1, Math.floor(h * pr + 0.1));
+    this._canvas.width = pw;
+    this._canvas.height = ph;
+    this._canvas.style.width = `${pw / pr}px`;
+    this._canvas.style.height = `${ph / pr}px`;
     this._ctx.scale(pr, pr);
 
     this._layout.setDimensions(w, h, priceAxisWidth, timeAxisHeight);

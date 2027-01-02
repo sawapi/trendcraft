@@ -23,7 +23,7 @@
 
 import { barIndexOnChart } from "../core/align-to-candles";
 import type { DataLayer } from "../core/data-layer";
-import { withPaneClip } from "../core/draw-helper";
+import { crispLineWidth, snapLine, withPaneClip } from "../core/draw-helper";
 import { canvasFont } from "../core/font";
 import type { PrimitivePlugin, PrimitiveRenderContext } from "../core/plugin-types";
 import { definePrimitive } from "../core/plugin-types";
@@ -325,9 +325,9 @@ function renderLevels(context: PrimitiveRenderContext, state: MarketProfileState
       for (const [label, price, color] of levels) {
         if (price == null) continue;
         const isPoc = label === "POC";
-        const y = Math.round(priceScale.priceToY(price)) + 0.5;
+        const y = snapLine(priceScale.priceToY(price));
         ctx.strokeStyle = color;
-        ctx.lineWidth = isPoc ? 1.5 : 1;
+        ctx.lineWidth = crispLineWidth(isPoc ? 1.5 : 1);
         ctx.setLineDash(isPoc ? [] : [4, 3]);
         ctx.beginPath();
         ctx.moveTo(left, y);

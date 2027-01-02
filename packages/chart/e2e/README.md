@@ -114,6 +114,7 @@ unfixed bug is a `test.fail` until the bug is fixed.
 | Area | Perspective | Status |
 |---|---|---|
 | Rendering | Candles paint in both colours; canvas fills the container | covered |
+| Rendering | Bars have sharp edges at a pixel ratio of 1, 1.25, 1.5 and 1.75 | covered (`pixel-ratio.e2e.ts`); the canvas size by unit tests (`dpr-tracking.test.ts`) |
 | Rendering | Visible range lies inside the data | covered |
 | Rendering | A non-finite OHLC value or indicator value does not blank the chart | covered |
 | Rendering | Flat or zero price range still draws an axis with ticks | covered by unit tests (`price-scale-degenerate.test.ts`) |
