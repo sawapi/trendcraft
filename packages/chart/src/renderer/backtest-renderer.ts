@@ -6,9 +6,10 @@
 import type { DataLayer } from "../core/data-layer";
 import { canvasFont, DEFAULT_FONT_FAMILY } from "../core/font";
 import { measureTextWidth } from "../core/format";
+import type { ChartLocale } from "../core/i18n";
 import type { PriceScale, TimeScale } from "../core/scale";
 import type { BacktestResultData, PaneRect, ThemeColors } from "../core/types";
-import { type EquityView, maxDrawdownPercent } from "./equity-view";
+import { type EquityView, maxDrawdownPercent, type PartialRun } from "./equity-view";
 import { tradeSpan } from "./trade-span";
 
 /** Simplified backtest result shape (compatible with trendcraft BacktestResult) */
@@ -182,8 +183,10 @@ function formatProfitFactor(pf: number | null): string {
   return Number.isFinite(pf) ? pf.toFixed(2) : "—";
 }
 
+type SummaryPart = { label: string; value: string; color: string };
+
 /**
- * Render backtest summary bar at the top of the equity pane.
+ * The figures of the summary.
  *
  * While the loaded candles stop before the end of the run (a replay), the
  * figures are as of the last loaded candle: return and max drawdown from the
@@ -191,19 +194,12 @@ function formatProfitFactor(pf: number | null): string {
  * then. Sharpe and profit factor describe the whole run and are left out
  * until it is loaded; so are return and max drawdown when there is no curve.
  */
-export function renderBacktestSummary(
-  ctx: CanvasRenderingContext2D,
+function summaryParts(
   result: BacktestResultData,
-  x: number,
-  y: number,
   theme: ThemeColors,
-  fontSize: number,
-  locale?: import("../core/i18n").ChartLocale,
-  fontFamily: string = DEFAULT_FONT_FAMILY,
-  partial?: { view: EquityView; lastTime: number },
-  /** Width available from `x`; items that do not fit move to the next line. */
-  maxWidth: number = Number.POSITIVE_INFINITY,
-): void {
+  locale?: ChartLocale,
+  partial?: PartialRun,
+): SummaryPart[] {
   let returnPercent: number | null = result.totalReturnPercent;
   let maxDrawdown: number | null = result.maxDrawdown;
   let winRate = result.winRate;
@@ -224,11 +220,7 @@ export function renderBacktestSummary(
         : 0;
   }
 
-  ctx.font = canvasFont(fontSize, fontFamily);
-  ctx.textAlign = "left";
-  ctx.textBaseline = "top";
-
-  const parts: { label: string; value: string; color: string }[] = [];
+  const parts: SummaryPart[] = [];
   if (returnPercent !== null) {
     const isPositive = returnPercent >= 0;
     parts.push({
@@ -241,7 +233,8 @@ export function renderBacktestSummary(
   if (!partial) {
     parts.push({
       label: locale?.sharpe ?? "Sharpe",
-      value: result.sharpeRatio.toFixed(2),
+      // Not checked by addBacktest: JSON turns a NaN ratio into null
+      value: Number.isFinite(result.sharpeRatio) ? result.sharpeRatio.toFixed(2) : "—",
       color: theme.text,
     });
   }
@@ -260,27 +253,77 @@ export function renderBacktestSummary(
     });
   }
   parts.push({ label: locale?.trades ?? "Trades", value: `${tradeCount}`, color: theme.text });
+  return parts;
+}
 
-  // Wrap whole items onto further lines rather than running past the pane
-  // into the price axis on a narrow chart.
-  const left = x + 4;
-  const right = x + maxWidth - 4;
-  const lineHeight = fontSize + 4;
-  let currentX = left;
-  let lineY = y + 4;
+/**
+ * Place the summary in a box `maxWidth` wide, calling `draw` for each text,
+ * and return its height. Whole items wrap onto further lines rather than
+ * running past the pane into the price axis on a narrow chart.
+ */
+function layoutSummary(
+  ctx: CanvasRenderingContext2D,
+  parts: readonly SummaryPart[],
+  fontSize: number,
+  fontFamily: string,
+  maxWidth: number,
+  draw?: (part: SummaryPart, labelText: string, x: number, valueX: number, y: number) => void,
+): number {
+  ctx.font = canvasFont(fontSize, fontFamily);
+  const left = 4;
+  const right = maxWidth - 4;
+  let x = left;
+  let y = 4;
   for (const part of parts) {
     const labelText = `${part.label}: `;
     const labelW = measureTextWidth(ctx, labelText);
     const valueW = measureTextWidth(ctx, part.value);
-    if (currentX > left && currentX + labelW + valueW > right) {
-      currentX = left;
-      lineY += lineHeight;
+    if (x > left && x + labelW + valueW > right) {
+      x = left;
+      y += fontSize + 4;
     }
-    ctx.fillStyle = theme.textSecondary;
-    ctx.fillText(labelText, currentX, lineY);
-    currentX += labelW;
-    ctx.fillStyle = part.color;
-    ctx.fillText(part.value, currentX, lineY);
-    currentX += valueW + 12;
+    draw?.(part, labelText, x, x + labelW, y);
+    x += labelW + valueW + 12;
   }
+  return y + fontSize + 4;
+}
+
+/** Height of the summary that {@link renderBacktestSummary} draws. */
+export function backtestSummaryHeight(
+  ctx: CanvasRenderingContext2D,
+  result: BacktestResultData,
+  theme: ThemeColors,
+  fontSize: number,
+  locale: ChartLocale | undefined,
+  fontFamily: string,
+  partial: PartialRun | undefined,
+  maxWidth: number,
+): number {
+  const parts = summaryParts(result, theme, locale, partial);
+  return layoutSummary(ctx, parts, fontSize, fontFamily, maxWidth);
+}
+
+/** Render the backtest summary bar at the top of the equity pane. */
+export function renderBacktestSummary(
+  ctx: CanvasRenderingContext2D,
+  result: BacktestResultData,
+  x: number,
+  y: number,
+  theme: ThemeColors,
+  fontSize: number,
+  locale?: ChartLocale,
+  fontFamily: string = DEFAULT_FONT_FAMILY,
+  partial?: PartialRun,
+  /** Width available from `x`; items that do not fit move to the next line. */
+  maxWidth: number = Number.POSITIVE_INFINITY,
+): void {
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  const parts = summaryParts(result, theme, locale, partial);
+  layoutSummary(ctx, parts, fontSize, fontFamily, maxWidth, (part, text, labelX, valueX, top) => {
+    ctx.fillStyle = theme.textSecondary;
+    ctx.fillText(text, x + labelX, y + top);
+    ctx.fillStyle = part.color;
+    ctx.fillText(part.value, x + valueX, y + top);
+  });
 }

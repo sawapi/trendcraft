@@ -18,11 +18,12 @@ import { checkBacktest } from "../core/feature-validation";
 import { type FeatureHost, REGISTER_FEATURE } from "../core/features";
 import type { BacktestResultData, ChartInstance } from "../core/types";
 import {
+  backtestSummaryHeight,
   renderBacktestSummary,
   renderBacktestTrades,
   renderEquityCurve,
 } from "../renderer/backtest-renderer";
-import { equityView, equityWarning, isPartialRun } from "../renderer/equity-view";
+import { equityView, equityWarning, partialRun } from "../renderer/equity-view";
 import { renderPatterns } from "../renderer/pattern-renderer";
 
 /** Value range of the equity pane: the drawn part of the curve. */
@@ -48,7 +49,8 @@ export function registerBacktest(chart: ChartInstance): void {
     equityRange,
     equityView,
     equityWarning,
-    isPartialRun,
+    partialRun,
+    summaryHeight: backtestSummaryHeight,
     renderTrades: renderBacktestTrades,
     renderEquityCurve,
     renderSummary: renderBacktestSummary,

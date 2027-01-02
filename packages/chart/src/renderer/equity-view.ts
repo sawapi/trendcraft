@@ -135,6 +135,21 @@ export function isPartialRun(
   );
 }
 
+/** A run whose end is not loaded yet (a replay): its curve and the last loaded time */
+export type PartialRun = { view: EquityView; lastTime: number };
+
+/** The partial run to summarize, or `undefined` when the whole run is loaded */
+export function partialRun(
+  result: BacktestResultData,
+  view: EquityView,
+  dataLayer: DataLayer,
+): PartialRun | undefined {
+  const lastTime = dataLayer.timeAt(dataLayer.candleCount - 1);
+  return lastTime !== undefined && isPartialRun(result, view, dataLayer)
+    ? { view, lastTime }
+    : undefined;
+}
+
 /** Deepest peak-to-trough decline of a curve, in percent of the peak */
 export function maxDrawdownPercent(curve: readonly number[]): number {
   let peak = Number.NEGATIVE_INFINITY;

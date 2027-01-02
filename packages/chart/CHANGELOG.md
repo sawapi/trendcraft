@@ -33,6 +33,21 @@ left behind now.
 - From `crosshairMove`, while a fling was running, the fling's animation frames
   went on for up to about half a second.
 
+### Fixed — labels that lines ran through
+
+- Fibonacci retracement and extension: each label now sits on its level line.
+  The line used to run through the middle of the text. At the top edge of the
+  pane the label goes under the line.
+- Backtest: the equity curve stays below the summary figures at the top of its
+  pane, which its peak could cover. The pane's scale leaves room for the lines
+  the summary takes, up to half the pane. A pane with a fixed `yRange` keeps its
+  range.
+- Backtest: a result whose `sharpeRatio` is `null`, as JSON writes a `NaN`, no
+  longer throws while drawing. The ratio is shown as "—".
+- Wyckoff: the badge shows the confidence as a percentage,
+  `Accumulation (65%)`, and leaves it out when it is 0, as it is for an unknown
+  phase.
+
 ### Changed — smaller files
 
 Internal property names, the ones with a leading underscore, are shortened in the

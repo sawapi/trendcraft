@@ -140,10 +140,20 @@ describe("createWyckoffPhase", () => {
     const calls = (ctx.fillText as unknown as ReturnType<typeof vi.fn>).mock.calls;
     const badgeCall = calls.find((c) => typeof c[0] === "string" && c[0].includes("Wyckoff:"));
     expect(badgeCall).toBeDefined();
-    expect(badgeCall?.[0]).toContain("Distribution");
-    expect(badgeCall?.[0]).toContain("72");
+    expect(badgeCall?.[0]).toBe("Wyckoff: Distribution (72%)");
     // subPhase is rendered as its own chip, not stuffed into the main badge.
     expect(badgeCall?.[0]).not.toContain("phase_B");
+  });
+
+  it.each([0, 0.4, undefined])("leaves a confidence of %s out of the badge", (confidence) => {
+    const plugin = createWyckoffPhase([{ time: 1000, value: { phase: "unknown", confidence } }]);
+    const ctx = mockCtx();
+    plugin.render(makeCtx(ctx, mockTs(0, 1)), plugin.defaultState);
+    expect(ctx.fillText).toHaveBeenCalledWith(
+      "Wyckoff: Unknown",
+      expect.any(Number),
+      expect.any(Number),
+    );
   });
 
   it("renders subPhase as a separate chip next to the main badge", () => {
