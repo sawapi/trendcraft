@@ -87,6 +87,8 @@ export class InertiaController {
   }
 
   // --- private loops -----------------------------------------------------
+  // Each asks for its next frame before onUpdate(), so that a listener which
+  // stops the loop, or destroys the chart, cancels that frame too.
 
   private runPan = (): void => {
     const ts = this.timeScale;
@@ -109,8 +111,8 @@ export class InertiaController {
         this.onUpdate();
         return;
       }
-      this.onUpdate();
       this.pan.raf = requestAnimationFrame(this.runPan);
+      this.onUpdate();
       return;
     }
 
@@ -126,8 +128,8 @@ export class InertiaController {
     this.pan.velocity *= 0.92;
     if (ts.rawStartIndex !== before) {
       this.panMoved = true;
-      this.onUpdate();
       this.pan.raf = requestAnimationFrame(this.runPan);
+      this.onUpdate();
       return;
     }
     // Fully absorbed frame: TERMINATE instead of decaying silently. A loop
@@ -153,8 +155,8 @@ export class InertiaController {
     this.zoom.velocity *= 0.9;
     if (this.timeScale.barSpacing !== before) {
       this.zoomMoved = true;
-      this.onUpdate();
       this.zoom.raf = requestAnimationFrame(this.runZoom);
+      this.onUpdate();
       return;
     }
     // Fully absorbed frame (zoom cap): terminate — see runPan for why a

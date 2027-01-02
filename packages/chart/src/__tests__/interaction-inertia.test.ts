@@ -158,4 +158,29 @@ describe("InertiaController.dispose", () => {
     expect(zoom.raf).toBe(null);
     vi.useRealTimers();
   });
+
+  // A listener of the update may destroy the chart, which disposes the loops.
+  it.each([
+    ["a pan", 100, 10, 0],
+    ["a bounce", 450, 0, 0],
+    ["a zoom", 100, 0, 0.05],
+  ])("ends %s when the update disposes it", (_name, start, panVelocity, zoomVelocity) => {
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+    const ts = makeTs();
+    ts.setStartIndexUnclamped(start);
+    const pan = makePan();
+    const zoom = makeZoom();
+    const onUpdate = vi.fn(() => inertia.dispose());
+    const inertia = new InertiaController(ts, pan, zoom, onUpdate);
+    pan.velocity = panVelocity;
+    zoom.velocity = zoomVelocity;
+    if (zoomVelocity) inertia.startZoom();
+    else inertia.startPan();
+    vi.advanceTimersToNextFrame();
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+    expect(pan.raf).toBe(null);
+    expect(zoom.raf).toBe(null);
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
+  });
 });

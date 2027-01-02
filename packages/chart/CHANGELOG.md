@@ -21,6 +21,18 @@ indicator on the live source. It was computed on every bar without being drawn,
 and adding it again under the same name threw `already registered`. Nothing is
 left behind now.
 
+### Fixed — destroying the chart inside an event listener
+
+`chart.destroy()` can now be called from a listener of any event. Before:
+
+- From `drawingComplete` or `drawingToolChanged`, when a click had just placed
+  the drawing, it threw a `TypeError`.
+- From `error`, when a plugin threw while drawing, it left the pane titles in the
+  page. When `applyOptions` refused one option and turned the legend on in the
+  same call, it left the legend.
+- From `crosshairMove`, while a fling was running, the fling's animation frames
+  went on for up to about half a second.
+
 ### Changed — smaller files
 
 Internal property names, the ones with a leading underscore, are shortened in the
