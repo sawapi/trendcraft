@@ -1,9 +1,9 @@
 /**
  * Squeeze Dots Plugin — Visualizes squeeze events as a horizontal row of
  * dots at the bottom of the price pane, after the TTM Squeeze convention:
- * a red dot on each bar the squeeze is on, a green dot on the bar it
- * releases ("fires"), the first bar with the squeeze off after a run of
- * squeeze bars.
+ * a red dot on each bar the squeeze is on, a green dot on the bar it releases
+ * ("fires"), the first bar with the squeeze off after a run of squeeze bars.
+ * The red and green are the theme's candle colours.
  *
  * Two kinds of input are accepted:
  *
@@ -42,6 +42,7 @@
  * ```
  */
 
+import { directionRgb } from "../core/color-utils";
 import { withPaneClip } from "../core/draw-helper";
 import type { PrimitivePlugin, PrimitiveRenderContext } from "../core/plugin-types";
 import { definePrimitive } from "../core/plugin-types";
@@ -72,9 +73,12 @@ export type SqueezeDotsInput = SqueezeSignal | SqueezeState;
 type CandleRef = { time: number };
 
 export type SqueezeDotsOptions = {
-  /** Color for active-squeeze dots (rgba components, e.g. "239,83,80") */
+  /**
+   * Color for active-squeeze dots (rgba components, e.g. "239,83,80").
+   * Default: the theme's `downColor`.
+   */
   squeezeColor?: string;
-  /** Color for release dots (rgba components) */
+  /** Color for release dots (rgba components). Default: the theme's `upColor`. */
   releaseColor?: string;
   /** Dot radius in pixels */
   radius?: number;
@@ -89,14 +93,12 @@ type SqueezeDotsState = {
   squeezeTimes: readonly number[];
   /** Times of the first squeeze-off bar after a run of squeeze bars */
   releaseTimes: readonly number[];
-  options: Required<SqueezeDotsOptions>;
+  options: typeof DEFAULT_OPTIONS & SqueezeDotsOptions;
 };
 
 // ---- Defaults ----
 
-const DEFAULT_OPTIONS: Required<SqueezeDotsOptions> = {
-  squeezeColor: "239,83,80",
-  releaseColor: "38,166,154",
+const DEFAULT_OPTIONS = {
   radius: 2.5,
   offsetFromBottom: 10,
   showRail: true,
@@ -147,7 +149,7 @@ function computeTimes(
 // ---- Render ----
 
 function renderSqueezeDots(
-  { ctx, pane, timeScale, dataLayer }: PrimitiveRenderContext,
+  { ctx, pane, timeScale, dataLayer, theme }: PrimitiveRenderContext,
   state: SqueezeDotsState,
 ): void {
   const { squeezeTimes, releaseTimes, options } = state;
@@ -161,6 +163,8 @@ function renderSqueezeDots(
   // "distance from the pane bottom to the bottom of the marker" (matching
   // the previous bar-style implementation), so we lift the center by
   // `radius` to keep the dot fully inside that gap.
+  const squeeze = options.squeezeColor ?? directionRgb(theme, false);
+  const release = options.releaseColor ?? directionRgb(theme, true);
   const railY = pane.y + pane.height - options.offsetFromBottom - options.radius;
 
   withPaneClip(ctx, pane, () => {
@@ -187,8 +191,8 @@ function renderSqueezeDots(
       ctx.fill();
     };
 
-    for (const t of squeezeTimes) drawDot(t, `rgba(${options.squeezeColor},1)`);
-    for (const t of releaseTimes) drawDot(t, `rgba(${options.releaseColor},1)`);
+    for (const t of squeezeTimes) drawDot(t, `rgba(${squeeze},1)`);
+    for (const t of releaseTimes) drawDot(t, `rgba(${release},1)`);
   });
 }
 

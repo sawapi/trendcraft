@@ -66,8 +66,8 @@ export const INDICATOR_PRESETS = new Map<string, IndicatorPreset>([
       channelColors: {
         tenkan: "#0496ff",
         kijun: "#d81b60",
-        senkouA: "rgba(76,175,80,0.4)",
-        senkouB: "rgba(244,67,54,0.4)",
+        senkouA: "@cloudUp",
+        senkouB: "@cloudDown",
         chikou: "#9c27b0",
       },
       lineWidth: 1,
@@ -81,8 +81,8 @@ export const INDICATOR_PRESETS = new Map<string, IndicatorPreset>([
       pane: "sub",
       label: "MACD",
       channelColors: {
-        macd: "#2196F3",
-        signal: "#FF9800",
+        macd: "@accent",
+        signal: "@accentAlt",
         histogramUp: "@up",
         histogramDown: "@down",
       },
@@ -96,7 +96,7 @@ export const INDICATOR_PRESETS = new Map<string, IndicatorPreset>([
       pane: "sub",
       label: "DMI",
       channelColors: {
-        adx: "#FF9800",
+        adx: "@accentAlt",
         plusDi: "@up",
         minusDi: "@down",
       },
@@ -111,8 +111,8 @@ export const INDICATOR_PRESETS = new Map<string, IndicatorPreset>([
       pane: "sub",
       label: "Stochastics",
       channelColors: {
-        k: "#2196F3",
-        d: "#FF9800",
+        k: "@accent",
+        d: "@accentAlt",
       },
       yRange: [0, 100],
       referenceLines: [20, 80],
@@ -126,8 +126,8 @@ export const INDICATOR_PRESETS = new Map<string, IndicatorPreset>([
       pane: "sub",
       label: "Stochastics",
       channelColors: {
-        k: "#2196F3",
-        d: "#FF9800",
+        k: "@accent",
+        d: "@accentAlt",
       },
       yRange: [0, 100],
       referenceLines: [20, 80],
@@ -167,7 +167,7 @@ export const INDICATOR_PRESETS = new Map<string, IndicatorPreset>([
     {
       pane: "main",
       label: "Parabolic SAR",
-      color: "#FF9800",
+      color: "@accentAlt",
     },
   ],
 

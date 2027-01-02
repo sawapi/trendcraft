@@ -158,6 +158,7 @@ Runnable example apps live in the repo. Each installs on its own: from the examp
 | `@trendcraft/chart/vue` | `<TrendChart>` component + `useTrendChart` composable |
 | `@trendcraft/chart/sparkline` | Vanilla sparkline (also `/react/sparkline`, `/vue/sparkline`) |
 | `@trendcraft/chart/replay` | Live-feed replay simulator |
+| `@trendcraft/chart/themes` | Blue and orange themes, readable with red-green colour blindness |
 | `@trendcraft/chart/presets` | `registerTrendCraftPresets` for TrendCraft-specific series shapes |
 
 ## Documentation
@@ -239,6 +240,33 @@ left behind now.
   `Accumulation (65%)`, and leaves it out when it is 0, as it is for an unknown
   phase.
 
+### Added — blue and orange themes for red-green colour blindness
+
+`BLUE_ORANGE_DARK_THEME` and `BLUE_ORANGE_LIGHT_THEME`, from the new entry
+`@trendcraft/chart/themes`, draw up in blue and down in orange. The two stay apart
+with protanopia and deuteranopia, where green and red look alike:
+
+```ts
+import { BLUE_ORANGE_DARK_THEME } from "@trendcraft/chart/themes";
+
+chart.setTheme(BLUE_ORANGE_DARK_THEME);
+```
+
+The score heatmap and the Wyckoff phases keep their own green and red.
+
+A theme's `semantic` has four new optional names, which any theme can set and any
+series can use as a colour:
+
+- `accent` and `accentAlt`: the two lines of MACD, PPO, TRIX, TSI, KST, Klinger,
+  Stochastics and CVD with a signal line. `accent` is also the volume average,
+  the VSA spread and the entry mark of a trade; `accentAlt` the ADX, Parabolic
+  SAR, ZigZag, the short Force Index, chart patterns of no direction and
+  trailing-stop exits.
+- `cloudUp` and `cloudDown`: the Ichimoku cloud.
+
+Their built-in colours are the ones these had, so the built-in themes look the
+same.
+
 ### Changed — marks for up and down follow the theme's candle colours
 
 A theme with its own `upColor` and `downColor` recoloured the candles and left
@@ -249,6 +277,8 @@ the marks around them green and red. These now take the theme's colours:
 - chart patterns, `connectPricePatterns`, `connectTradeAnalysis`, the order
   blocks, sweeps and structure breaks of `connectSmcLayer`, and the trending
   regimes of `connectRegimeHeatmap`;
+- the dots of `connectSqueezeDots` (down colour while the squeeze is on, up
+  colour on its release);
 - the up and down lines and bars of the MACD, PPO, Klinger, DMI, Vortex, Aroon,
   Supertrend, Swing Points, Session Breakout, Highest and Lowest presets, and
   the zones of the FVG and Order Block presets.
@@ -259,8 +289,9 @@ never get the same colour: a DMI line that would match the ADX takes a palette
 colour instead. To keep the green and red of an
 indicator under your own theme, pass them as its `channelColors` or `color`.
 If you draw with `@trendcraft/chart/headless` yourself: the `channelColors` of
-MACD, DMI, Aroon and Supertrend from `INDICATOR_PRESETS` and `introspect` are now
-the tokens `"@up"` and `"@down"`, as the Pivot Points ones already were.
+MACD, DMI, Stochastics, Ichimoku, Aroon and Supertrend, and the `color` of
+Parabolic SAR, from `INDICATOR_PRESETS` and `introspect` now hold tokens such as
+`"@up"` and `"@accent"`, as the Pivot Points ones already did.
 `resolveThemeColor` from `@trendcraft/chart` turns them into colours.
 
 ### Changed — smaller files
@@ -3600,6 +3631,21 @@ chart.setTheme('light'); // runtime swap
 
 `upColor` and `downColor` colour more than the candles: buy and sell signals, winning and losing trades, stop-loss and take-profit exits, drawdown shading, chart patterns, order blocks, trend regimes, and the up and down lines of the built-in indicator presets use them too. Give them as hex or `rgb()` colours: zones and regimes in a colour the chart cannot read (`green`, `hsl()`) keep the built-in green and red.
 
+### Blue and orange themes
+
+Green and red look alike with red-green colour blindness. `BLUE_ORANGE_DARK_THEME` and `BLUE_ORANGE_LIGHT_THEME` use blue for up and orange for down. Their line palette, their profit and loss colours and the lines drawn over candle colours (MACD, ADX, the Ichimoku cloud) are chosen to stay apart from those two:
+
+```typescript
+import { createChart } from '@trendcraft/chart';
+import { BLUE_ORANGE_DARK_THEME } from '@trendcraft/chart/themes';
+
+const chart = createChart(container, { theme: BLUE_ORANGE_DARK_THEME });
+```
+
+They do not change the score heatmap and the Wyckoff phases, which use their own green and red, or an indicator with a fixed colour of its own.
+
+### Palette and colour names
+
 A series with no `color` of its own takes the next free colour of the theme's palette. Each built-in theme has its own palette: every colour has at least 3:1 contrast with that theme's background and stays clear of the candle colours. Switching the theme recolours these series.
 
 A colour can also name a theme colour instead of giving one. `color` and `channelColors` accept these tokens, resolved against the current theme each time the chart draws:
@@ -3609,6 +3655,8 @@ A colour can also name a theme colour instead of giving one. `color` and `channe
 | `'@up'`, `'@down'` | The theme's `upColor` / `downColor`, for lines and marks that mean what the candles mean (the MACD histogram, +DI and -DI, Supertrend, the Fractals triangles) |
 | `'@profit'`, `'@profitSoft'`, `'@loss'`, `'@lossSoft'` | Profit-side and loss-side lines (take-profit and stop levels); the soft shade is a second line of the same meaning |
 | `'@neutral'` | A state that is neither (a sideways regime) |
+| `'@accent'`, `'@accentAlt'` | The main line of an indicator with several lines (the MACD line, %K), and the line beside it (a signal line, %D, ADX) or marks drawn over the candles (Parabolic SAR, ZigZag). `'@accent'` also marks the entry of a trade |
+| `'@cloudUp'`, `'@cloudDown'` | The Ichimoku cloud, by which Senkou span is on top. Give them as hex or `rgb()`: in another form the cloud has edges but no fill |
 | `'@palette.N'` | Entry `N` of the theme palette, wrapping at its length |
 
 Profit and loss are their own colours, apart from the candle colours: a stop line never reads as a candle, even after you change `upColor` / `downColor`. A custom theme can set its own palette and semantic colours:
@@ -3817,6 +3865,7 @@ Complete API surface for `@trendcraft/chart`. This is the reference; for concept
 | `@trendcraft/chart` | `createChart`, `connectIndicators`, `connectLivePrimitives`, plugin helpers, plugins, all types | Browser only — throws in SSR |
 | `@trendcraft/chart/headless` | `DataLayer`, `TimeScale`, `PriceScale`, `LayoutEngine`, `introspect`, `lttb`, formatters | Any (Node / SSR / tests) |
 | `@trendcraft/chart/presets` | `registerTrendCraftPresets` — opt-in introspection rules + visual presets for TrendCraft-specific indicator shapes | Browser only |
+| `@trendcraft/chart/themes` | `BLUE_ORANGE_DARK_THEME`, `BLUE_ORANGE_LIGHT_THEME` — themes that stay readable with red-green colour blindness | Any (Node / SSR / tests) |
 | `@trendcraft/chart/sparkline` | `createSparkline`, `createSparklineGroup`, line/candle mini-chart renderers | Browser only |
 | `@trendcraft/chart/replay` | `createLiveSimulator` — replay historical candles as a live feed | Any (Node / SSR / tests) |
 | `@trendcraft/chart/features` | `registerDrawingTools`, `registerBacktest`, `registerMarkers`, `registerScores`, `registerAll` — optional features (see [Optional features](#optional-features)) | Browser only |
@@ -4282,9 +4331,9 @@ Closes with a volume are not close-only data: pass candles with the four prices 
 |---|---|---|
 | `mode` | `'dark' \| 'light'` | Picks the built-in palette and semantic colours when `palette` or `semantic` is left out. Read from `background` when omitted; a background that is not an opaque colour counts as dark, with a warning. |
 | `palette` | `readonly string[]` | Colours handed out to series without a colour of their own. |
-| `semantic` | `Partial<SemanticColors>` | `profit`, `profitSoft`, `loss`, `lossSoft`, `neutral`. A name left out takes the built-in colour. |
+| `semantic` | `Partial<SemanticColors>` | `profit`, `profitSoft`, `loss`, `lossSoft`, `neutral`, `accent`, `accentAlt`, `cloudUp`, `cloudDown`. A name left out takes the built-in colour. |
 
-`SeriesConfig.color` and `channelColors` accept a `ThemeColorToken` in place of a CSS colour: `'@up'`, `'@down'`, `'@profit'`, `'@profitSoft'`, `'@loss'`, `'@lossSoft'`, `'@neutral'` or `'@palette.N'`. Tokens are resolved against the current theme each time the chart draws, so `setTheme()` recolours them. An unknown token is drawn in the theme's text colour, with a warning. `resolveThemeColor(color, theme)` returns the CSS colour a token stands for (a CSS colour comes back as it is), for a renderer plugin's own colour options.
+`SeriesConfig.color` and `channelColors` accept a `ThemeColorToken` in place of a CSS colour: `'@up'`, `'@down'`, `'@profit'`, `'@profitSoft'`, `'@loss'`, `'@lossSoft'`, `'@neutral'`, `'@accent'`, `'@accentAlt'`, `'@cloudUp'`, `'@cloudDown'` or `'@palette.N'`. Tokens are resolved against the current theme each time the chart draws, so `setTheme()` recolours them. An unknown token is drawn in the theme's text colour, with a warning. `resolveThemeColor(color, theme)` returns the CSS colour a token stands for (a CSS colour comes back as it is), for a renderer plugin's own colour options.
 
 A series added without a colour gets `'@palette.N'`, the lowest slot no other series has. When `setTheme()` switches to a palette of another length, two slots can land on one colour (`N % length`); the series that would share a colour with an earlier one moves to the lowest free slot, and the others keep theirs. This holds for every `'@palette.N'` series, including one re-added with `IndicatorHandle.colorSpec`. Limits:
 
@@ -4590,7 +4639,7 @@ Tree-shakeable visualization primitives bundled with the library:
 | `createVolumeProfile` / `connectVolumeProfile` | Horizontal volume-by-price histogram along the right edge, with highlighted Value Area. The bars draw under the candles and the dashed POC / VAH / VAL lines and labels over them |
 | `createMarketProfile` / `connectMarketProfile` | TPO (Time Price Opportunity) market profile — one time-at-price histogram per session, drawn over that session's bars, with Value Area and POC. The rows draw under the candles and the POC / VAH / VAL lines and labels over them |
 | `createPricePatterns` / `connectPricePatterns` | Chart pattern outlines (double top/bottom, head & shoulders, triangles, etc.). A head-and-shoulders neckline runs through its two troughs (peaks, for the inverse) to the breakout bar; a pattern with `confirmed: false` is drawn faded. `filterPricePatterns` narrows a `PricePatternSignal[]` set before connecting |
-| `createSqueezeDots` / `connectSqueezeDots` | Squeeze dots along the pane baseline: red on squeeze bars, green on the bar the squeeze releases. Takes a per-bar state (`{ time, value: boolean }`, e.g. Bollinger Bands inside Keltner) or squeeze events such as `bollingerSqueeze()` output, which get no release dots (see `SqueezeDotsInput`) |
+| `createSqueezeDots` / `connectSqueezeDots` | Squeeze dots along the pane baseline: red on squeeze bars, green on the bar the squeeze releases (the theme's `downColor` and `upColor`). Takes a per-bar state (`{ time, value: boolean }`, e.g. Bollinger Bands inside Keltner) or squeeze events such as `bollingerSqueeze()` output, which get no release dots (see `SqueezeDotsInput`) |
 
 Each `create*` returns a `PrimitivePlugin`; each `connect*` registers it and returns an update handle.
 

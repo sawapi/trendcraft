@@ -23,6 +23,7 @@ import { withPaneClip } from "../core/draw-helper";
 import { canvasFont } from "../core/font";
 import type { PrimitivePlugin, PrimitiveRenderContext } from "../core/plugin-types";
 import { definePrimitive } from "../core/plugin-types";
+import { resolveThemeColor } from "../core/theme-colors";
 import type { ChartInstance } from "../core/types";
 
 // ---- Types (duck-typed) ----
@@ -227,10 +228,12 @@ function renderTradeAnalysis(
       ctx.stroke();
 
       // Entry dot
-      ctx.fillStyle = "rgba(33,150,243,0.8)";
+      ctx.fillStyle = resolveThemeColor("@accent", theme);
+      ctx.globalAlpha = 0.8;
       ctx.beginPath();
       ctx.arc(entryX, entryY, 3, 0, Math.PI * 2);
       ctx.fill();
+      ctx.globalAlpha = 1;
 
       // Exit dot
       ctx.fillStyle = `rgba(${isWin ? up : down},0.8)`;

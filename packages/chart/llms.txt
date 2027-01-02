@@ -4,7 +4,7 @@
 
 Key facts for understanding the library:
 
-- **Entry points**: `@trendcraft/chart` (DOM), `@trendcraft/chart/headless` (no DOM), `@trendcraft/chart/presets` (bundled TrendCraft indicator presets), `@trendcraft/chart/react`, `@trendcraft/chart/vue`.
+- **Entry points**: `@trendcraft/chart` (DOM), `@trendcraft/chart/headless` (no DOM), `@trendcraft/chart/presets` (bundled TrendCraft indicator presets), `@trendcraft/chart/themes` (blue and orange themes for red-green colour blindness), `@trendcraft/chart/react`, `@trendcraft/chart/vue`.
 - **Peer deps (all optional)**: `trendcraft >=0.5.0` (indicator math, presets, `createLiveCandle`), `react >=18.0.0`, `vue >=3.3.0`. The chart also works with plain `{ time, value }[]` data and zero peers.
 - **Static vs live**: `createChart()` returns a `ChartInstance`. Add data via `setCandles()` + `addIndicator()`, or use `connectIndicators(chart, { presets, candles, live? })` as a single API for both static and live modes.
 - **No `connectLiveFeed`**: live wiring is unified into `connectIndicators({ live })`. Earlier drafts mentioned a separate `connectLiveFeed` — it does not exist.

@@ -83,7 +83,7 @@ export function renderPatterns(
         ? theme.upColor
         : direction === "bearish"
           ? theme.downColor
-          : "#FF9800";
+          : (theme.semantic?.accentAlt ?? "#FF9800");
     const keyPoints = signal.pattern.keyPoints;
 
     if (keyPoints.length < 2) continue;

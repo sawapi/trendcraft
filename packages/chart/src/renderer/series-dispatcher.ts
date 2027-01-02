@@ -4,7 +4,7 @@
  */
 
 import { isUpBar } from "../core/close-points";
-import { directionRgb, withAlpha } from "../core/color-utils";
+import { directionRgb, parseColor, withAlpha } from "../core/color-utils";
 import { type DataLayer, type InternalSeries, lastValueIndex } from "../core/data-layer";
 import { getDecimationTarget, lttb } from "../core/decimation";
 import { barLeft, DrawHelper, oddPixelWidth } from "../core/draw-helper";
@@ -12,7 +12,7 @@ import type { RendererRegistry } from "../core/renderer-registry";
 import type { PriceScale, TimeScale } from "../core/scale";
 import type { IntrospectionRule } from "../core/series-registry";
 import { defaultRegistry } from "../core/series-registry";
-import { resolveSeriesColors } from "../core/theme-colors";
+import { resolveSeriesColors, resolveThemeColor } from "../core/theme-colors";
 import { DARK_THEME, type DataPoint, type ThemeColors } from "../core/types";
 import { renderArea } from "../series/area";
 import { renderBand } from "../series/band";
@@ -39,6 +39,16 @@ const _lttbCache = new WeakMap<
     originalIndices: Int32Array;
   }
 >();
+
+/**
+ * The fill of an Ichimoku cloud: the colour of its edge, lighter. None for a
+ * colour that cannot be read: an opaque fill would hide the candles.
+ */
+function cloudFill(token: string, theme: ThemeColors | undefined): string | undefined {
+  if (!theme) return undefined;
+  const rgb = parseColor(resolveThemeColor(token, theme));
+  return rgb ? `rgba(${rgb.map((v) => Math.round(v * 255)).join()},0.15)` : "transparent";
+}
 
 /** Return cached decomposed channels, recomputing only when data changes */
 export function getCachedChannels(
@@ -363,7 +373,12 @@ export function dispatchSeries(
       channels,
       timeScale,
       priceScale,
-      definedOnly({ lineColors: config.channelColors, lineWidth: config.lineWidth }),
+      definedOnly({
+        lineColors: config.channelColors,
+        bullishFillColor: cloudFill("@cloudUp", theme),
+        bearishFillColor: cloudFill("@cloudDown", theme),
+        lineWidth: config.lineWidth,
+      }),
     );
     return;
   }
