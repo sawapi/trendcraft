@@ -653,7 +653,8 @@ export class CanvasChart implements ChartInstance {
         // tool transitions back to inactive. Stamp the position so the
         // browser-paired `dblclick` arriving at the same spot can be
         // suppressed without affecting double-clicks elsewhere.
-        if (!this._drawingTool.isActive()) {
+        // No tool is left when a listener destroyed the chart.
+        if (this._drawingTool?.isActive() === false) {
           this._lastDrawingCompleteAt = nowMs();
           this._lastDrawingCompletePos = { x: pos.x, y: pos.y };
           this._canvas.style.cursor = "crosshair";
@@ -1669,7 +1670,8 @@ export class CanvasChart implements ChartInstance {
       if (opts.legend === false && this._legendOverlay) {
         this._legendOverlay.destroy();
         this._legendOverlay = null;
-      } else if (opts.legend !== false && !this._legendOverlay) {
+        // An option refused above may have had a listener destroy the chart.
+      } else if (opts.legend !== false && !this._legendOverlay && !this._destroyed) {
         this._legendOverlay = new LegendOverlay(
           this._container,
           this._theme,
@@ -2005,6 +2007,10 @@ export class CanvasChart implements ChartInstance {
       locale: this._locale,
       crosshair: this._crosshairOpts,
     });
+
+    // An `error` listener may have destroyed the chart during the frame; the
+    // overlays below would put their elements back into the page.
+    if (this._destroyed) return;
 
     // Cache drawHelper for reuse
     this._drawHelper = result.drawHelper;
